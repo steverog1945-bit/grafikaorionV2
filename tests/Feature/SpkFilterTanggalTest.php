@@ -53,6 +53,7 @@ class SpkFilterTanggalTest extends TestCase
         $g = DB::table('golongan_konsumen')->insertGetId(['nama_golongan' => 'Retail', 'keterangan' => '-']);
         $this->idKonsumen = DB::table('konsumen')->insertGetId([
             'nama_konsumen' => 'Konsumen Uji Tanggal', 'telepon' => '0812', 'alamat' => '-', 'id_golongan' => $g,
+            'id_unique' => (string) \Illuminate\Support\Str::uuid(),
         ]);
     }
 
@@ -235,5 +236,23 @@ class SpkFilterTanggalTest extends TestCase
 
         $this->assertStringNotContainsString('SELESAI', $html);
         $this->assertStringNotContainsString('DIBATALKAN', $html);
+    }
+
+    public function test_tunggakan_aktif_hanya_menampilkan_antre_bukan_yang_sedang_dikerjakan(): void
+    {
+        // Keputusan owner 16-Nov-2026: "Tunggakan Aktif" = SPK yang belum
+        // diambil produksi (Antre) di luar rentang - bukan Desain/Cetak/Pending.
+        $this->buatNota('DESAINLAMA', now()->subDays(4)->setTime(10, 0), 'Diterima Kasir', 'Desain');
+        $this->buatNota('CETAKLAMA', now()->subDays(3)->setTime(10, 0), 'Diterima Kasir', 'Cetak');
+        $this->buatNota('PENDING LAMA', now()->subDays(2)->setTime(10, 0), 'Diterima Kasir', 'Pending');
+        $this->buatNota('ANTR ELAMA', now()->subDays(5)->setTime(10, 0), 'Diterima Kasir', 'Antre');
+
+        $html = $this->actingAs($this->admin)
+            ->get('/spk?tunggakan_aktif=1')->assertOk()->getContent();
+
+        $this->assertStringNotContainsString('DESAINLAMA', $html, 'Desain (sudah diambil produksi) tidak boleh ikut tampil');
+        $this->assertStringNotContainsString('CETAKLAMA', $html, 'Cetak (sudah dikerjakan) tidak boleh ikut tampil');
+        $this->assertStringNotContainsString('PENDING LAMA', $html, 'Pending (sudah ditandai macet) tidak boleh ikut tampil');
+        $this->assertStringContainsString('ANTR ELAMA', $html, 'Antre di luar rentang harus tetap tampil');
     }
 }

@@ -87,18 +87,16 @@ class SpkController extends Controller
         $tunggakanAktif = $request->boolean('tunggakan_aktif');
 
         if ($tunggakanAktif) {
-            // "Tunggakan Aktif" menggantikan rentang tanggal, bukan ditumpuk
-            // dengannya. Menampilkan SEMUA antrean yang berada di LUAR
-            // rentang tanggal aktif - baik tgl_order di SEBELUM tgl_dari
-            // maupun yang SESUDAHTAL batas atas (sama persis dengan hitungan
-            // $tertinggal di bawah & janji banner). Owner 2026-11-10:
-            // "ketika dinyalakan harusnya menampilkan seluruh antrean yang
-            // berada di luar rentang tanggal".
+            // "Tunggakan Aktif" = SPK yang BELUM DIAMBIL (Antre) yang berada
+            // di LUAR rentang tanggal aktif - di luar rentang tanggal ATAU
+            // sebelumnya, baik tgl_order sebelum tglDari maupun sesudah batas
+            // atas. Keputusan owner 16-Nov-2026: hanya Antre, bukan status
+            // tahap (Desain/Cetak/Pending/Selesai/Batal).
             $query->where(function ($q) use ($tglDari, $batasAtas) {
                 $q->where('transaksi.tgl_order', '<', $tglDari->format('Y-m-d H:i:s'))
                   ->orWhere('transaksi.tgl_order', '>=', $batasAtas);
             })
-            ->whereIn('transaksi_detail.status_spk', ['Antre', 'Desain', 'Cetak', 'Pending']);
+            ->where('transaksi_detail.status_spk', 'Antre');
         } else {
             $query->where('transaksi.tgl_order', '>=', $tglDari->format('Y-m-d H:i:s'));
             $query->where('transaksi.tgl_order', '<', $batasAtas);
@@ -187,7 +185,7 @@ class SpkController extends Controller
             $tertinggal = DB::table('transaksi_detail')
                 ->join('transaksi', 'transaksi_detail.id_transaksi', '=', 'transaksi.id_transaksi')
                 ->join('produk', 'transaksi_detail.id_produk', '=', 'produk.id_produk')
-                ->whereIn('transaksi_detail.status_spk', ['Antre', 'Desain', 'Cetak', 'Pending'])
+                ->where('transaksi_detail.status_spk', 'Antre')
                 ->where('transaksi.status_nota', 'Aktif')
                 ->where('transaksi.status_order', 'Diterima Kasir')
                 ->where(function ($q) use ($tglDari, $batasAtas) {
