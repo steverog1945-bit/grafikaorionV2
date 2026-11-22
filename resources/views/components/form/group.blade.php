@@ -15,19 +15,26 @@
         // Tidak semua isian cocok dengan label di dalam. Yang dikecualikan otomatis memakai tampilan biasa:
         // unggah berkas, centang/radio, dropdown yang bisa dicari (select2), isian dengan ikon atau awalan
         // yang ditempel (Rp, kaca pembesar), dan grup yang berisi lebih dari satu isian.
-        $jumlahIsian = preg_match_all('/<(input|select|textarea)\b(?![^>]*type="hidden")/i', $isi);
-        $dikecualikan = preg_match('/type="(file|checkbox|radio|color|range)"|select2|\babsolute\b|x-data|contenteditable/i', $isi);
+        // Input hidden tidak boleh dihitung sebagai "isian" dan tidak boleh disuntik placeholder/id:
+        // placeholder pada hidden mengubah hasil :has(input:not(:placeholder-shown)) sehingga label
+        // tidak pernah naik-turun mengikuti isi kolom yang terlihat.
+        $bukanHidden = '(?![^>]*\\btype\\s*=\\s*["\']?hidden\\b)';
+        $jumlahIsian = preg_match_all('/<(input|select|textarea)\b' . $bukanHidden . '/i', $isi);
+        // Elemen blok di slot (pembungkus dengan teks/icon/petunjuk, tombol, paragraf) menandakan
+        // slot bukan satu kolom tunggal. Label absolut akan menimpa konten itu, jadi pakai label statis.
+        $dikecualikan = preg_match('/type="(file|checkbox|radio|color|range)"|select2|\babsolute\b|x-data|contenteditable/i', $isi)
+            || preg_match('/<(?:div|p|table|ul|ol|section|button|h[1-6]|hr|fieldset)\b/i', $isi);
         $pakaiDalam = $jumlahIsian === 1 && !$dikecualikan;
         if ($pakaiDalam) {
             // Label mengambang membutuhkan placeholder (boleh spasi) untuk mengenali kolom kosong.
-            $isi = preg_replace('/<input\b(?![^>]*\bplaceholder=)/i', '<input placeholder=" "', $isi, 1);
+            $isi = preg_replace('/<input\b' . $bukanHidden . '(?![^>]*\bplaceholder=)/i', '<input placeholder=" "', $isi, 1);
             $isi = preg_replace('/<textarea\b(?![^>]*\bplaceholder=)/i', '<textarea placeholder=" "', $isi, 1);
-            // Hubungkan label dengan isiannya (klik label = fokus ke isian, dibaca pembaca layar).
-            if (preg_match('/<(?:input|select|textarea)\b[^>]*\bid="([^"]+)"/i', $isi, $m)) {
+            // Hubungkan label dengan isian yang terlihat (klik label = fokus ke isian, dibaca pembaca layar).
+            if (preg_match('/<(?:input|select|textarea)\b' . $bukanHidden . '[^>]*\bid="([^"]+)"/i', $isi, $m)) {
                 $idIsian = $m[1];
             } else {
                 $idIsian = 'ld-' . substr(md5($label . ($name ?? '') . uniqid('', true)), 0, 10);
-                $isi = preg_replace('/<(input|select|textarea)\b(?![^>]*type="hidden")/i', '<$1 id="' . $idIsian . '"', $isi, 1);
+                $isi = preg_replace('/<(input|select|textarea)\b' . $bukanHidden . '/i', '<$1 id="' . $idIsian . '"', $isi, 1);
             }
         }
     }
@@ -37,7 +44,7 @@
     @if($pakaiDalam)
         <div class="ld">
             {!! $isi !!}
-            <label class="ld-label" for="{{ $idIsian }}">{{ $label }}@if($required)<span class="ld-wajib" aria-hidden="true">*</span>@endif</label>
+            <label class="ld-label" for="{{ $idIsian }}" title="{{ $label }}">{{ $label }}@if($required)<span class="ld-wajib" aria-hidden="true">*</span>@endif</label>
         </div>
     @else
         @if($label)
