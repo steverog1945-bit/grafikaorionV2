@@ -17,7 +17,7 @@
   - Label diberi `title` agar teks yang terpotong tetap bisa dibaca saat dihover.
 - `resources/css/ui-refresh.css`
   - `.ld > .ld-label`: `max-width: calc(100% - 34px)`, `white-space: nowrap`, `overflow: hidden`, `text-overflow: ellipsis`.
-  - Posisi label naik dari `translateY(-11px)` menjadi `translateY(-13px)` (gap ~3px dari teks input).
+  - Posisi label naik dari `translateY(-11px)` menjadi `translateY(-15px)`, dan padding teks input `25px 16px 7px` → `30px 16px 6px` (textarea `28px` → `32px`). Gap label–nilai naik dari ~3px menjadi 10px setelah umpan balik screenshot: "label + nilai terlalu rapat".
   - `:has(input:...)` sekarang mengecualikan `[type=hidden]`.
 - `resources/views/master/setting_harga/index.blade.php`
   - Tiga `.ld` manual pada form Tambah Tier (Min/Max/Harga) diganti `<x-form.group ... dalam>` agar memakai komponen yang sudah diperbaiki, mendapat atribut `for`, dan tanda wajib konsisten. `name`, `placeholder`, `value`, `min/step`, dan `form action` tidak berubah.
@@ -35,8 +35,8 @@ Seluruh perubahan CSS bersifat global (desktop ikut terpengaruh); tidak ada peru
 - **PASS** — `php -l` pada blok PHP `group.blade.php`.
 - **PASS** — 4 kasus simulasi logika komponen: hidden sebelum input terlihat, input tanpa placeholder, slot memuat `div`+tombol, select biasa.
 - **PASS** — `npm run build` (Vite 7.3.8). Satu warning lama `Invalid dangling combinator` di selector brand theme, sudah ada sebelum perubahan ini.
-- **PASS** — bundle `app-lOXF3dME.css` memuat `max-width:calc(100% - 34px)`, `white-space:nowrap`, `text-overflow:ellipsis`, `translateY(-13px)`, dan selektor `:has(input:not([type=hidden])...)`; tidak ada lagi `translateY(-11px)`.
-- **PASS** — pengukuran DOM pada preview statis aturan CSS yang sama: kolom kosong label di `top:19` tanpa transform; kolom berisi label di `top:6`, bawah `22` (teks input mulai `25`); label panjang tetap satu baris (`clientWidth 126`, `scrollWidth 308` → ellipsis); hidden bernilai tidak mengunci label.
+- **PASS** — bundle `app-DoYm9S6A.css` memuat `max-width:calc(100% - 34px)`, `white-space:nowrap`, `text-overflow:ellipsis`, `padding:30px 16px 6px!important`, `translateY(-15px)`, dan selektor `:has(input:not([type=hidden])...)`; tidak ada lagi `translateY(-11px)`/`-13px`.
+- **PASS** — pengukuran DOM dengan stylesheet asli aplikasi (`/public/build/assets/app-DoYm9S6A.css`) pada halaman `/masuk`: kolom kosong label di `top:19` tanpa transform; kolom berisi label di `top:4`, bawah `20`, teks mulai `30` → **gap 10px**; label panjang tetap satu baris (`clientWidth 126`, `scrollWidth 324` → ellipsis); hidden bernilai tidak mengunci label. Tinggi input tetap 58px.
 - **NOT TESTED** — render ERP asli `/setting-harga` (butuh login), rangkaian tes Laravel/Feature, dan uji transaksi. Tidak ada Artisan, migrasi, atau akses DB yang dijalankan.
 
 ## Status
