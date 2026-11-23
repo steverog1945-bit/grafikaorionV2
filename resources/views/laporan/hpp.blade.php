@@ -73,13 +73,15 @@
             <p class="text-[10px] font-medium text-slate-400 uppercase tracking-widest">Total HPP Bahan</p>
             <h3 class="text-xl font-medium text-slate-900 mt-1">Rp {{ number_format($totalHpp, 0, ',', '.') }}</h3>
         </div>
-        <div class="bg-white p-6 rounded-2xl border border-emerald-100 shadow-sm">
-            <p class="text-[10px] font-medium text-emerald-500 uppercase tracking-widest">Margin Kotor</p>
-            <h3 class="text-xl font-medium text-emerald-600 mt-1">Rp {{ number_format($totalMargin, 0, ',', '.') }}</h3>
+        {{-- Margin minus jangan tetap hijau: bedakan rugi supaya tidak
+             terkira untung saat membaca ringkasan. --}}
+        <div @class(['bg-white p-6 rounded-2xl border shadow-sm', 'border-rose-100' => $totalMargin < 0, 'border-emerald-100' => $totalMargin >= 0])>
+            <p @class(['text-[10px] font-medium uppercase tracking-widest', 'text-rose-500' => $totalMargin < 0, 'text-emerald-500' => $totalMargin >= 0])>Margin Kotor</p>
+            <h3 @class(['text-xl font-medium mt-1', 'text-rose-600' => $totalMargin < 0, 'text-emerald-600' => $totalMargin >= 0])>Rp {{ number_format($totalMargin, 0, ',', '.') }}</h3>
         </div>
-        <div class="bg-white p-6 rounded-2xl border border-emerald-100 shadow-sm">
-            <p class="text-[10px] font-medium text-emerald-500 uppercase tracking-widest">Margin %</p>
-            <h3 class="text-xl font-medium text-emerald-600 mt-1">{{ number_format($marginPersen, 1, ',', '.') }}%</h3>
+        <div @class(['bg-white p-6 rounded-2xl border shadow-sm', 'border-rose-100' => $marginPersen < 0, 'border-emerald-100' => $marginPersen >= 0])>
+            <p @class(['text-[10px] font-medium uppercase tracking-widest', 'text-rose-500' => $marginPersen < 0, 'text-emerald-500' => $marginPersen >= 0])>Margin %</p>
+            <h3 @class(['text-xl font-medium mt-1', 'text-rose-600' => $marginPersen < 0, 'text-emerald-600' => $marginPersen >= 0])>{{ number_format($marginPersen, 1, ',', '.') }}%</h3>
         </div>
     </div>
 
@@ -112,8 +114,8 @@
                     <td class="p-3 font-medium text-slate-700 uppercase text-xs">{{ $d->divisi }}</td>
                     <td class="p-3 text-right text-xs">Rp {{ number_format($d->total_omzet, 0, ',', '.') }}</td>
                     <td class="p-3 text-right text-xs">Rp {{ number_format($d->total_hpp, 0, ',', '.') }}</td>
-                    <td class="p-3 text-right text-xs font-medium text-emerald-600">Rp {{ number_format($d->margin, 0, ',', '.') }}</td>
-                    <td class="p-3 text-right text-xs font-medium text-emerald-600">{{ number_format($d->margin_persen, 1, ',', '.') }}%</td>
+                    <td class="p-3 text-right text-xs font-medium {{ $d->margin < 0 ? 'text-rose-600' : 'text-emerald-600' }}">Rp {{ number_format($d->margin, 0, ',', '.') }}</td>
+                    <td class="p-3 text-right text-xs font-medium {{ $d->margin_persen < 0 ? 'text-rose-600' : 'text-emerald-600' }}">{{ number_format($d->margin_persen, 1, ',', '.') }}%</td>
                 </tr>
                 @endforeach
             </tbody>
@@ -164,7 +166,7 @@
                 <td class="px-4 py-4 text-[12px] text-center text-slate-600">{{ number_format($row->qty, 0, ',', '.') }}</td>
                 <td class="px-4 py-4 text-[12px] text-right text-slate-600">Rp {{ number_format($row->subtotal, 0, ',', '.') }}</td>
                 <td class="px-4 py-4 text-[12px] text-right text-slate-500">Rp {{ number_format($row->hpp_snapshot, 0, ',', '.') }}</td>
-                <td class="px-6 py-4 text-[12px] text-right font-medium text-emerald-600">Rp {{ number_format($marginBaris, 0, ',', '.') }}</td>
+                <td class="px-6 py-4 text-[12px] text-right font-medium {{ $marginBaris < 0 ? 'text-rose-600' : 'text-emerald-600' }}">Rp {{ number_format($marginBaris, 0, ',', '.') }}</td>
             </tr>
             @empty
             <tr>

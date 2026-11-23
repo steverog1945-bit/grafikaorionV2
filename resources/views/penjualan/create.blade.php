@@ -1315,26 +1315,25 @@ let currentThumbnailPreview = null;
                 const kosong = document.getElementById('thumbnail_kosong');
                 const berkas = document.getElementById('thumbnail_berkas');
 
-                // Berkas yang bisa ditampilkan peramban (jpg/png/webp/...)
-                // ditampilkan sebagai gambar; yang lain (PDF, CDR, ...) hanya
-                // jadi keterangan - kalau dipaksa jadi <img>, peramban
-                // menampilkan gambar rusak. Untuk CDR/AI/EPS/PSD (dan HEIC
-                // family) dipakai default-thumbnail.png sebagai preview:
-                // kotaknya muncul sebagai gambar, bukan tile kosong/hitam,
-                // sementara ekstensi berkas tetap dicatat di kolom Nama File.
-                const defaultThumbnail = "{{ asset('storage/default-thumbnail.png') }}";
+                // Hanya gambar yang benar-benar bisa dirender peramban yang
+                // memakai pratinjau asli (res.url). CDR/AI/EPS/PSD/HEIC dan
+                // berkas lain yang tidak bisa ditampilkan memakai tile berkas
+                // + lencana ekstensi, sama seperti jalur "file terlalu besar"
+                // dan saat memuat item keranjang. Memaksanya jadi <img>
+                // default-thumbnail.png hanya menghasilkan blok gelap yang
+                // tidak menjelaskan format berkasnya.
                 const ekstensiGagalDitampilkan = ['cdr', 'ai', 'eps', 'psd', 'heic', 'heif', 'avif', 'jfif', 'ico']
                     .indexOf(ekstensiAwal) !== -1;
-                if (res.bisa_ditampilkan) {
-                    preview.src = ekstensiGagalDitampilkan ? defaultThumbnail : res.url;
+                if (res.bisa_ditampilkan && !ekstensiGagalDitampilkan) {
+                    preview.src = res.url;
                     preview.classList.remove('hidden');
                     kosong.classList.add('hidden');
                     berkas.classList.add('hidden');
                 } else {
-                    preview.src = defaultThumbnail;
-                    preview.classList.remove('hidden');
+                    preview.removeAttribute('src');
+                    preview.classList.add('hidden');
                     kosong.classList.add('hidden');
-                    berkas.classList.add('hidden');
+                    setBerkasThumbnail(berkas, originalName);
                 }
 
                 // Nama file / deskripsi SELALU mengikuti berkas yang BARU
@@ -1345,7 +1344,7 @@ let currentThumbnailPreview = null;
 
                 Toast.fire({
                     icon: 'success',
-                    title: res.bisa_ditampilkan
+                    title: (res.bisa_ditampilkan && !ekstensiGagalDitampilkan)
                         ? `Gambar terunggah (${(fileUpload.size / 1024).toFixed(0)} KB)`
                         : `Berkas desain terunggah (${(fileUpload.size / 1024).toFixed(0)} KB)`
                 });
