@@ -59,8 +59,8 @@
              spacing-nya bukan dekorasi. Diturunkan dari 1px ke 0.5px:
              pada label sepanjang 10px, 1px sudah cukup untuk
              membuat huruf bersenggolan. --}}
-        <div style="font-size:10px; letter-spacing:0.5px; margin-top:2px;">TRX{{ $detail->id_transaksi }}</div>
-            <div style="font-size:9px; color:var(--color-slate-500);">Scan dengan kamera HP untuk membuka pembayaran</div>
+        <div style="font-size:{{ $format === 'thermal' ? '11px' : '10px' }}; letter-spacing:0.5px; margin-top:2px;">TRX{{ $detail->id_transaksi }}</div>
+            <div style="font-size:{{ $format === 'thermal' ? '11px' : '9px' }}; color:var(--color-slate-500);">Scan dengan kamera HP untuk membuka pembayaran</div>
         </div>
 
         @if(ket_ringkas($detail->catatan_produksi) !== '')

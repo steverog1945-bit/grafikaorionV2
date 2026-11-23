@@ -13,12 +13,12 @@
         .table-compact th, .table-compact td { padding: 1.5px 4px; }
         .item-daftar { margin-bottom: 4px; }
         .item-daftar .nama { font-size: 13px; font-weight: 500; }
-        .item-daftar .meta { font-size: {{ $format === 'thermal' ? '11.5px' : '12px' }}; color: var(--ink-600); }
+        .item-daftar .meta { font-size: 12px; color: var(--ink-600); }
         /* Qty dan status menempel pada nama file selama masih muat; bila
            tidak muat ia pindah utuh ke baris berikutnya, tidak terpotong
            di tengah. */
         .meta-inline {
-            font-size: {{ $format === 'thermal' ? '11px' : '11.5px' }};
+            font-size: {{ $format === 'thermal' ? '12px' : '11.5px' }};
             font-weight: 400;
             color: var(--ink-600);
             white-space: nowrap;
@@ -46,8 +46,8 @@
              langsung terbuka di Monitoring Kasir. --}}
         <div class="center" style="margin: 6px 0 2px;">
             <div id="qr-spk-nota" style="display:inline-block"></div>
-            <div style="font-size:10px; letter-spacing:0.5px; margin-top:2px;">TRX{{ $nota->id_transaksi }}</div>
-            <div style="font-size:9px; color:var(--color-slate-500);">Scan: semua item nota</div>
+            <div style="font-size:{{ $format === 'thermal' ? '11px' : '10px' }}; letter-spacing:0.5px; margin-top:2px;">TRX{{ $nota->id_transaksi }}</div>
+            <div style="font-size:{{ $format === 'thermal' ? '11px' : '9px' }}; color:var(--color-slate-500);">Scan: semua item nota</div>
         </div>
 
         <div class="divider"></div>

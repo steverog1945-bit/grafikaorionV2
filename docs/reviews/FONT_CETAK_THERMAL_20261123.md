@@ -22,8 +22,24 @@ Monospace dipertahankan supaya kolom angka sejajar.
 | Nota kasir — "(kembali …)" | 9px | 11px |
 | Nota kasir — label "Diterima" | 11px | 11px (tetap) |
 | Ringkasan Jersey — isi | 12px | 13px |
+| SPK — nama item daftar kerja | 13px | 13px (tetap) |
+| SPK — keterangan item | 11.5px | 12px |
+| SPK — qty/status inline | 11px | 12px |
+| SPK — label TRX & caption QR | 10px / 9px | 11px / 11px |
 
 Semua nilai di atas **hanya untuk `$format === 'thermal'`**. Format A4 dan `continuous` tidak berubah satu pun.
+
+## Tindak lanjut SPK (23 November 2026)
+
+Dokumen SPK memakai `partials/print-style.blade.php` yang sudah naik ke 13px, tetapi punya override
+sendiri yang masih menyisakan teks 9–11.5px. Sekarang override thermal-nya disamakan dengan aturan struk:
+
+- `spk/_spk-sheet.blade.php` — label `TRX…` 10px → 11px, caption "Scan dengan kamera HP…" 9px → 11px.
+- `spk/print-semua.blade.php` — `.item-daftar .meta` 11.5px → 12px, `.meta-inline` 11px → 12px,
+  label `TRX…` 10px → 11px, caption "Scan: semua item nota" 9px → 11px.
+- Cabang A4 mempertahankan 10px/9px/12px/11.5px persis seperti semula.
+- `spk/print-lengkap.blade.php` tidak diubah: memakai `partials/spk-print-style.blade.php` dan
+  dipanggil dengan format `lengkap`, bukan `thermal`.
 
 ## Alasan
 
@@ -40,6 +56,8 @@ Semua nilai di atas **hanya untuk `$format === 'thermal'`**. Format A4 dan `cont
 - `resources/views/partials/print-style.blade.php` — ukuran thermal bersama.
 - `resources/views/kasir/print_nota.blade.php` — isi nota 13px; "(kembali …)" 9px → 11px via kelas `.kembalian` (tidak mengubah `id`/`name`/handler).
 - `resources/views/jersey/orders/print.blade.php` — ringkasan Jersey 12px → 13px.
+- `resources/views/spk/_spk-sheet.blade.php` — label TRX & caption QR thermal 11px.
+- `resources/views/spk/print-semua.blade.php` — meta/qty 12px, label TRX & caption QR thermal 11px.
 
 ## Validasi
 
