@@ -66,11 +66,13 @@
             <tr><td class="l">Tanggal</td><td class="t">:</td><td>{{ \Carbon\Carbon::parse($nota->tgl_order)->format('d/m/Y H:i') }}</td></tr>
             <tr><td class="l">Konsumen</td><td class="t">:</td><td>{{ mb_strtoupper((string) ($nota->nama_konsumen)) }}</td></tr>
             <tr><td class="l">Jumlah Item</td><td class="t">:</td><td>{{ $details->count() }}</td></tr>
+            <tr><td class="l">Status Bayar</td><td class="t">:</td><td>{{ strtoupper($statusBayarNota) }}</td></tr>
             @else
             <tr><td>No. Nota</td><td class="right">{{ $nota->nomor_nota }}</td></tr>
             <tr><td>Tanggal Order</td><td class="right">{{ \Carbon\Carbon::parse($nota->tgl_order)->format('d/m/Y H:i') }}</td></tr>
             <tr><td>Konsumen</td><td class="right">{{ mb_strtoupper((string) ($nota->nama_konsumen)) }}</td></tr>
             <tr><td>Jumlah Item</td><td class="right">{{ $details->count() }}</td></tr>
+            <tr><td>Status Bayar</td><td class="right">{{ strtoupper($statusBayarNota) }}</td></tr>
             @endif
         </table>
 

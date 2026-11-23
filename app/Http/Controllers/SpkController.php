@@ -492,9 +492,16 @@ class SpkController extends Controller
 
         abort_if($details->isEmpty(), 404, 'Tidak ada item SPK aktif pada nota ini.');
 
+        // Status pembayaran melekat pada nota, jadi dihitung sekali dari detail pertama.
+        $totalTerbayarNota = (float) DB::table('pembayaran_riwayat')
+            ->where('id_transaksi', $id)
+            ->whereNull('voided_at')
+            ->sum('nominal');
+        $statusBayarNota = StatusPembayaran::dari((float) $details->first()->total_bayar, $totalTerbayarNota);
+
         $finishingItems = \App\Services\FinishingItemService::untukDetail($details->pluck('id_detail')->all());
 
-        return view('spk.print-semua', compact('details', 'finishingItems', 'format'));
+        return view('spk.print-semua', compact('details', 'finishingItems', 'format', 'statusBayarNota'));
     }
 
     /**
