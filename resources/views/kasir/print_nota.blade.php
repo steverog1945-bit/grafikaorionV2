@@ -134,6 +134,13 @@
             @if($totalFinishing > 0)
             <tr><td class="l">Total Finishing</td><td class="t">:</td><td class="v">{{ number_format($totalFinishing, 0, ',', '.') }}</td></tr>
             @endif
+            {{-- Diskon nota selama ini tidak pernah tercetak, jadi selisih antara
+                 Total Cetak/Desain/Finishing dengan Grand Total tampak tanpa
+                 penjelasan. Baris ini hanya muncul bila diskon memang ada;
+                 $transaksi sudah dikirim controller, tidak perlu variabel baru. --}}
+            @if(($transaksi->diskon ?? 0) > 0)
+            <tr><td class="l">Diskon (Nota)</td><td class="t">:</td><td class="v">- {{ number_format((float) $transaksi->diskon, 0, ',', '.') }}</td></tr>
+            @endif
             <tr class="tebal"><td class="l">Grand Total</td><td class="t">:</td><td class="v">{{ number_format($totalTagihanAsli, 0, ',', '.') }}</td></tr>
             {{-- Pembulatan hanya tampil bila ada selisih; murni tampilan nota (lihat AppSetting::bulatkan()). --}}
             @if($pembulatan != 0)
