@@ -27,7 +27,7 @@
         <div class="hero">
             <div class="hero-thumb">
                 @if($detail->thumbnail)
-                    @if(\App\Support\BerkasDesain::bisaDitampilkan($detail->thumbnail))
+                    @if(\App\Support\BerkasDesain::bisaDitampilkan($detail->thumbnail) && ! str_contains((string) $detail->thumbnail, 'default-thumbnail'))
                         <img src="{{ asset('storage/' . $detail->thumbnail) }}" alt="Gambar desain">
                     @else
                         {{-- Berkas desain yang bukan gambar (CDR, AI, EPS):
@@ -39,11 +39,14 @@
                              tim produksi - nama desainnya sudah tercetak di
                              judul SPK di sebelah kanan.
 
+                             Path default-thumbnail.png dari data lama juga
+                             lewat sini: PNG-nya placeholder gelap, bukan acuan.
+
                              PDF tidak masuk sini: PDF sudah dirender jadi
                              gambar di peramban (pdf.js) sebelum diunggah. --}}
-                        <x-thumb-berkas :path="$detail->thumbnail" size="w-36 h-36" iconSize="text-5xl" extSize="text-sm" />
+                        <x-thumb-berkas :path="$detail->thumbnail" :ext="str_contains((string) $detail->thumbnail, 'default-thumbnail') ? 'DESAIN' : null" size="w-36 h-36" iconSize="text-5xl" extSize="text-sm" />
                         <span class="placeholder" style="padding: 4px 0 0;">
-                            <strong>{{ strtoupper(\App\Support\BerkasDesain::ekstensi($detail->thumbnail)) }}</strong><br>
+                            <strong>{{ str_contains((string) $detail->thumbnail, 'default-thumbnail') ? 'DESAIN' : strtoupper(\App\Support\BerkasDesain::ekstensi($detail->thumbnail)) }}</strong><br>
                             <small>Berkas desain - sumber file ada di server, dibuka tim produksi</small>
                         </span>
                     @endif

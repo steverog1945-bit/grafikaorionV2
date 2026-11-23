@@ -133,14 +133,14 @@
                 <td class="px-6 py-4 text-xs text-slate-400">{{ $i + 1 }}</td>
                 <td class="px-6 py-4">
                     @if($item->thumbnail)
-                        @if(\App\Support\BerkasDesain::bisaDitampilkan($item->thumbnail))
+                        @if(\App\Support\BerkasDesain::bisaDitampilkan($item->thumbnail) && ! str_contains((string) $item->thumbnail, 'default-thumbnail'))
                             <img loading="lazy" decoding="async" src="{{ asset('storage/' . $item->thumbnail) }}" class="w-10 h-10 rounded-lg object-cover border border-slate-100">
                         @else
                             {{-- Berkas desain non-gambar (CDR, AI, EPS, PSD) tidak
                                  bisa ditampilkan peramban - tile berkas default +
-                                 lencana ekstensi. Nama file tetap dari berkas
-                                 asli (kolom Nama File). --}}
-                            <x-thumb-berkas :path="$item->thumbnail" size="w-10 h-10" iconSize="text-sm" extSize="text-[7px]" class="rounded-lg" />
+                                 lencana ekstensi. Path default-thumbnail.png dari
+                                 data lama juga lewat sini (placeholder gelap). --}}
+                            <x-thumb-berkas :path="$item->thumbnail" :ext="str_contains((string) $item->thumbnail, 'default-thumbnail') ? 'DESAIN' : null" size="w-10 h-10" iconSize="text-sm" extSize="text-[7px]" class="rounded-lg" />
                         @endif
                     @else
                         <div class="w-10 h-10 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-500"><i class="far fa-image"></i></div>

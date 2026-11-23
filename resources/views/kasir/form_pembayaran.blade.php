@@ -73,15 +73,16 @@
                         <div class="item-row group flex flex-wrap items-center gap-4 rounded-2xl bg-slate-50/60 hover:bg-slate-50 border border-transparent hover:border-slate-100 px-4 py-3.5 transition-all" data-id="{{ $item->id_detail }}">
                             <span class="w-6 text-xs font-medium text-slate-500">{{ $i + 1 }}</span>
                             @if($item->thumbnail)
-                                @if(\App\Support\BerkasDesain::bisaDitampilkan($item->thumbnail))
+                                @if(\App\Support\BerkasDesain::bisaDitampilkan($item->thumbnail) && ! str_contains((string) $item->thumbnail, 'default-thumbnail'))
                                     <img loading="lazy" decoding="async" src="{{ asset('storage/'.$item->thumbnail) }}" class="w-12 h-12 rounded-xl object-cover border border-white shadow-sm shrink-0 cursor-zoom-in hover:opacity-80 transition" onclick="bukaPreviewBerkasForm('{{ asset('storage/'.$item->thumbnail) }}')" title="Klik untuk preview">
                                 @else
                                     {{-- Berkas desain non-gambar (CDR, AI, EPS, PSD)
                                          tidak bisa ditampilkan peramban - tile
                                          berkas default + lencana ekstensi, bukan
-                                         gambar generik. Nama file tetap dari
-                                         berkas asli. --}}
-                                    <x-thumb-berkas :path="$item->thumbnail" size="w-12 h-12" radius="rounded-xl" iconSize="text-base" extSize="text-[8px]" />
+                                         gambar generik. Path default-thumbnail.png
+                                         dari data lama juga lewat sini: PNG-nya
+                                         cuma placeholder gelap, bukan acuan desain. --}}
+                                    <x-thumb-berkas :path="$item->thumbnail" :ext="str_contains((string) $item->thumbnail, 'default-thumbnail') ? 'DESAIN' : null" size="w-12 h-12" radius="rounded-xl" iconSize="text-base" extSize="text-[8px]" />
                                 @endif
                             @else
                                 <div class="w-12 h-12 rounded-xl bg-white border border-slate-100 shrink-0 flex items-center justify-center text-slate-500"><i class="far fa-image"></i></div>
