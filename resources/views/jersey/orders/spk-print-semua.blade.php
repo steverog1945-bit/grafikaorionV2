@@ -30,7 +30,7 @@
         <div class="section">
             <div class="section-title">Ringkasan Order</div>
             <div class="info-grid">
-                <div class="item"><span>Pemesan</span><strong>{{ $order->konsumen->nama_konsumen ?? $order->customer_name }}</strong></div>
+                <div class="item"><span>Pemesan</span><strong>{{ mb_strtoupper((string) ($order->konsumen->nama_konsumen ?? $order->customer_name)) }}</strong></div>
                 <div class="item"><span>Tim</span><strong>{{ $order->team_name ?? '-' }}</strong></div>
                 <div class="item"><span>Tanggal Masuk</span><strong>{{ \Carbon\Carbon::parse($order->order_date)->format('d/m/Y') }}</strong></div>
                 <div class="item"><span>Tanggal Beres</span><strong>{{ $order->deadline ? \Carbon\Carbon::parse($order->deadline)->format('d/m/Y') : '-' }}</strong></div>

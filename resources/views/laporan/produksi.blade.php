@@ -215,7 +215,7 @@
                 <td class="px-4 py-5 text-center text-[11px] text-slate-400">{{ $detail->firstItem() + $i }}</td>
                 <td data-label="SPK" class="px-6 py-5"><span class="text-[12px] font-medium text-slate-500">#{{ $d->id_detail }}</span></td>
                 <td data-label="Nama File" class="px-4 py-5"><span class="text-[13px] font-medium text-slate-700 uppercase">{{ $d->nama_file }}</span> <div class="text-[10px] text-slate-400">{{ $d->nomor_nota }}</div></td>
-                <td data-label="Konsumen" class="px-4 py-5"><span class="text-[12px] font-medium text-slate-700 uppercase">{{ $d->nama_konsumen }}</span></td>
+                <td data-label="Konsumen" class="px-4 py-5"><span class="text-[12px] font-medium text-slate-700 uppercase">{{ mb_strtoupper((string) ($d->nama_konsumen)) }}</span></td>
                 <td data-label="Tanggal" class="px-4 py-5"><span class="text-[12px] font-medium text-slate-600">{{ \Carbon\Carbon::parse($d->tgl_order)->translatedFormat('d M Y') }}</span></td>
                 <td data-label="Divisi" class="px-4 py-5"><span class="text-[12px] text-slate-500">{{ $d->divisi ?? '-' }}</span></td>
                 <td data-label="Desainer" class="px-4 py-5"><span class="text-[12px] text-slate-500">{{ $d->desainer ?? '-' }}</span></td>
@@ -244,7 +244,7 @@
                 <td class="px-3 py-1.5 text-center text-slate-400">{{ $detail->firstItem() + $i }}</td>
                 <td class="px-3 py-1.5 text-slate-500">#{{ $d->id_detail }}</td>
                 <td class="px-3 py-1.5 text-slate-700">{{ $d->nama_file }}<br><span class="text-slate-400">{{ $d->nomor_nota }}</span></td>
-                <td class="px-3 py-1.5 text-slate-700">{{ $d->nama_konsumen }}</td>
+                <td class="px-3 py-1.5 text-slate-700">{{ mb_strtoupper((string) ($d->nama_konsumen)) }}</td>
                 <td class="px-3 py-1.5 text-slate-600">{{ \Carbon\Carbon::parse($d->tgl_order)->format('d/m/Y') }}</td>
                 <td class="px-3 py-1.5 text-slate-600">{{ $d->divisi ?? '-' }}</td>
                 <td class="px-3 py-1.5 text-slate-600">{{ $d->desainer ?? '-' }}</td>

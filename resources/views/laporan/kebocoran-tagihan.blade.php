@@ -83,7 +83,7 @@
             <div class="flex items-center gap-3 min-w-0">
                 <a href="{{ route('berkas-order.show', $g['nota']->id_transaksi) }}" class="text-sm font-semibold text-slate-800 hover:text-indigo-600">{{ $g['nota']->nomor_nota }}</a>
                 <span class="text-[11px] text-slate-400">{{ \Carbon\Carbon::parse($g['nota']->tgl_order)->translatedFormat('d M Y') }}</span>
-                <span class="text-[11px] text-slate-500 truncate">{{ $g['nota']->nama_konsumen ?? '-' }}</span>
+                <span class="text-[11px] text-slate-500 truncate">{{ mb_strtoupper((string) ($g['nota']->nama_konsumen ?? '-')) }}</span>
             </div>
             <span class="text-[11px] font-medium text-amber-700 bg-amber-100 rounded-full px-2.5 py-0.5">{{ count($g['temuan']) }} temuan</span>
         </div>
@@ -108,7 +108,7 @@
                 <tr>
                     <td class="px-3 py-1.5">{{ $g['nota']->nomor_nota }}</td>
                     <td class="px-3 py-1.5">{{ \Carbon\Carbon::parse($g['nota']->tgl_order)->format('d/m/Y') }}</td>
-                    <td class="px-3 py-1.5">{{ $g['nota']->nama_konsumen ?? '-' }}</td>
+                    <td class="px-3 py-1.5">{{ mb_strtoupper((string) ($g['nota']->nama_konsumen ?? '-')) }}</td>
                     <td class="px-3 py-1.5">{{ $t['nama_finishing'] }}</td>
                     <td class="px-3 py-1.5">{{ $t['sumber'] }}</td>
                 </tr>

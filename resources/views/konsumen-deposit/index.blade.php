@@ -43,7 +43,7 @@
                          lebih pudar + badge "Habis Terpakai" supaya beda
                          jelas dari yang masih aktif punya saldo. --}}
                     <tr class="{{ $s->saldo_deposit <= 0 ? 'opacity-60' : '' }}">
-                        <td class="text-sm font-medium text-slate-700">{{ $s->nama_konsumen }}</td>
+                        <td class="text-sm font-medium text-slate-700">{{ mb_strtoupper((string) ($s->nama_konsumen)) }}</td>
                         <td class="text-center">
                             <span class="badge bg-slate-100 text-slate-600">
                                 {{ $s->nama_golongan ?? '-' }}
@@ -89,7 +89,7 @@
                     @forelse($riwayat as $r)
                     <tr>
                         <td class="text-sm text-slate-600 font-medium">{{ \Carbon\Carbon::parse($r->tgl_deposit)->translatedFormat('d M Y') }}</td>
-                        <td class="text-sm font-medium text-slate-700">{{ $r->nama_konsumen }}</td>
+                        <td class="text-sm font-medium text-slate-700">{{ mb_strtoupper((string) ($r->nama_konsumen)) }}</td>
                         <td class="text-center">
                             <span class="badge {{ $r->tipe === 'Setoran' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600' }}">
                                 {{ $r->tipe }}

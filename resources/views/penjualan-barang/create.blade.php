@@ -42,7 +42,7 @@
                     <select id="select_konsumen" name="id_konsumen" class="select2-konsumen-barang w-full">
                         <option value="">-- Cari Nama / No. HP --</option>
                         @foreach($konsumenAwal as $k)
-                            <option value="{{ $k->id_konsumen }}" data-golongan="{{ $k->id_golongan }}" selected>{{ $k->nama_konsumen }}{{ $k->telepon && $k->telepon !== '-' ? ' - ' . $k->telepon : '' }}</option>
+                            <option value="{{ $k->id_konsumen }}" data-golongan="{{ $k->id_golongan }}" selected>{{ mb_strtoupper((string) ($k->nama_konsumen)) }}{{ $k->telepon && $k->telepon !== '-' ? ' - ' . $k->telepon : '' }}</option>
                         @endforeach
                     </select>
                 </div>

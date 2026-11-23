@@ -97,7 +97,7 @@
                 <p class="text-[13px] text-amber-700 mt-1 leading-relaxed">
                     Item yang Anda susun di bawah akan ditambahkan ke nota
                     <b>{{ $notaSusulan->nomor_nota }}</b> milik
-                    <b>{{ $notaSusulan->nama_konsumen }}</b>.
+                    <b>{{ mb_strtoupper((string) ($notaSusulan->nama_konsumen)) }}</b>.
                     Pelanggan, tanggal order, dan tipe order mengikuti nota asal dan tidak bisa diubah di sini.
                     Total nota akan naik sesuai tambahan ini.
                 </p>
@@ -150,7 +150,7 @@
                     <span class="text-[10px] font-medium text-slate-400 uppercase tracking-widest truncate block mb-1.5 ml-1 mr-1">Pelanggan Nota</span>
                     <div class="w-full bg-slate-100 border border-slate-200 rounded-lg py-2.5 px-3 text-sm font-medium text-slate-700 flex items-center gap-2.5">
                         <i class="fas fa-user text-slate-400 text-xs shrink-0"></i>
-                        <span class="truncate">{{ $notaKunci->nama_konsumen }}</span>
+                        <span class="truncate">{{ mb_strtoupper((string) ($notaKunci->nama_konsumen)) }}</span>
                         <span class="ml-auto text-[11px] font-normal text-slate-400 shrink-0">terkunci</span>
                     </div>
                     {{-- Nilai tetap dibawa ke server (wajib ada di payload
@@ -175,7 +175,7 @@
                                 data-nama="{{ $k->nama_konsumen }}"
                                 data-telp="{{ $k->telepon }}"
                                 data-golongan="{{ $k->id_golongan }}">
-                            {{ $k->nama_konsumen }}
+                            {{ mb_strtoupper((string) ($k->nama_konsumen)) }}
                         </option>
                     @endforeach
                 </select>

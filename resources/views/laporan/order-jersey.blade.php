@@ -62,7 +62,7 @@
                 <select name="id_konsumen" class="select2-konsumen-laporan w-full">
                     <option value="">-- Cari Nama / No. HP --</option>
                     @foreach($konsumenAwal as $k)
-                        <option value="{{ $k->id_konsumen }}" selected>{{ $k->nama_konsumen }}{{ $k->telepon ? ' - ' . $k->telepon : '' }}</option>
+                        <option value="{{ $k->id_konsumen }}" selected>{{ mb_strtoupper((string) ($k->nama_konsumen)) }}{{ $k->telepon ? ' - ' . $k->telepon : '' }}</option>
                     @endforeach
                 </select>
             </div>
@@ -195,7 +195,7 @@
             <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 text-[10.5px] text-slate-600 leading-relaxed">
                 <span class="font-medium text-slate-800">{{ $o->order_number }}</span>
                 @if($o->team_name) &middot; Tim {{ $o->team_name }} @endif
-                &middot; Konsumen: {{ $o->konsumen->nama_konsumen ?? $o->customer_name ?? '-' }}
+                &middot; Konsumen: {{ mb_strtoupper((string) ($o->konsumen->nama_konsumen ?? $o->customer_name ?? '-')) }}
                 &middot; Desainer: {{ $o->desainerNama ?? $o->designer->name ?? $o->designer_name ?? '-' }}
                 &middot; Tanggal: {{ \Carbon\Carbon::parse($o->order_date)->format('d/m/Y') }}
                 @if($o->deadline) &middot; Deadline: {{ \Carbon\Carbon::parse($o->deadline)->format('d/m/Y') }} @endif
@@ -257,7 +257,7 @@
                     @endif
                 </div>
                 <p class="text-[12px] text-slate-500 mt-1.5">
-                    <span class="font-medium text-slate-700">{{ $o->konsumen->nama_konsumen ?? $o->customer_name ?? '-' }}</span>
+                    <span class="font-medium text-slate-700">{{ mb_strtoupper((string) ($o->konsumen->nama_konsumen ?? $o->customer_name ?? '-')) }}</span>
                     &middot; Desainer: {{ $o->desainerNama ?? $o->designer->name ?? $o->designer_name ?? '-' }}
                 </p>
                 <p class="text-[11px] text-slate-400 mt-0.5">

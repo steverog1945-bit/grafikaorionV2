@@ -1,4 +1,4 @@
-﻿{{--
+{{--
     Sumber tunggal tubuh SPK Jersey. Dipakai oleh:
     - jersey.orders.spk-print       (satu barang per dokumen)
     - jersey.orders.spk-print-semua (semua barang dalam satu order)
@@ -54,7 +54,7 @@
                 <h1>{{ $line->nama_barang }}</h1>
                 <p class="sub">{{ $line->productType->name ?? '-' }} &middot; {{ $line->category->name ?? '-' }} &middot; {{ $line->material->name ?? $line->bahan ?? '-' }}</p>
                 <div class="info-grid">
-                    <div class="item"><span>Pemesan</span><strong>{{ $order->konsumen->nama_konsumen ?? $order->customer_name }}</strong></div>
+                    <div class="item"><span>Pemesan</span><strong>{{ mb_strtoupper((string) ($order->konsumen->nama_konsumen ?? $order->customer_name)) }}</strong></div>
                     <div class="item"><span>Tim</span><strong>{{ $order->team_name ?? '-' }}</strong></div>
                     <div class="item"><span>Tanggal Masuk</span><strong>{{ \Carbon\Carbon::parse($order->order_date)->format('d/m/Y') }}</strong></div>
                     <div class="item"><span>Tanggal Beres</span><strong>{{ $order->deadline ? \Carbon\Carbon::parse($order->deadline)->format('d/m/Y') : '-' }}</strong></div>

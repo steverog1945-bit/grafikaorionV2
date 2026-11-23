@@ -58,11 +58,11 @@
                 <td class="px-8 py-5">
                     <div class="flex items-center gap-4">
                         <div class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-600 font-medium text-xs">
-                            {{ substr($k->nama_konsumen, 0, 1) }}
+                            {{ mb_strtoupper((string) (substr($k->nama_konsumen, 0, 1))) }}
                         </div>
                         <div>
                             <div class="text-[14px] font-medium text-slate-700 group-hover:text-indigo-600 transition-colors uppercase">
-                                {{ $k->nama_konsumen }}
+                                {{ mb_strtoupper((string) ($k->nama_konsumen)) }}
                             </div>
                             <div class="text-[11px] text-slate-400 mt-0.5">ID: #CST-{{ $k->id_konsumen }}</div>
                         </div>
@@ -104,7 +104,7 @@
 
                         <form action="{{ route('konsumen.destroy', $k->id_konsumen) }}" method="POST" class="inline" id="delete-form-konsumen-{{ $k->id_konsumen }}">
                             @csrf @method('DELETE')
-                            <x-button type="button" size="icon" variant="ghost" onclick="confirmDeleteKonsumen('{{ $k->id_konsumen }}', '{{ $k->nama_konsumen }}')" class="hover:text-rose-500 hover:bg-rose-50">
+                            <x-button type="button" size="icon" variant="ghost" onclick="confirmDeleteKonsumen('{{ $k->id_konsumen }}', '{{ mb_strtoupper((string) ($k->nama_konsumen)) }}')" class="hover:text-rose-500 hover:bg-rose-50">
                                 <i class="far fa-trash-alt text-sm"></i>
                             </x-button>
                         </form>
@@ -193,7 +193,7 @@
                     for (var i = 0; i < max; i++) {
                         var s = similar[i];
                         html += '<li class="truncate"><button type="button" class="text-left text-amber-800 hover:text-amber-900 hover:underline" data-nama="' + escHtml(s.nama_konsumen) + '" data-telp="' + escHtml(s.telepon || '') + '">'
-                            + '<span class="font-medium">' + escHtml(s.nama_konsumen) + '</span>'
+                            + '<span class="font-medium">' + escHtml(String(s.nama_konsumen || '').toUpperCase()) + '</span>'
                             + '<span class="text-slate-400"> · ' + escHtml(s.telepon || '-') + ' · ID #' + s.id_konsumen + '</span></button></li>';
                     }
                     html += '</ul>';

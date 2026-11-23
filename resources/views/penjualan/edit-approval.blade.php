@@ -47,7 +47,7 @@
                 <td class="px-4 py-5 text-center text-[11px] text-slate-400">{{ $requests->firstItem() + $i }}</td>
                 <td class="px-8 py-5">
                     <span class="text-[13px] font-medium text-slate-700">{{ $r->nomor_nota }}</span>
-                    <div class="text-[11px] text-slate-400">{{ $r->nama_konsumen }} &middot; Rp {{ number_format($r->total_bayar, 0, ',', '.') }}</div>
+                    <div class="text-[11px] text-slate-400">{{ mb_strtoupper((string) ($r->nama_konsumen)) }} &middot; Rp {{ number_format($r->total_bayar, 0, ',', '.') }}</div>
                 </td>
                 <td class="px-6 py-5">
                     <span class="text-sm font-medium text-slate-600">{{ $r->nama_requester }}</span>

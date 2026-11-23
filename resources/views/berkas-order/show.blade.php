@@ -6,7 +6,7 @@
     <x-page-header title="Berkas Order {{ $nota->nomor_nota }}">
         <x-slot:subtitle>
             <i class="fas fa-folder-open text-amber-400"></i>
-            {{ $nota->nama_konsumen ?? 'tanpa pelanggan' }} - kumpulan berkas per kategori (bukti, tidak bisa dihapus dari sini)
+            {{ mb_strtoupper((string) ($nota->nama_konsumen ?? 'tanpa pelanggan')) }} - kumpulan berkas per kategori (bukti, tidak bisa dihapus dari sini)
         </x-slot:subtitle>
         <x-slot:actions>
             <x-button :href="route('penjualan.show', $nota->id_transaksi)" variant="outline"><i class="fas fa-arrow-left"></i> Nota</x-button>

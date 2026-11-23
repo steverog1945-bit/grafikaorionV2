@@ -106,7 +106,7 @@
                     <span class="text-[13px] font-medium text-slate-700 uppercase group-hover:text-indigo-600 transition-colors">{{ $item->nomor_nota }}</span>
                 </td>
                 <td data-label="Konsumen" class="collecting-consumer px-4 py-5">
-                    <span class="text-[12px] font-medium text-slate-700 uppercase">{{ $item->nama_konsumen }}</span>
+                    <span class="text-[12px] font-medium text-slate-700 uppercase">{{ mb_strtoupper((string) ($item->nama_konsumen)) }}</span>
                 </td>
                 <td data-label="Tanggal order" class="collecting-date px-4 py-5">
                     <span class="text-[12px] font-medium text-slate-600">{{ \Carbon\Carbon::parse($item->tgl_order)->translatedFormat('d M Y') }}</span>

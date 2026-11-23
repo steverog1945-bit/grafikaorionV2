@@ -88,7 +88,7 @@
                             <select id="select_id_konsumen" name="id_konsumen" class="select2-konsumen-jersey" required>
                                 <option value="">Cari Nama / No. HP</option>
                                 @foreach($konsumenAwal as $k)
-                                    <option value="{{ $k->id_konsumen }}" data-telp="{{ $k->telepon }}" selected>{{ $k->nama_konsumen }}</option>
+                                    <option value="{{ $k->id_konsumen }}" data-telp="{{ $k->telepon }}" selected>{{ mb_strtoupper((string) ($k->nama_konsumen)) }}</option>
                                 @endforeach
                             </select>
                         </x-form.group>

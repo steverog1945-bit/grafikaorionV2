@@ -127,7 +127,7 @@
             <tr class="{{ $q->status_urgent ? 'bg-rose-50/60' : '' }}">
                 <td class="p-4 text-center text-xs tabular-nums text-slate-500">{{ $i + 1 }}@if($q->status_urgent)<br><span class="text-[9px] font-bold text-rose-600 uppercase">Urgent</span>@endif</td>
                 <td class="p-4 text-xs font-medium text-slate-800 whitespace-nowrap">{{ $q->nomor_nota }}</td>
-                <td class="p-4 text-xs text-slate-700">{{ $q->nama_konsumen }}</td>
+                <td class="p-4 text-xs text-slate-700">{{ mb_strtoupper((string) ($q->nama_konsumen)) }}</td>
                 <td class="p-4 text-xs text-slate-600 max-w-[220px] truncate" title="{{ $q->nama_file }}">{{ $q->nama_file }}</td>
                 <td class="p-4 text-xs text-slate-600">{{ $q->nama_produk }}</td>
                 <td class="p-4 text-xs text-slate-600">{{ $q->nama_mesin ?? '—' }}</td>
@@ -207,7 +207,7 @@
         return `<tr class="${urgent}">
             <td class="p-4 text-center text-xs tabular-nums text-slate-500">${i + 1}${urg}</td>
             <td class="p-4 text-xs font-medium text-slate-800 whitespace-nowrap">${esc(q.nomor_nota)}</td>
-            <td class="p-4 text-xs text-slate-700">${esc(q.nama_konsumen)}</td>
+            <td class="p-4 text-xs text-slate-700">${esc(String(q.nama_konsumen ?? '').toUpperCase())}</td>
             <td class="p-4 text-xs text-slate-600 max-w-[220px] truncate" title="${esc(q.nama_file ?? '')}">${esc(q.nama_file ?? '')}</td>
             <td class="p-4 text-xs text-slate-600">${esc(q.nama_produk)}</td>
             <td class="p-4 text-xs text-slate-600">${esc(q.nama_mesin ?? '—')}</td>

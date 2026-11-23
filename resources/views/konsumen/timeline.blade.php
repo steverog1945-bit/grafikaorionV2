@@ -6,7 +6,7 @@
     <x-page-header title="Timeline Pelanggan">
         <x-slot:subtitle>
             <i class="fas fa-stream text-amber-400"></i>
-            {{ $konsumen->nama_konsumen }} - {{ $konsumen->telepon ?: 'tanpa telepon' }} - {{ $konsumen->nama_golongan ?? 'tanpa golongan' }}
+            {{ mb_strtoupper((string) ($konsumen->nama_konsumen)) }} - {{ $konsumen->telepon ?: 'tanpa telepon' }} - {{ $konsumen->nama_golongan ?? 'tanpa golongan' }}
         </x-slot:subtitle>
         <x-slot:actions>
             <x-button :href="route('konsumen.index')" variant="outline"><i class="fas fa-arrow-left"></i> Data Konsumen</x-button>

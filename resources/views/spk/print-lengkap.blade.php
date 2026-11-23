@@ -55,7 +55,7 @@
                 <h1>{{ $detail->nama_file }}</h1>
                 <p class="sub">{{ $detail->nama_produk }}@if($detail->status_urgent) &middot; URGENT @endif</p>
                 <div class="info-grid">
-                    <div class="item"><span>Pemesan</span><strong>{{ $detail->nama_konsumen }}</strong></div>
+                    <div class="item"><span>Pemesan</span><strong>{{ mb_strtoupper((string) ($detail->nama_konsumen)) }}</strong></div>
                     <div class="item"><span>No. Telepon</span><strong>{{ $detail->telepon_konsumen ?: '-' }}</strong></div>
                     <div class="item"><span>Tanggal Masuk</span><strong>{{ \Carbon\Carbon::parse($detail->tgl_order)->format('d/m/Y H:i') }}</strong></div>
                     <div class="item"><span>Desainer / Petugas Input</span><strong>{{ $detail->pembuat_nota ?? '-' }}@if($detail->role_pembuat) <small class="info-catatan">({{ $detail->role_pembuat }})</small>@endif</strong></div>

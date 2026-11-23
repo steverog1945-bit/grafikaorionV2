@@ -49,7 +49,7 @@
         <x-card class="md:col-span-2">
             <h3 class="text-sm font-medium text-slate-700 mb-4">Informasi Order</h3>
             <div class="grid grid-cols-2 gap-4 text-sm">
-                <div><p class="text-[10px] text-slate-400 uppercase font-medium">Pelanggan</p><p class="font-medium">{{ $order->konsumen->nama_konsumen ?? $order->customer_name }}</p></div>
+                <div><p class="text-[10px] text-slate-400 uppercase font-medium">Pelanggan</p><p class="font-medium">{{ mb_strtoupper((string) ($order->konsumen->nama_konsumen ?? $order->customer_name)) }}</p></div>
                 <div><p class="text-[10px] text-slate-400 uppercase font-medium">No. HP</p><p class="font-medium">{{ $order->customer_phone ?? '-' }}</p></div>
                 <div><p class="text-[10px] text-slate-400 uppercase font-medium">Tim</p><p class="font-medium">{{ $order->team_name ?? '-' }}</p></div>
                 <div><p class="text-[10px] text-slate-400 uppercase font-medium">Tanggal Order</p><p class="font-medium">{{ \Carbon\Carbon::parse($order->order_date)->format('d/m/Y') }}</p></div>

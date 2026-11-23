@@ -1,4 +1,4 @@
-﻿{{--
+{{--
     Sumber tunggal tubuh SPK Percetakan. Dipakai oleh:
     - spk.print       (satu item/id_detail per dokumen)
     - spk.print-semua (semua item aktif dalam satu nota)
@@ -11,7 +11,7 @@
             <tr><td>No. SPK</td><td class="right">#{{ $detail->id_detail }}</td></tr>
             <tr><td>No. Nota</td><td class="right">{{ $detail->nomor_nota }}</td></tr>
             <tr><td>Tanggal Order</td><td class="right">{{ \Carbon\Carbon::parse($detail->tgl_order)->format('d/m/Y H:i') }}</td></tr>
-            <tr><td>Konsumen</td><td class="right">{{ $detail->nama_konsumen }}</td></tr>
+            <tr><td>Konsumen</td><td class="right">{{ mb_strtoupper((string) ($detail->nama_konsumen)) }}</td></tr>
             <tr><td>Divisi/Mesin</td><td class="right">{{ $detail->divisi ?? '-' }}</td></tr>
         </table>
 

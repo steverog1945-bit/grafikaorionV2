@@ -57,7 +57,7 @@
         <table class="info">
             <tr><td class="l">No. Nota</td><td class="t">:</td><td>{{ $transaksi->nomor_nota }}</td></tr>
             <tr><td class="l">Waktu</td><td class="t">:</td><td>{{ \Carbon\Carbon::parse($transaksi->tgl_order)->format('d/m/Y H:i:s') }}</td></tr>
-            <tr><td class="l">Konsumen</td><td class="t">:</td><td>{{ $transaksi->nama_konsumen }}</td></tr>
+            <tr><td class="l">Konsumen</td><td class="t">:</td><td>{{ mb_strtoupper((string) ($transaksi->nama_konsumen)) }}</td></tr>
             <tr><td class="l">Telp</td><td class="t">:</td><td>{{ $transaksi->telepon ?: '-' }}</td></tr>
             {{-- Label "Operator", bukan "Kasir". Yang mencatat order ini
                  adalah operator - struk yang ditulis "Kasir" sering

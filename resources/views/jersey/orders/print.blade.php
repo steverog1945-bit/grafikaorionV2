@@ -49,7 +49,7 @@
         <table class="table-compact info-rapat">
             <tr>
                 <td class="lbl">Pelanggan</td><td>:</td>
-                <td><strong>{{ $order->konsumen->nama_konsumen ?? $order->customer_name }}</strong>@if($order->konsumen?->telepon) &middot; {{ $order->konsumen->telepon }}@endif</td>
+                <td><strong>{{ mb_strtoupper((string) ($order->konsumen->nama_konsumen ?? $order->customer_name)) }}</strong>@if($order->konsumen?->telepon) &middot; {{ $order->konsumen->telepon }}@endif</td>
             </tr>
             <tr><td class="lbl">No. Order</td><td>:</td><td>{{ $order->order_number }}</td></tr>
             <tr><td class="lbl">Tanggal</td><td>:</td><td>{{ \Carbon\Carbon::parse($order->order_date)->format('d/m/Y') }}</td></tr>

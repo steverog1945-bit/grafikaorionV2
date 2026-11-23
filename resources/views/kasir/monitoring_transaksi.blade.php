@@ -95,7 +95,7 @@
                 <select name="id_konsumen" class="select2-filter w-full" data-konsumen-ajax="1">
                     <option value="">-- Semua Konsumen --</option>
                     @foreach($konsumenAwal as $k)
-                        <option value="{{ $k->id_konsumen }}" selected>{{ $k->nama_konsumen }}</option>
+                        <option value="{{ $k->id_konsumen }}" selected>{{ mb_strtoupper((string) ($k->nama_konsumen)) }}</option>
                     @endforeach
                 </select>
             </div>
@@ -168,7 +168,7 @@
                     <div class="text-[10px] text-slate-400">Kasir: {{ $t->username }}</div>
                 </td>
                 <td class="pwa-ops-cell pwa-ops-customer px-4 py-5" data-label="Konsumen">
-                    <span class="text-[13px] font-medium text-slate-700">{{ $t->nama_konsumen }}</span>
+                    <span class="text-[13px] font-medium text-slate-700">{{ mb_strtoupper((string) ($t->nama_konsumen)) }}</span>
                 </td>
                 <td class="pwa-ops-cell pwa-ops-total px-6 py-5 text-right" data-label="Total Pembayaran">
                     <span class="text-[13px] font-medium text-slate-800">Rp {{ number_format($t->total_bayar, 0, ',', '.') }}</span>

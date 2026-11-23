@@ -93,7 +93,7 @@
             <span class="badge {{ ['Lunas' => 'b-emas', 'DP' => 'b-indigo', 'Belum Bayar' => 'b-amber', 'Angsuran' => 'b-amber'][$nota->status_pembayaran] ?? 'b-netral' }}">{{ $nota->status_pembayaran }}</span>
         </div>
         <dl class="dl">
-            <dt>Pemesan</dt><dd>{{ $nota->nama_konsumen }}</dd>
+            <dt>Pemesan</dt><dd>{{ mb_strtoupper((string) ($nota->nama_konsumen)) }}</dd>
             <dt>Tanggal Order</dt><dd>{{ \Carbon\Carbon::parse($nota->tgl_order)->translatedFormat('d M Y') }}</dd>
             <dt>Jenis Order</dt><dd>{{ $nota->tipe_order }}</dd>
             <dt>Status Produksi</dt><dd>{{ $nota->status_order }}</dd>

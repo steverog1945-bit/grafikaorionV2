@@ -199,7 +199,7 @@
                         </div>
                     </td>
                     <td data-label="Konsumen" class="px-4 py-5">
-                        <span class="text-[12px] font-medium text-slate-700 uppercase">{{ $item->nama_konsumen }}</span>
+                        <span class="text-[12px] font-medium text-slate-700 uppercase">{{ mb_strtoupper((string) ($item->nama_konsumen)) }}</span>
                         @if($item->divisi)
                             <div class="spk-division text-[10px] text-slate-400">{{ $item->divisi }}</div>
                         @endif

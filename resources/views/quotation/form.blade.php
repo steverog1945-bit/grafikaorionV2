@@ -49,7 +49,7 @@
                     <x-form.select name="id_konsumen" id="id_konsumen" :disabled="! $editable">
                         <option value="">-- Prospek / belum terdaftar --</option>
                         @foreach($konsumenList as $k)
-                            <option value="{{ $k->id_konsumen }}" data-nama="{{ $k->nama_konsumen }}" data-telp="{{ $k->telepon }}" data-gol="{{ $k->id_golongan }}" selected>{{ $k->nama_konsumen }} - {{ $k->telepon }}</option>
+                            <option value="{{ $k->id_konsumen }}" data-nama="{{ $k->nama_konsumen }}" data-telp="{{ $k->telepon }}" data-gol="{{ $k->id_golongan }}" selected>{{ mb_strtoupper((string) ($k->nama_konsumen)) }} - {{ $k->telepon }}</option>
                         @endforeach
                     </x-form.select>
                 </x-form.group>

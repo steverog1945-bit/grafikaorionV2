@@ -81,7 +81,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
         <x-card>
             <p class="text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-3">Konsumen</p>
-            <p class="text-lg font-medium text-slate-800">{{ $transaksi->nama_konsumen }}</p>
+            <p class="text-lg font-medium text-slate-800">{{ mb_strtoupper((string) ($transaksi->nama_konsumen)) }}</p>
             <p class="text-sm text-slate-500 mt-1">{{ $transaksi->telepon ?? '-' }}</p>
             <p class="text-xs text-indigo-500 font-medium uppercase mt-2">{{ $transaksi->nama_golongan ?? '-' }}</p>
         </x-card>

@@ -64,7 +64,7 @@
                 <td data-label="No. Order" class="jersey-finance-order px-4 py-3 font-medium text-slate-700">{{ $o->order_number }}</td>
                 <td data-label="Tanggal pesan" class="jersey-finance-date px-4 py-3 text-xs text-slate-600 whitespace-nowrap">{{ $o->order_date ? \Carbon\Carbon::parse($o->order_date)->translatedFormat('d M Y') : '-' }}</td>
                 <td data-label="Pelanggan" class="jersey-finance-customer px-4 py-3">
-                    <p class="font-medium text-slate-700">{{ $o->konsumen->nama_konsumen ?? $o->customer_name }}</p>
+                    <p class="font-medium text-slate-700">{{ mb_strtoupper((string) ($o->konsumen->nama_konsumen ?? $o->customer_name)) }}</p>
                     @if($o->team_name)<p class="text-[11px] text-slate-400">{{ $o->team_name }}</p>@endif
                 </td>
                 <td data-label="Total" class="jersey-finance-total px-4 py-3 text-right">Rp {{ number_format($o->total, 0, ',', '.') }}</td>

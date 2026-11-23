@@ -26,7 +26,7 @@
         <div class="mb-6 flex items-center justify-between bg-indigo-50 border border-indigo-100 rounded-2xl px-6 py-4">
             <p class="text-[13px] text-indigo-700">
                 <i class="fas fa-user mr-1.5"></i>
-                Menampilkan seluruh riwayat untuk <b>{{ $konsumenTerpilih->nama_konsumen }}</b>
+                Menampilkan seluruh riwayat untuk <b>{{ mb_strtoupper((string) ($konsumenTerpilih->nama_konsumen)) }}</b>
                 @if($from || $to)
                     (dipersempit ke rentang tanggal di bawah)
                 @endif
@@ -100,7 +100,7 @@
                     <div class="text-[11px] text-slate-400">{{ \Carbon\Carbon::parse($t->tgl_order)->format('H:i') }}</div>
                 </td>
                 <td class="px-6 py-5">
-                    <span class="text-sm font-medium text-slate-700">{{ $t->nama_konsumen }}</span>
+                    <span class="text-sm font-medium text-slate-700">{{ mb_strtoupper((string) ($t->nama_konsumen)) }}</span>
                 </td>
                 <td class="px-6 py-5">
                     <span class="text-xs text-slate-500">{{ $t->nama_golongan ?? '-' }}</span>

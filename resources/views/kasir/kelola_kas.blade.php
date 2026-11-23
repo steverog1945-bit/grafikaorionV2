@@ -365,7 +365,7 @@
                     {{ $bayar->format('H:i') }}
                 </td>
                 <td class="p-4">
-                    <span class="block font-medium text-slate-700 text-sm">{{ $m->nama_konsumen }}</span>
+                    <span class="block font-medium text-slate-700 text-sm">{{ mb_strtoupper((string) ($m->nama_konsumen)) }}</span>
                     <span class="text-[11px] text-slate-400">{{ $m->keterangan }}</span>
                 </td>
                 <td class="p-4">

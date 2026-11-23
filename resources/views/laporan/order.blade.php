@@ -63,7 +63,7 @@
                 <select name="id_konsumen" id="select-konsumen-laporan" class="select2-konsumen-laporan w-full">
                     <option value="">-- Cari Nama / No. HP --</option>
                     @foreach($konsumenAwal as $k)
-                        <option value="{{ $k->id_konsumen }}" selected>{{ $k->nama_konsumen }}{{ $k->telepon ? ' - ' . $k->telepon : '' }}</option>
+                        <option value="{{ $k->id_konsumen }}" selected>{{ mb_strtoupper((string) ($k->nama_konsumen)) }}{{ $k->telepon ? ' - ' . $k->telepon : '' }}</option>
                     @endforeach
                 </select>
             </div>
@@ -189,7 +189,7 @@
         <div class="mb-6 border border-slate-200 overflow-hidden break-inside-avoid">
             <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 text-[10.5px] text-slate-600 leading-relaxed">
                 <span class="font-medium text-slate-800">{{ $t->nomor_nota }}</span>
-                &middot; Konsumen: {{ $t->nama_konsumen }}
+                &middot; Konsumen: {{ mb_strtoupper((string) ($t->nama_konsumen)) }}
                 &middot; Golongan: {{ $t->nama_golongan }}
                 @if($t->no_po) &middot; No. PO: {{ $t->no_po }} @endif
                 &middot; Tanggal: {{ \Carbon\Carbon::parse($t->tgl_order)->format('d/m/Y') }}
@@ -268,7 +268,7 @@
                     @endif
                 </div>
                 <p class="text-[12px] text-slate-500 mt-1.5">
-                    <span class="font-medium text-slate-700">{{ $t->nama_konsumen }}</span>
+                    <span class="font-medium text-slate-700">{{ mb_strtoupper((string) ($t->nama_konsumen)) }}</span>
                     @if($t->no_po) &middot; No. PO: {{ $t->no_po }} @endif
                 </p>
                 <p class="text-[11px] text-slate-400 mt-0.5">

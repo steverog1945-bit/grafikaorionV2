@@ -216,7 +216,7 @@
             <tr class="hover:bg-slate-50/50 transition-all">
                 <td class="px-6 py-4 text-[12px] font-medium text-slate-700">{{ $row->nomor_nota }}</td>
                 <td class="px-4 py-4 text-[12px] text-slate-500">{{ \Carbon\Carbon::parse($row->tgl_order)->translatedFormat('d M Y') }}</td>
-                <td class="px-4 py-4 text-[12px] text-slate-600"><span class="font-medium">{{ $row->nama_file }}</span><div class="text-[10px] text-slate-400">{{ $row->nama_konsumen ?? '-' }}</div></td>
+                <td class="px-4 py-4 text-[12px] text-slate-600"><span class="font-medium">{{ $row->nama_file }}</span><div class="text-[10px] text-slate-400">{{ mb_strtoupper((string) ($row->nama_konsumen ?? '-')) }}</div></td>
                 <td class="px-4 py-4 text-[12px] {{ $row->id_desainer ? 'text-slate-700 font-medium' : 'text-amber-500 font-medium' }}">{{ $row->id_desainer ? $row->nama_desainer : 'Tanpa desainer' }}</td>
                 <td class="px-4 py-4 text-[12px] text-right text-slate-600">Rp {{ number_format($row->biaya_desain, 0, ',', '.') }}</td>
                 <td class="px-4 py-4 text-[12px] text-center text-slate-500">{{ angka($row->komisi_desain_persen, 2) }}%</td>
@@ -245,7 +245,7 @@
                 <td class="px-3 py-1.5 font-medium text-slate-700">{{ $row->nomor_nota }}</td>
                 <td class="px-3 py-1.5 text-slate-600">{{ \Carbon\Carbon::parse($row->tgl_order)->format('d/m/Y') }}</td>
                 <td class="px-3 py-1.5 text-slate-700">{{ $row->nama_file }}</td>
-                <td class="px-3 py-1.5 text-slate-600">{{ $row->nama_konsumen ?? '-' }}</td>
+                <td class="px-3 py-1.5 text-slate-600">{{ mb_strtoupper((string) ($row->nama_konsumen ?? '-')) }}</td>
                 <td class="px-3 py-1.5 text-slate-600">{{ $row->id_desainer ? $row->nama_desainer : 'Tanpa desainer' }}</td>
                 <td class="px-3 py-1.5 text-right text-slate-600">{{ number_format($row->biaya_desain, 0, ',', '.') }}</td>
                 <td class="px-3 py-1.5 text-center text-slate-600">{{ angka($row->komisi_desain_persen, 2) }}%</td>
