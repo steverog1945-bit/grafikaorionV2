@@ -8,12 +8,20 @@
         /* Daftar kerja dibaca sambil dibagikan ke tim produksi, bukan
            disimpan - jadi hurufnya dinaikkan dan jaraknya dirapatkan:
            lebih mudah dibaca, tetapi tetap muat banyak item per lembar. */
-        .print-header { margin-bottom: 6px; }
-        .divider { margin: 3px 0; }
+        .print-header { margin-bottom: {{ $format === 'thermal' ? '4px' : '6px' }}; }
+        .divider { margin: {{ $format === 'thermal' ? '2px' : '3px' }} 0; }
         .table-compact th, .table-compact td { padding: 1.5px 4px; }
-        .item-daftar { margin-bottom: 4px; }
-        .item-daftar .nama { font-size: 13px; font-weight: 500; }
-        .item-daftar .meta { font-size: 12px; color: var(--ink-600); }
+        .item-daftar { margin-bottom: {{ $format === 'thermal' ? '2px' : '4px' }}; }
+        .item-daftar .nama {
+            font-size: 13px;
+            font-weight: 500;
+            line-height: {{ $format === 'thermal' ? '1.25' : '1.5' }};
+        }
+        .item-daftar .meta {
+            font-size: 12px;
+            color: var(--ink-600);
+            line-height: {{ $format === 'thermal' ? '1.25' : '1.5' }};
+        }
         /* Qty dan status menempel pada nama file selama masih muat; bila
            tidak muat ia pindah utuh ke baris berikutnya, tidak terpotong
            di tengah. */
@@ -35,7 +43,7 @@
         @endif
     </style>
 </head>
-<body>
+<body class="spk-rapat">
     @php
         $nota = $details->first();
     @endphp
@@ -44,19 +52,26 @@
 
         {{-- Satu barcode untuk seluruh nota: scan sekali, semua item nota
              langsung terbuka di Monitoring Kasir. --}}
-        <div class="center" style="margin: 6px 0 2px;">
+        <div class="center" style="margin: {{ $format === 'thermal' ? '4px 0 1px' : '6px 0 2px' }};">
             <div id="qr-spk-nota" style="display:inline-block"></div>
-            <div style="font-size:{{ $format === 'thermal' ? '11px' : '10px' }}; letter-spacing:0.5px; margin-top:2px;">TRX{{ $nota->id_transaksi }}</div>
+            <div style="font-size:{{ $format === 'thermal' ? '11px' : '10px' }}; letter-spacing:0.5px; margin-top:{{ $format === 'thermal' ? '1px' : '2px' }};">TRX{{ $nota->id_transaksi }}</div>
             <div style="font-size:{{ $format === 'thermal' ? '11px' : '9px' }}; color:var(--color-slate-500);">Scan: semua item nota</div>
         </div>
 
         <div class="divider"></div>
 
-        <table class="table-compact info-nota">
+        <table class="table-compact info-nota info-titik">
+            @if($format === 'thermal')
+            <tr><td class="l">No. Nota</td><td class="t">:</td><td>{{ $nota->nomor_nota }}</td></tr>
+            <tr><td class="l">Tanggal</td><td class="t">:</td><td>{{ \Carbon\Carbon::parse($nota->tgl_order)->format('d/m/Y H:i') }}</td></tr>
+            <tr><td class="l">Konsumen</td><td class="t">:</td><td>{{ mb_strtoupper((string) ($nota->nama_konsumen)) }}</td></tr>
+            <tr><td class="l">Jumlah Item</td><td class="t">:</td><td>{{ $details->count() }}</td></tr>
+            @else
             <tr><td>No. Nota</td><td class="right">{{ $nota->nomor_nota }}</td></tr>
             <tr><td>Tanggal Order</td><td class="right">{{ \Carbon\Carbon::parse($nota->tgl_order)->format('d/m/Y H:i') }}</td></tr>
             <tr><td>Konsumen</td><td class="right">{{ mb_strtoupper((string) ($nota->nama_konsumen)) }}</td></tr>
             <tr><td>Jumlah Item</td><td class="right">{{ $details->count() }}</td></tr>
+            @endif
         </table>
 
         <div class="divider"></div>

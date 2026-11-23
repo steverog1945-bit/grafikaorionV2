@@ -15,7 +15,7 @@
     </style>
     @endif
 </head>
-<body>
+<body class="spk-rapat">
     @include('spk._spk-sheet')
 
     <div class="no-print">

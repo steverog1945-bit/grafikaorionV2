@@ -7,17 +7,34 @@
     <div class="sheet">
         @include('partials.print-header', ['docTitle' => 'Surat Perintah Kerja (SPK)'])
 
-        <table>
+        <table class="info-titik">
+            @if($format === 'thermal')
+            <tr><td class="l">No. SPK</td><td class="t">:</td><td>#{{ $detail->id_detail }}</td></tr>
+            <tr><td class="l">No. Nota</td><td class="t">:</td><td>{{ $detail->nomor_nota }}</td></tr>
+            <tr><td class="l">Tanggal</td><td class="t">:</td><td>{{ \Carbon\Carbon::parse($detail->tgl_order)->format('d/m/Y H:i') }}</td></tr>
+            <tr><td class="l">Konsumen</td><td class="t">:</td><td>{{ mb_strtoupper((string) ($detail->nama_konsumen)) }}</td></tr>
+            <tr><td class="l">Divisi/Mesin</td><td class="t">:</td><td>{{ $detail->divisi ?? '-' }}</td></tr>
+            @else
             <tr><td>No. SPK</td><td class="right">#{{ $detail->id_detail }}</td></tr>
             <tr><td>No. Nota</td><td class="right">{{ $detail->nomor_nota }}</td></tr>
             <tr><td>Tanggal Order</td><td class="right">{{ \Carbon\Carbon::parse($detail->tgl_order)->format('d/m/Y H:i') }}</td></tr>
             <tr><td>Konsumen</td><td class="right">{{ mb_strtoupper((string) ($detail->nama_konsumen)) }}</td></tr>
             <tr><td>Divisi/Mesin</td><td class="right">{{ $detail->divisi ?? '-' }}</td></tr>
+            @endif
         </table>
 
         <div class="divider"></div>
 
-        <table>
+        <table class="info-titik">
+            @if($format === 'thermal')
+            <tr><td class="l">Nama File</td><td class="t">:</td><td>{{ $detail->nama_file }}</td></tr>
+            <tr><td class="l">Produk</td><td class="t">:</td><td>{{ $detail->nama_produk }}</td></tr>
+            @if($detail->metode_hitung === 'ukuran')
+            <tr><td class="l">Ukuran</td><td class="t">:</td><td>{{ angka($detail->p_ukuran, 4) }} x {{ angka($detail->l_ukuran, 4) }} cm</td></tr>
+            @endif
+            <tr><td class="l">Qty Order</td><td class="t">:</td><td>{{ angka($detail->qty, 4) }}</td></tr>
+            <tr><td class="l">Qty Cetak</td><td class="t">:</td><td>{{ $detail->qty_cetak ?? '-' }}</td></tr>
+            @else
             <tr><td>Nama File</td><td class="right">{{ $detail->nama_file }}</td></tr>
             <tr><td>Produk</td><td class="right">{{ $detail->nama_produk }}</td></tr>
             @if($detail->metode_hitung === 'ukuran')
@@ -25,18 +42,19 @@
             @endif
             <tr><td>Qty Order</td><td class="right">{{ angka($detail->qty, 4) }}</td></tr>
             <tr><td>Qty Cetak</td><td class="right">{{ $detail->qty_cetak ?? '-' }}</td></tr>
+            @endif
             @foreach($finishingItems as $fin)
-            <tr><td colspan="2" style="font-weight:500; padding-top:6px;">Finishing: {{ $fin->nama_finishing }} ({{ $fin->status_finishing }}){{ $fin->metode_hitung === 'quantity' && $fin->qty_pakai ? ' x ' . angka((float) $fin->qty_pakai, 2) : '' }}{{ $fin->catatan ? ' - ' . $fin->catatan : '' }}</td></tr>
+            <tr><td colspan="{{ $format === 'thermal' ? 3 : 2 }}" style="font-weight:500; padding-top:6px;">Finishing: {{ $fin->nama_finishing }} ({{ $fin->status_finishing }}){{ $fin->metode_hitung === 'quantity' && $fin->qty_pakai ? ' x ' . angka((float) $fin->qty_pakai, 2) : '' }}{{ $fin->catatan ? ' - ' . $fin->catatan : '' }}</td></tr>
             @endforeach
             @if($finishingItems->isEmpty() && ($detail->nama_finishing ?? null))
-            <tr><td colspan="2" style="font-weight:500; padding-top:6px;">Finishing: {{ $detail->nama_finishing }}</td></tr>
+            <tr><td colspan="{{ $format === 'thermal' ? 3 : 2 }}" style="font-weight:500; padding-top:6px;">Finishing: {{ $detail->nama_finishing }}</td></tr>
             @endif
             @if($detail->status_urgent)
             {{-- Tanda urgent dipindah dari "*** TEBAL ***" ke warna kritis
                  OpenCode (var(--color-amber-700)). Pada dokumen yang ditempel di mesin,
                  warna lebih cepat tertangkap daripada huruf tebal, dan
                  tidak perlu tanda bintang yang menambah lebar. --}}
-            <tr><td colspan="2" class="right" style="font-weight:500; color:var(--color-amber-700);">URGENT</td></tr>
+            <tr><td colspan="{{ $format === 'thermal' ? 3 : 2 }}" class="{{ $format === 'thermal' ? '' : 'right' }}" style="font-weight:500; color:var(--color-amber-700);">URGENT</td></tr>
             @endif
         </table>
 
@@ -53,13 +71,13 @@
              tidak perlu endpoint pencarian baru). Dirender client-side
              (JsBarcode) supaya tidak perlu tambahan library PHP baru di
              composer. --}}
-        <div class="center" style="margin: 8px 0; text-align:center;">
+        <div class="center" style="margin: {{ $format === 'thermal' ? '5px 0' : '8px 0' }}; text-align:center;">
             <div id="qr-spk-{{ $detail->id_detail }}" style="display:inline-block"></div>
             {{-- Kode ini dibaca scanner atau diketik ulang manual, jadi
              spacing-nya bukan dekorasi. Diturunkan dari 1px ke 0.5px:
              pada label sepanjang 10px, 1px sudah cukup untuk
              membuat huruf bersenggolan. --}}
-        <div style="font-size:{{ $format === 'thermal' ? '11px' : '10px' }}; letter-spacing:0.5px; margin-top:2px;">TRX{{ $detail->id_transaksi }}</div>
+            <div style="font-size:{{ $format === 'thermal' ? '11px' : '10px' }}; letter-spacing:0.5px; margin-top:{{ $format === 'thermal' ? '1px' : '2px' }};">TRX{{ $detail->id_transaksi }}</div>
             <div style="font-size:{{ $format === 'thermal' ? '11px' : '9px' }}; color:var(--color-slate-500);">Scan dengan kamera HP untuk membuka pembayaran</div>
         </div>
 

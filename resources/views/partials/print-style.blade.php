@@ -174,6 +174,28 @@
         color: var(--ink-900);
     }
 
+    @if($format === 'thermal')
+    /* Pasangan label : nilai pada SPK thermal. Sengaja memakai pola yang
+       sama dengan nota (td.l | td.t | nilai): label rata kiri, titik dua
+       di kolom sempit, nilai mengikuti. Aturan ini hanya hadir di thermal,
+       jadi A4/continuous tidak berubah. */
+    .info-titik td.l { width: 30%; white-space: nowrap; }
+    .info-titik td.t { width: 12px; text-align: center; }
+
+    /* SPK thermal: baris lebih rapat. Kertas 80mm tiap milimeter berarti
+       lebih banyak item yang muat. Sengaja discoped ke halaman yang
+       memasang class .spk-rapat, jadi nota dan Jersey tidak ikut berubah. */
+    body.spk-rapat { line-height: 1.3; }
+    body.spk-rapat th,
+    body.spk-rapat td { padding: 1.5px 4px; }
+    body.spk-rapat p { margin: 2px 0; }
+    body.spk-rapat .print-header { margin-bottom: 5px; }
+    body.spk-rapat .print-header .company-info { margin-top: 2px; line-height: 1.25; }
+    body.spk-rapat .print-header .doc-title { margin-top: 4px; }
+    body.spk-rapat .divider { margin: 2px 0; }
+    body.spk-rapat .catatan { padding-top: 4px; margin-top: 4px; line-height: 1.35; }
+    @endif
+
     /* Badge status. Sebelumnya pil berwarna; sekarang teks biasa
        dengan warna status. Bentuk pil tidak menambah informasi apa pun
        pada kertas, dan menambah tinggi baris pada struk sempit. */
