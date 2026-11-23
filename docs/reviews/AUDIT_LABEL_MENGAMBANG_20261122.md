@@ -68,3 +68,27 @@ Perbaikan di `resources/css/ui-refresh.css` (masih di bagian 25, setelah aturan 
 - **NOT TESTED** — render ERP asli `master/produk` dan modal `konsumen-deposit` (butuh sesi login); perilaku select2 yang diinisialisasi JS pada halaman asli (pengukuran memakai markup select2 yang identik dengan keluarannya, bukan inisialisasi jQuery).
 - Tidak ada perubahan di dalam `@media` mobile; aturan baru berlaku global karena `.ld` memang gaya formulir bersama. Aturan mobile lama (`select2 34px` di `mobile-all-modules.css`) kalah spesifisitas (2 kelas vs 3 kelas), jadi `.ld` tetap 58px di mobile — sama dengan isian `.ld` lain di mobile.
 
+## Gelombang 3 — 23 November 2026 (keputusan owner: aktifkan floating)
+
+### Masalah
+Regex di `components/form/group.blade.php` hanya menghitung dan menyuntik atribut ke tag HTML mentah (`<input>`, `<select>`, `<textarea>`). Isian yang ditulis sebagai Blade component (`<x-form.input>`, `<x-form.select>`) tidak terhitung, sehingga `<x-form.group label="..." dalam>` diam-diam jatuh ke label statis.
+
+### Perubahan
+- `$tag` sekarang menerima `(?:x-form\.)?(?:input|select|textarea)` dan dipakai untuk menghitung isian serta mencari/menyuntik `id`.
+- Placeholder disuntik dengan `preg_replace_callback` agar nama tag (`input` vs `x-form.input`) tetap utuh; komponen meneruskan atribut via `$attributes->merge()`.
+- Deteksi `id` memakai grup tangkap ke-2 karena grup ke-1 sekarang berisi nama tag.
+- Pengecualian lama tetap berlaku: `type=hidden`, file/checkbox/radio/color/range, select2, ikon/awalan (`span`, `i`, `absolute`, `x-data`, `contenteditable`), dan elemen blok → tetap label statis.
+
+### Dampak
+Dari 276 pemakaian `<x-form.group>`, 217 memakai `label` + `dalam`:
+- 44 sudah memakai label mengambang sebelumnya (isian tag mentah).
+- **155 berubah dari statis ke mengambang** (mayoritas `master/*`, `finishing`, `jasa-jahit`, `pembelian-bahan`, `pengaturan`, `quotation`, dll.).
+- Sisanya tetap statis karena pengecualian yang memang disengaja.
+
+Perubahan hanya di satu file komponen; tidak ada `id`, `name`, `form action`, handler JS, route, atau model yang diubah secara manual. Atribut `id`/`placeholder` yang disuntik bersifat turunan dan diteruskan ke elemen asli.
+
+### Validasi gelombang 3
+- **PASS** — 9 kasus simulasi logika komponen (eval langsung dari blok `@php` file komponen): input mentah ber-id, `x-form.input` tanpa/id/placeholder, `x-form.select`, hidden + `x-form.input`, slot `div`, select2, textarea.
+- **PASS** — inventory diff sebelum/sesudah: 155 grup berubah status, 44 tidak berubah, tidak ada grup yang berubah dari floating ke statis.
+- **PASS** — tidak ada slot pada 155 grup yang memakai `:id=` / `:placeholder=` terikat (risiko atribut ganda); 16 field tanggal sudah memiliki aturan label-naik-khusus di CSS.
+- **NOT TESTED** — render ERP asli untuk 155 form (butuh sesi login). Dampak visual yang diharapkan: field berubah dari kotak 38px berborder ke kotak 58px latar `#FAFBF9` mengikuti gaya `.ld` yang sudah dipakai `setting_harga`.

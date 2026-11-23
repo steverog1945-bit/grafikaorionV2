@@ -19,7 +19,11 @@
         // placeholder pada hidden mengubah hasil :has(input:not(:placeholder-shown)) sehingga label
         // tidak pernah naik-turun mengikuti isi kolom yang terlihat.
         $bukanHidden = '(?![^>]*\\btype\\s*=\\s*["\']?hidden\\b)';
-        $jumlahIsian = preg_match_all('/<(input|select|textarea)\b' . $bukanHidden . '/i', $isi);
+        // Isian bisa ditulis langsung (<input>) atau lewat komponen (<x-form.input>, <x-form.select>).
+        // Keduanya dibedakan oleh awalan "x-form." pada nama tag; atribut yang disuntikkan
+        // diteruskan komponen ke elemen aslinya lewat $attributes->merge().
+        $tag = '((?:x-form\\.)?(?:input|select|textarea))';
+        $jumlahIsian = preg_match_all('/<' . $tag . '\b' . $bukanHidden . '/i', $isi);
         // Elemen blok di slot (pembungkus dengan teks/icon/petunjuk, tombol, paragraf) menandakan
         // slot bukan satu kolom tunggal. Label absolut akan menimpa konten itu, jadi pakai label statis.
         $dikecualikan = preg_match('/type="(file|checkbox|radio|color|range)"|select2|\babsolute\b|x-data|contenteditable/i', $isi)
@@ -27,14 +31,16 @@
         $pakaiDalam = $jumlahIsian === 1 && !$dikecualikan;
         if ($pakaiDalam) {
             // Label mengambang membutuhkan placeholder (boleh spasi) untuk mengenali kolom kosong.
-            $isi = preg_replace('/<input\b' . $bukanHidden . '(?![^>]*\bplaceholder=)/i', '<input placeholder=" "', $isi, 1);
+            $isi = preg_replace_callback('/<(x-form\.input|input)\b' . $bukanHidden . '(?![^>]*\bplaceholder=)/i',
+                fn($m) => '<' . $m[1] . ' placeholder=" "', $isi, 1);
             $isi = preg_replace('/<textarea\b(?![^>]*\bplaceholder=)/i', '<textarea placeholder=" "', $isi, 1);
             // Hubungkan label dengan isian yang terlihat (klik label = fokus ke isian, dibaca pembaca layar).
-            if (preg_match('/<(?:input|select|textarea)\b' . $bukanHidden . '[^>]*\bid="([^"]+)"/i', $isi, $m)) {
-                $idIsian = $m[1];
+            if (preg_match('/<' . $tag . '\b' . $bukanHidden . '[^>]*\bid="([^"]+)"/i', $isi, $m)) {
+                $idIsian = $m[2];
             } else {
                 $idIsian = 'ld-' . substr(md5($label . ($name ?? '') . uniqid('', true)), 0, 10);
-                $isi = preg_replace('/<(input|select|textarea)\b' . $bukanHidden . '/i', '<$1 id="' . $idIsian . '"', $isi, 1);
+                $isi = preg_replace_callback('/<' . $tag . '\b' . $bukanHidden . '/i',
+                    fn($m) => '<' . $m[1] . ' id="' . $idIsian . '"', $isi, 1);
             }
         }
     }
