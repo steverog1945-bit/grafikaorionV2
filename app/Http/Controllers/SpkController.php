@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\StatusPembayaran;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -414,6 +415,13 @@ class SpkController extends Controller
             abort(404, 'Item SPK tidak ditemukan.');
         }
 
+        // Hitung ulang dari riwayat: kolom salinan bisa basi bila bayar lewat jalur lain.
+        $totalTerbayarCetak = (float) DB::table('pembayaran_riwayat')
+            ->where('id_transaksi', $detail->id_transaksi)
+            ->whereNull('voided_at')
+            ->sum('nominal');
+        $statusBayarCetak = StatusPembayaran::dari((float) $detail->total_bayar, $totalTerbayarCetak);
+
         $finishingItems = \App\Services\FinishingItemService::untukDetail([$id])[$id] ?? collect();
 
         if ($format === 'lengkap') {
@@ -437,7 +445,7 @@ class SpkController extends Controller
         // $format di dozens tempat untuk menentukan ukuran font, padding, dan
         // lebar kertas. Tanpa ini halaman cetak SPK thermal berakhir
         // HTTP 500 ("Undefined variable $format").
-        return view('spk.print', compact('detail', 'finishingItems', 'format'));
+        return view('spk.print', compact('detail', 'finishingItems', 'format', 'statusBayarCetak'));
     }
 
     /**

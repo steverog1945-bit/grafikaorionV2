@@ -2,7 +2,7 @@
     Sumber tunggal tubuh SPK Percetakan. Dipakai oleh:
     - spk.print       (satu item/id_detail per dokumen)
     - spk.print-semua (semua item aktif dalam satu nota)
-    Variabel wajib: $detail, $finishingItems, $format.
+    Variabel wajib: $detail, $finishingItems, $format, $statusBayarCetak.
 --}}
     <div class="sheet">
         @include('partials.print-header', ['docTitle' => 'Surat Perintah Kerja (SPK)'])
@@ -61,7 +61,8 @@
         <div class="divider"></div>
 
         <p class="center">
-            Status: <span class="status-badge">{{ strtoupper($detail->status_spk) }}</span>
+            Status: <span class="status-badge">{{ strtoupper($detail->status_spk) }}</span><br>
+            Status Bayar: <span class="status-badge">{{ strtoupper($statusBayarCetak) }}</span>
         </p>
 
         {{-- Barcode Code128 berisi "TRX" + id_transaksi (BUKAN id_detail/
