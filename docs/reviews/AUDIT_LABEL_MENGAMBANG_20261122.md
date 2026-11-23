@@ -41,3 +41,30 @@ Seluruh perubahan CSS bersifat global (desktop ikut terpengaruh); tidak ada peru
 
 ## Status
 Produksi, `.env`, `oriondb`, kredensial, dan server tidak disentuh. Merge/deploy tidak dilakukan. Push tidak dilakukan karena branch aktif `sync/xampp-hybrid-t4a-20261116` tidak memiliki upstream dan bukan feature branch yang ditunjuk eksplisit untuk tugas ini.
+
+## Gelombang 2 — 23 November 2026
+
+Audit lanjutan atas 71 `<div class="ld">` manual (di luar 277 pemakaian `<x-form.group>`) menemukan dua cacat sisa yang tidak tertangkap gelombang 1.
+
+### 1. Select2 di dalam `.ld` saling menimpa
+`konsumen-deposit/index.blade.php:158` dan `:204` membungkus select2 (Konsumen) dengan `.ld`. Select2 menyembunyikan `<select>` asli dan menggantinya dengan `span.select2-selection`, sehingga aturan `.ld select { height:58px; padding-top:30px }` tidak mengenai kotak yang terlihat. Hasil pengukuran sebelum perbaikan: kotak select2 tetap **38px**, label mengambang di `4–20px`, teks pilihan di `9–29px` — **bertumpuk ±11px**.
+
+Perbaikan di `resources/css/ui-refresh.css` (masih di bagian 25, setelah aturan `.ld select`):
+- `.ld .select2-container--default .select2-selection--single` → tinggi 58px, radius 16px, latar `#FAFBF9`, `display:flex; align-items:flex-end`.
+- `.select2-selection__rendered` → 15px/20px, padding `0 40px 10px 16px` agar teks duduk di bawah label.
+- Panah select2 dipusatkan (`height:100%; top:0; right:12px`, `b` di `top:50%`).
+- Placeholder select2 transparan sampai fokus/terbuka (`#a1a1aa`), sama seperti placeholder isian native.
+- Fokus/terbuka: latar putih, border `#c7c7cf`, ring `rgba(79,70,229,.12)` — identik dengan isian native.
+- Mode gelap: latar `#232327`, teks `#f4f4f5`.
+
+### 2. Label nyasar di tab Finishing `master/produk`
+`master/produk/index.blade.php` menaruh `<label class="ld-label" for="temp_rumus">Cara Hitung Pemakaian</label>` di panel **Finishing**, padahal `#temp_rumus` adalah select di panel **Bahan Baku**. Label itu juga berada di luar `.ld`, jadi tampil sebagai teks lepas di bawah select finishing. Label dipindahkan ke `div.ld` milik `#temp_rumus` (`:302`); panel finishing tetap memakai label statis "Pilih Finishing" yang sudah ada. Tidak ada `id`/`name`/handler yang berubah.
+
+### Validasi gelombang 2
+- **PASS** — `npm run build` (Vite 7.3.8), bundle `app-bbHmipr9.css`.
+- **PASS** — pengukuran DOM dengan CSS build asli di `/masuk`, viewport 340px: kotak select2 **58px**, radius 16px, label `4–20px`, teks `26.7–56.7px` → **tidak bertumpuk** (gap 6.7px); isian native tetap 58px dengan label `4–20px`.
+- **PASS** — state: placeholder select2 `rgba(0,0,0,0)` saat diam, `#a1a1aa` saat fokus; latar `#FAFBF9` → `#ffffff` saat fokus; dark mode `#232327` + teks `#f4f4f5`.
+- **PASS** — `git diff --check` bersih.
+- **NOT TESTED** — render ERP asli `master/produk` dan modal `konsumen-deposit` (butuh sesi login); perilaku select2 yang diinisialisasi JS pada halaman asli (pengukuran memakai markup select2 yang identik dengan keluarannya, bukan inisialisasi jQuery).
+- Tidak ada perubahan di dalam `@media` mobile; aturan baru berlaku global karena `.ld` memang gaya formulir bersama. Aturan mobile lama (`select2 34px` di `mobile-all-modules.css`) kalah spesifisitas (2 kelas vs 3 kelas), jadi `.ld` tetap 58px di mobile — sama dengan isian `.ld` lain di mobile.
+

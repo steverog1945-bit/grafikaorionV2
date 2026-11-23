@@ -1254,6 +1254,48 @@ legend.text-\[10px\].uppercase {
    }
    .ld textarea { height: auto !important; min-height: 92px; padding-top: 32px !important; resize: vertical; }
    .ld select { padding-right: 40px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%231c1c1f' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 16px center !important; -webkit-appearance: none; appearance: none; }
+   /* Dropdown yang dicari (select2) di dalam .ld: kotak aslinya <select>
+      disembunyikan select2, jadi tinggi 58px dan jarak teks harus diberikan
+      ke kotak tampilan select2. Tanpa ini label mengambang menimpa teks
+      pilihan (terukur: label 4-20px, teks 9-29px). */
+   .ld .select2-container { width: 100% !important; }
+   .ld .select2-container--default .select2-selection--single {
+      height: 58px !important;
+      display: flex !important;
+      align-items: flex-end !important;
+      border-radius: 16px !important;
+      border: 1px solid transparent !important;
+      background: #FAFBF9 !important;
+      box-shadow: none !important;
+   }
+   .ld .select2-container--default .select2-selection--single .select2-selection__rendered {
+      font-size: 15px !important;
+      font-weight: 400 !important;
+      line-height: 20px !important;
+      padding: 0 40px 10px 16px !important;
+      color: #1c1c1f !important;
+   }
+   .ld .select2-container--default .select2-selection--single .select2-selection__arrow {
+      height: 100% !important;
+      top: 0 !important;
+      right: 12px !important;
+   }
+   .ld .select2-container--default .select2-selection--single .select2-selection__arrow b {
+      top: 50% !important;
+      transform: translateY(-50%);
+   }
+   /* Sama seperti placeholder isian biasa: teks contoh baru tampil saat dipilih. */
+   .ld .select2-container--default .select2-selection--single .select2-selection__placeholder { color: transparent !important; }
+   .ld .select2-container--default.select2-container--focus .select2-selection--single,
+   .ld .select2-container--default.select2-container--open .select2-selection--single {
+      background: #ffffff !important;
+      border-color: #c7c7cf !important;
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12) !important;
+   }
+   .ld .select2-container--default.select2-container--focus .select2-selection--single .select2-selection__placeholder,
+   .ld .select2-container--default.select2-container--open .select2-selection--single .select2-selection__placeholder { color: #a1a1aa !important; }
+   html.dark .ld .select2-container--default .select2-selection--single { background: #232327 !important; }
+   html.dark .ld .select2-container--default .select2-selection--single .select2-selection__rendered { color: #f4f4f5 !important; }
    .ld input::placeholder, .ld textarea::placeholder { color: transparent !important; }
    /* Contoh isian (placeholder) baru terlihat saat kolom dipilih dan label sudah naik. */
    .ld input:focus::placeholder, .ld textarea:focus::placeholder { color: #a1a1aa !important; }

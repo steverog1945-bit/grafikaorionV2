@@ -299,6 +299,7 @@
                                 <option value="Q/N">Bagi per lembar - [Q/N] (isi N barang per lembar)</option>
                                 <option value="Q*K">Kali faktor - [Q*K] (K bahan per barang)</option>
                             </select>
+                            <label class="ld-label" for="temp_rumus">Cara Hitung Pemakaian</label>
                             <input type="number" id="temp_faktor" step="0.0001" min="0.0001" placeholder="Angka N atau K" class="hidden mt-2 w-full bg-white border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-600 shadow-sm focus:ring-2 focus:ring-indigo-500/20">
                         </div>
                         <div class="md:col-span-1 flex items-end">
@@ -336,7 +337,6 @@
                                     <option value="{{ $f->id_finishing }}" data-nama="{{ $f->nama_finishing }}">{{ $f->nama_finishing }}</option>
                                 @endforeach
                             </select>
-                            <label class="ld-label" for="temp_rumus">Cara Hitung Pemakaian</label>
                         </div>
                         <div class="ld md:col-span-1">
                             <input placeholder=" " type="number" id="temp_finishing_qty" value="1" min="0.01" step="0.01" class="w-full bg-white border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-600 shadow-sm focus:ring-2 focus:ring-indigo-500/20">
