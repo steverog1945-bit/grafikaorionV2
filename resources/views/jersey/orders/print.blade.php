@@ -25,9 +25,9 @@
         .info-rapat .lbl { white-space: nowrap; font-weight: 500; padding-right: 6px; }
 
         /* Sama dengan nota kasir: printer thermal hanya hitam/putih, teks abu-abu tercetak sebagai titik-titik.
-           Semua teks hitam pekat, garis pemisah solid hitam, ukuran thermal naik satu tingkat. Huruf tidak diubah. */
+           Semua teks hitam pekat, garis pemisah solid hitam, isi thermal 13px (≈9,75 pt). Huruf tidak diubah. */
         .ringkasan-jersey, .ringkasan-jersey * { color: var(--color-black) !important; }
-        .ringkasan-jersey { font-size: {{ $format === 'thermal' ? '12px' : '13px' }}; }
+        .ringkasan-jersey { font-size: 13px; }
         .ringkasan-jersey table, .ringkasan-jersey th { font-size: inherit; }
         .ringkasan-jersey .print-header .company-info, .ringkasan-jersey .print-header .doc-title { font-size: {{ $format === 'thermal' ? '12px' : '13px' }}; }
         .ringkasan-jersey .divider { border-top: 1px solid var(--color-black); }

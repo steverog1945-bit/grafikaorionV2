@@ -42,7 +42,7 @@
         padding: {{ $format === 'thermal' ? '8px' : '16px' }};
         color: var(--ink-900);
         background: var(--color-white);
-        font-size: {{ $format === 'thermal' ? '11px' : '12px' }};
+        font-size: {{ $format === 'thermal' ? '13px' : '12px' }};
         line-height: 1.5;
         {{-- THERMAL: halaman di layar DISAMPAI jadi selebar kertas (80mm),
              bukan selebar jendela browser. Gunanya: yang dilihat operator
@@ -94,10 +94,10 @@
 
     /* 500, bukan 700/800. Nama perusahaan adalah satu-satunya hal yang
        harus terbaca pertama kali di struk, dan pada bobot 500 dengan
-       ukuran 13px (thermal) / 17px (A4) itu sudah cukup menonjol
+       ukuran 15px (thermal) / 17px (A4) itu sudah cukup menonjol
        tanpa tebal. */
     .print-header h1 {
-        font-size: {{ $format === 'thermal' ? '13px' : '17px' }};
+        font-size: {{ $format === 'thermal' ? '15px' : '17px' }};
         margin: 0;
         font-weight: 500;
         letter-spacing: -0.01em;
@@ -105,7 +105,7 @@
     }
 
     .print-header .company-info {
-        font-size: {{ $format === 'thermal' ? '9.5px' : '11px' }};
+        font-size: 11px;
         color: var(--ink-600);
         margin: 3px 0 0;
         line-height: 1.45;
@@ -115,7 +115,7 @@
        Di struk thermal itu menambah lebar tanpa menambah hierarki;
        hierarki di sini datang dari ukuran dan warna saja. */
     .print-header .doc-title {
-        font-size: {{ $format === 'thermal' ? '10px' : '11.5px' }};
+        font-size: {{ $format === 'thermal' ? '11px' : '11.5px' }};
         color: var(--color-indigo-600);
         font-weight: 500;
         margin: 7px 0 0;
@@ -135,23 +135,23 @@
        pecah jadi titik-titik, bukan garis utuh - keluhan yang sudah
        pernah masuk.
 
-       Solusinya bukan mempertebal, tapi MEMBESARKAN. Ukuran 11px
+       Solusinya bukan mempertebal, tapi MEMBESARKAN. Ukuran 13px
        dengan bobot 400 memberi tepi yang jauh lebih utuh daripada
-       10px dengan bobot 600, dan hasilnya juga lebih mudah dibaca
-       dari jarak jauh. Karena itu header tabel thermal dinaikkan ke
-       10.5px bobot 500, bukan diturunkan ke 9px bobot 700.
+       11px dengan bobot 600, dan hasilnya juga lebih mudah dibaca
+       dari jarak jauh. Karena itu isi tabel thermal 13px dan header
+       tabel 11px bobot 500 — bukan 9px bobot 700.
     ---------------------------------------------------------------------- */
     table {
         width: 100%;
         border-collapse: collapse;
-        font-size: {{ $format === 'thermal' ? '11px' : '12px' }};
+        font-size: {{ $format === 'thermal' ? '13px' : '12px' }};
     }
 
     th, td { padding: {{ $format === 'thermal' ? '2.5px' : '3px' }} 4px; text-align: left; vertical-align: top; }
 
     th {
         border-bottom: 1px solid var(--line-200);
-        font-size: {{ $format === 'thermal' ? '10.5px' : '10.5px' }};
+        font-size: {{ $format === 'thermal' ? '11px' : '10.5px' }};
         font-weight: 500;
         color: var(--ink-600);
     }
@@ -170,7 +170,7 @@
 
     .total-row td {
         font-weight: 500;
-        font-size: {{ $format === 'thermal' ? '12px' : '13.5px' }};
+        font-size: {{ $format === 'thermal' ? '14px' : '13.5px' }};
         color: var(--ink-900);
     }
 
@@ -184,7 +184,7 @@
         background: none;
         color: var(--ink-900);
         font-weight: 500;
-        font-size: {{ $format === 'thermal' ? '10px' : '11px' }};
+        font-size: 11px;
     }
     .status-badge[data-status="success"] { color: var(--color-emerald-600); }
     .status-badge[data-status="critical"] { color: var(--color-amber-700); }
@@ -197,7 +197,7 @@
         border-top: 1px solid var(--line-200);
         padding: {{ $format === 'thermal' ? '6px' : '8px' }} 0 0;
         margin-top: {{ $format === 'thermal' ? '6px' : '8px' }};
-        font-size: {{ $format === 'thermal' ? '10px' : '11px' }};
+        font-size: 11px;
         color: var(--ink-600);
     }
 
@@ -207,7 +207,7 @@
         border-top: 1px solid var(--color-slate-400);
         margin-top: {{ $format === 'thermal' ? '28px' : '36px' }};
         padding-top: 5px;
-        font-size: {{ $format === 'thermal' ? '9.5px' : '11px' }};
+        font-size: 11px;
         color: var(--ink-600);
     }
 
@@ -220,7 +220,7 @@
        hilang. */
     .footer-note {
         text-align: center;
-        font-size: {{ $format === 'thermal' ? '9.5px' : '10.5px' }};
+        font-size: 11px;
         color: var(--ink-600);
         margin-top: 8px;
     }

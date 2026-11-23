@@ -11,9 +11,10 @@
 
            Keterbacaan cetak: printer thermal hanya mengenal hitam atau putih. Teks abu-abu dicetak sebagai
            pola titik (dithering) sehingga terlihat putus-putus. Karena itu SEMUA teks nota hitam pekat,
-           garis pemisah hitam solid (bukan putus-putus), dan ukuran huruf thermal dinaikkan satu tingkat. */
+           garis pemisah hitam solid (bukan putus-putus), isi thermal 13px (≈9,75 pt), nama toko 15px,
+           dan tidak ada teks di bawah 11px supaya tidak pecah jadi titik-titik. */
         .nota, .nota * { color: var(--color-black) !important; }
-        .nota { font-size: {{ $format === 'thermal' ? '12px' : '13px' }}; line-height: 1.4; }
+        .nota { font-size: 13px; line-height: 1.4; }
         .nota .print-header .company-info, .nota .print-header .doc-title { font-size: {{ $format === 'thermal' ? '12px' : '13px' }}; }
         .nota .garis { border-top: 1px solid var(--color-black); margin: {{ $format === 'thermal' ? '5px' : '7px' }} 0; }
         .nota table { width: 100%; border-collapse: collapse; font-size: inherit; }
@@ -44,6 +45,8 @@
         .nota .status-nota { margin-top: 6px; }
         .nota .diterima { margin-top: 4px; }
         .nota .diterima td.l { font-size: 11px; }
+        /* Angka kembalian dulu 9px - terlalu kecil untuk thermal 1-bit. */
+        .nota .kembalian { font-size: 11px; }
         .nota .penutup { text-align: center; margin-top: 6px; }
         .nota .footer-note { color: var(--color-black) !important; font-size: inherit; }
     </style>
@@ -167,7 +170,7 @@
             <tr>
                 <td class="l">{{ \Carbon\Carbon::parse($p->tgl_bayar)->format('d/m/Y H:i') }} - {{ $p->metode }}</td>
                 <td class="t">:</td>
-                <td class="v">{{ number_format($p->uang_diterima ?? $p->nominal, 0, ',', '.') }}@if(($p->kembalian ?? 0) > 0) <span class="text-[9px]">(kembali {{ number_format($p->kembalian, 0, ',', '.') }})</span>@endif</td>
+                <td class="v">{{ number_format($p->uang_diterima ?? $p->nominal, 0, ',', '.') }}@if(($p->kembalian ?? 0) > 0) <span class="kembalian">(kembali {{ number_format($p->kembalian, 0, ',', '.') }})</span>@endif</td>
             </tr>
             @endforeach
         </table>
