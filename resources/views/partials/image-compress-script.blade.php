@@ -29,6 +29,23 @@
     const DIMENSI_GAMBAR = [1600, 1400, 1200, 1000, 800, 600, 450];
     const KUALITAS_GAMBAR = [0.85, 0.75, 0.6, 0.45, 0.3];
 
+    // Canvas 2D TIDAK mengenal `var(--token)` - string itu dianggap warna
+    // tidak valid, diabaikan, dan fillStyle TETAP pada nilai sebelumnya
+    // (default #000000). Dulu latar thumbnail ditulis
+    // `fillStyle = 'var(--color-slate-100)'`, jadi hasilnya kotak hitam
+    // pekat dan teks ekstensinya ikut hitam. Sekarang token dibaca dari
+    // CSS lalu dipakai sebagai nilai warna sungguhan.
+    function warnaTokenCss(namaToken, cadangan) {
+        try {
+            const nilai = getComputedStyle(document.documentElement)
+                .getPropertyValue(namaToken)
+                .trim();
+            return nilai || cadangan;
+        } catch (e) {
+            return cadangan;
+        }
+    }
+
     // Format yang bisa dibuka peramban sebagai gambar, jadi bisa dikompres
     // lewat canvas. Format lain (PDF, CDR, AI, EPS, PSD, TIFF, HEIC)
     // TIDAK bisa dikompres di peramban - berkasnya dikirim apa adanya.
@@ -117,7 +134,7 @@
             const konteks = canvas.getContext('2d');
             // Latar putih dulu: PDF bisa berisi area transparan, dan JPEG
             // tidak punya kanal alpha.
-            konteks.fillStyle = 'var(--color-white)';
+            konteks.fillStyle = warnaTokenCss('--color-white', '#ffffff');
             konteks.fillRect(0, 0, canvas.width, canvas.height);
 
             // pdf.js menggambar lewat requestAnimationFrame. Di tab yang
@@ -172,7 +189,7 @@
                     }
                     canvas.width = width;
                     canvas.height = height;
-                    ctx.fillStyle = 'var(--color-white)';
+                    ctx.fillStyle = warnaTokenCss('--color-white', '#ffffff');
                     ctx.fillRect(0, 0, width, height);
                     ctx.drawImage(img, 0, 0, width, height);
                     return new Promise((res) => canvas.toBlob(res, 'image/jpeg', quality));
@@ -221,15 +238,15 @@
         canvas.width = lebarPx;
         canvas.height = lebarPx;
         const ctx = canvas.getContext('2d');
-        ctx.fillStyle = 'var(--color-slate-100)';
+        ctx.fillStyle = warnaTokenCss('--color-slate-100', '#F1F5F1');
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = 'var(--color-slate-500)';
+        ctx.fillStyle = warnaTokenCss('--color-slate-500', '#4A5B53');
         ctx.font = 'bold ' + Math.floor(lebarPx / 6) + 'px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(ext.toUpperCase(), canvas.width / 2, canvas.height / 2);
         ctx.font = Math.floor(lebarPx / 12) + 'px sans-serif';
-        ctx.fillStyle = 'var(--color-slate-400)';
+        ctx.fillStyle = warnaTokenCss('--color-slate-400', '#5F7167');
         ctx.fillText('berkas desain', canvas.width / 2, canvas.height / 2 + Math.floor(lebarPx / 6));
         return new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.8));
     }

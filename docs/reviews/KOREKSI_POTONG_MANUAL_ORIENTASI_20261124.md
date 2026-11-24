@@ -90,3 +90,59 @@ blade dan menjalankannya di Node.
 
 Kembalikan dua file sumber (`HargaService.php`, `create.blade.php`) ke commit
 sebelum ini; test baru boleh dihapus. Tidak ada perubahan skema/data.
+
+## Lampiran: apakah Rp 7.920 masuk akal? (analisis biaya, bukan keputusan tarif)
+
+Singkatnya: **Rp 450/m bukan angka yang salah, tapi Rp 7.920 untuk 55 lembar
+terbilang murah** - bukan karena tarifnya, melainkan karena basis tagihannya
+hanya menghitung garis **antar keping** (1 garis 32 cm per lembar), sementara
+operator tetap harus memangkas sisa media.
+
+### Perbandingan dasar hitung (kasus AC210 ini)
+
+| Dasar tagihan | Meter | x Rp 450 | x Rp 300 | x Rp 800 |
+|---|---:|---:|---:|---:|
+| Garis antar keping (dipakai sekarang) | 17,6 m | Rp 7.920 | Rp 5.280 | Rp 14.080 |
+| Seluruh langkah pisau, termasuk trim | 58,3 m | Rp 26.235 | Rp 17.490 | Rp 46.640 |
+
+Rincian 58,3 m: per lembar ada 2 garis pemisah 32 cm (pemisah 21+21 dan buang
+sisa 6 cm) + 1 garis trim 32 -> 29,7 cm sepanjang 42 cm = 1,06 m; x 55 =
+58,3 m. Selisihnya bukan bug baru, tapi memang keputusan tarif lama.
+
+### Patokan biaya tenaga (estimasi, bukan harga pasar)
+
+Asumsi upah operator produksi Rp 5-6 jt/bulan, 22 hari x 8 jam, ditambah
+BPJS/overhead ~30% -> **Rp 620-730 per menit efektif**. Untuk 55 lembar
+dengan guillotine: tumpuk 5-15 lembar, 2 garis pemisah + 1 trim + merapikan
+=> **~12 menit** (most optimistic, stack bagus) sampai **~21 menit** (potong
+satuan). Biaya tenaga + alat = **Rp 8.400-14.700**, dengan margin 20% =>
+**Rp 10.000-18.000** untuk 55 lembar.
+
+Jadi Rp 7.920 (Rp 144/lembar, Rp 72/keping) berada di bawah atau di batas
+bawah. Wajar untuk order besar dengan stacking rapi; murah untuk order satuan.
+
+### Rentang yang disarankan
+
+| Item | Terlalu murah | Rentang wajar | Mulai mahal |
+|---|---:|---:|---:|
+| Tarif per meter, **basis seluruh pisau** | < Rp 150/m | **Rp 200-350/m** | > Rp 500/m |
+| Tarif per meter, **basis antar keping** (sekarang) | < Rp 400/m | **Rp 550-1.000/m** | > Rp 1.300/m |
+| Minimum charge per item finishing | Rp 2.000 | **Rp 5.000-10.000** | > Rp 20.000 |
+| Total untuk 55 lembar AC210 2-up | < Rp 8.000 | **Rp 12.000-18.000** | > Rp 25.000 |
+| Per lembar A3 2-up | < Rp 100 | **Rp 220-330** | > Rp 500 |
+
+Rekomendasi praktis, pilih SATU (jangan keduanya):
+
+- **Opsi A - basis diperbaiki dulu.** Hitung seluruh garis pisau termasuk trim,
+  tarif turun ke Rp 300/m, minimum Rp 5.000. Kasus ini -> ~Rp 17.500.
+  Lebih adil untuk order dengan banyak sisa potongan, tapi butuh perubahan
+  rumus lagi dan keputusan owner soal dasar tagihan.
+- **Opsi B - ubah master saja (paling cepat).** Basis tetap seperti sekarang,
+  tarif `harga_default` 450 -> **Rp 800/m**, `minimum_charge` 2000 ->
+  **Rp 7.500**. Kasus ini -> Rp 14.080. Cukup edit lewat Master Finishing;
+  tidak ada perubahan kode.
+
+Angka di atas adalah hitungan biaya tenaga + overhead, bukan hasil riset
+harga kompetitor. Owner perlu mencocokkan dengan UMR setempat dan margin
+yang diinginkan. Saya **tidak mengubah master finishing** - itu data bisnis
+dan butuh instruksi/akses operator.
