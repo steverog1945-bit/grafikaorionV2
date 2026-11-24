@@ -668,7 +668,7 @@
                             </div>
                         </div>
                         <p class="col-span-3 text-[10px] leading-snug text-indigo-700/90">
-                            Biaya = meter garis potong &times; tarif master <span id="potong_manual_minimum">minimum charge dari master finishing</span>. Isi ukuran lembar yang dipotong bila produknya dijual per lembar (A3). Potong dimensi kecil tetap ikut rumus.
+                            Biaya = meter garis potong &times; tarif master <span id="potong_manual_minimum">minimum charge dari master finishing</span>. Isi ukuran lembar yang dipotong bila produknya dijual per lembar (A3). Sistem otomatis memilih orientasi keping yang paling banyak muat (mis. 32&times;48 cm isi 2 keping 21&times;29,7 cm).
                             <br>Harga potong manual: ubah <b>Spek Finishing</b> menjadi <b>Custom</b>, lalu isi <b>Biaya Finishing</b> (butuh hak ubah harga).
                         </p>
                     </div>
@@ -2202,39 +2202,58 @@ let currentThumbnailPreview = null;
     // yang benar, tapi Total Finishing dan Subtotal tetap memakai angka
     // lama. Memisahkan perhitungan murni dari akses DOM adalah akar
     // perbaikannya.
+    // ORIENTASI KEPING (perbaikan 2026-11-24). Keping diuji pada DUA orientasi
+    // (sesuai input dan diputar 90 derajat); dipakai yang menghasilkan keping
+    // TERBANYAK, lalu meter potong terpendek bila jumlahnya sama. Sebelumnya
+    // hanya orientasi input yang dihitung, sehingga lembar 32x48 cm dengan
+    // keping 21x29,7 cm dianggap 1 keping (0 garis potong -> minimum charge
+    // Rp 2.000) padahal muat 2 keping.
     function kalkulasiGridLinearGrid(lebarMedia, tinggiMedia, lebarPotong, tinggiPotong, qtyCetak, tarifPerMeter, minimumCharge) {
         // Dimensi tidak lengkap: TIDAK boleh diam-diam jadi Rp0. Geometrically
         // tidak valid (potong lebih besar dari media) memang bernilai 0,
         // tapi dimensi kosong berarti operator belum mengisi - dua keadaan itu
         // dibedakan lewat flag `terisi` supaya lapisan atas bisa menolaknya.
         if (!(lebarPotong > 0) || !(tinggiPotong > 0) || !(lebarMedia > 0) || !(tinggiMedia > 0)) {
-            return { terisi: false, biaya: 0, meter: 0 };
+            return { terisi: false, biaya: 0, meter: 0, keping: 0 };
         }
         if (!(tarifPerMeter >= 0)) {
-            return { terisi: false, biaya: 0, meter: 0 };
+            return { terisi: false, biaya: 0, meter: 0, keping: 0 };
         }
 
-        const kolom = Math.floor(lebarMedia / lebarPotong);
-        const baris = Math.floor(tinggiMedia / tinggiPotong);
+        const kandidat = [];
+        const orientasi = [[lebarPotong, tinggiPotong], [tinggiPotong, lebarPotong]];
+        for (const [lebarKeping, tinggiKeping] of orientasi) {
+            const kolom = Math.floor(lebarMedia / lebarKeping);
+            const baris = Math.floor(tinggiMedia / tinggiKeping);
+            if (kolom < 1 || baris < 1) continue;
+
+            const garisVertikal = Math.max(0, kolom - 1);
+            const garisHorizontal = Math.max(0, baris - 1);
+
+            kandidat.push({
+                keping: kolom * baris,
+                // Panjang garis dalam cm -> meter (/100).
+                meterPerMedia: ((garisVertikal * tinggiMedia) + (garisHorizontal * lebarMedia)) / 100
+            });
+        }
 
         // Potong >= media: tidak ada keping yang bisa dipotong -> 0, bukan
         // minimum charge. Ini kelegalan geometri, bukan kegagalan hitung.
-        if (kolom < 1 || baris < 1) {
-            return { terisi: true, biaya: 0, meter: 0 };
+        if (!kandidat.length) {
+            return { terisi: true, biaya: 0, meter: 0, keping: 0 };
         }
 
-        const garisVertikal = Math.max(0, kolom - 1);
-        const garisHorizontal = Math.max(0, baris - 1);
+        kandidat.sort((a, b) => (b.keping - a.keping) || (a.meterPerMedia - b.meterPerMedia));
+        const terbaik = kandidat[0];
 
-        // Panjang garis dalam cm -> meter (/100).
-        const meterPerMedia = ((garisVertikal * tinggiMedia) + (garisHorizontal * lebarMedia)) / 100;
         const qty = (qtyCetak > 0) ? qtyCetak : 1;
-        const meterTotal = meterPerMedia * qty;
+        const meterTotal = terbaik.meterPerMedia * qty;
 
         return {
             terisi: true,
             biaya: Math.max(minimumCharge, meterTotal * tarifPerMeter),
-            meter: meterTotal
+            meter: meterTotal,
+            keping: terbaik.keping
         };
     }
 

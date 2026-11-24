@@ -195,7 +195,18 @@ class HargaService
      * Konversi ke meter dilakukan DI DALAM fungsi ini (/100), jadi pemanggil
      * cukup mengirim angka cm apa adanya.
      *
-     * Formula:
+     * ORIENTASI KEPING: keping diuji pada DUA orientasi - sesuai input dan
+     * diputar 90 derajat - lalu dipakai orientasi yang menghasilkan keping
+     * TERBANYAK. Bila jumlah keping sama, dipilih yang meter potongnya lebih
+     * pendek.
+     *
+     * Sebelum perbaikan 2026-11-24 hanya orientasi input yang dihitung.
+     * Akibatnya lembar 32x48 cm dengan keping 21x29,7 cm dibaca 1 keping
+     * (0 garis potong -> minimum charge Rp 2.000), padahal secara fisik muat
+     * 2 keping. Aturan yang sama harus ada di layar
+     * (kalkulasiGridLinearGrid) supaya angka sebelum simpan tidak beda.
+     *
+     * Formula per orientasi:
      *   - Kolom = FLOOR(lebar_media / lebar_potong)      (rasio cm:cm)
      *   - Baris = FLOOR(tinggi_media / tinggi_potong)   (rasio cm:cm)
      *   - Garis vertikal   = MAX(0, kolom - 1)   -> memotong tegak, panjang = tinggi_media
@@ -211,11 +222,15 @@ class HargaService
      * operator dari Master Finishing tanpa menyentuh kode. Minimum charge 0
      * berarti tidak ada lantai biaya.
      *
-     * Contoh terverifikasi (tarif 450/meter, minimum charge 5.000):
+     * Contoh terverifikasi (tarif 450/meter, minimum charge 2.000):
+     *   media 32cm x 48cm, potong 21cm x 29,7cm, qty 55 (AC210 2-up)
+     *     32x48 -> 1 keping; diputar 29,7x21 -> kolom 1, baris 2
+     *     1 garis horizontal x 32 cm = 0,32 m per lembar
+     *     0,32 x 55 = 17,6 m -> 17,6 x 450 = Rp 7.920
      *   media 1000cm x 1000cm, potong 500cm x 500cm, qty 1
      *     kolom 2, baris 2 -> (1x1000 + 1x1000)/100 = 20 meter -> 20 x 450 = 9.000
      *   media 1000cm x 1000cm, potong 1000cm x 1000cm, qty 1
-     *     kolom 1, baris 1 -> 0 meter -> maximum dengan minimum charge = 5.000
+     *     kolom 1, baris 1 -> 0 meter -> maximum dengan minimum charge = 2.000
      *   media 1000cm x 1000cm, potong 2000cm x 2000cm, qty 1
      *     potong lebih besar dari media -> 0
      *
@@ -249,38 +264,96 @@ class HargaService
         // layar dan server berbeda.
         $minimumCharge = (float) ($finishing->minimum_charge ?? 0);
 
-        // Validasi dimensi potong. Tanpa dimensi valid tidak ada garis potong
-        // yang bisa dihitung, jadi biaya 0 (bukan minimum charge).
-        if ($lebarPotong <= 0 || $tinggiPotong <= 0) {
-            return 0;
+        return self::biayaFinishingLinearGrid(
+            $lebarMedia,
+            $tinggiMedia,
+            $lebarPotong,
+            $tinggiPotong,
+            $qtyCetak,
+            $tarifPerMeter,
+            $minimumCharge
+        );
+    }
+
+    /**
+     * Inti rumus LINEAR_GRID tanpa akses database, supaya bisa diuji unit
+     * tanpa menyentuh tabel finishing. Tarif & minimum charge dikirim
+     * pemanggil; hitungBiayaFinishingLinearGrid() mengambilnya dari master.
+     */
+    public static function biayaFinishingLinearGrid(
+        float $lebarMedia,
+        float $tinggiMedia,
+        float $lebarPotong,
+        float $tinggiPotong,
+        float $qtyCetak,
+        float $tarifPerMeter,
+        float $minimumCharge
+    ): float {
+        $grid = self::gridLinearTerbaik($lebarMedia, $tinggiMedia, $lebarPotong, $tinggiPotong);
+
+        // Dimensi tidak valid atau potong lebih besar dari media: tidak ada
+        // garis potong yang bisa dihitung, jadi 0 (bukan minimum charge).
+        if ($grid === null) {
+            return 0.0;
         }
-        if ($lebarMedia <= 0 || $tinggiMedia <= 0) {
-            return 0;
-        }
-
-        // Kalkulasi grid. orientarasi deliberate: lebar media dibagi lebar potong
-        // (kiri-kanan = kolom), tinggi dibagi tinggi potong (atas-bawah = baris).
-        $kolom = (int) floor($lebarMedia / $lebarPotong);
-        $baris = (int) floor($tinggiMedia / $tinggiPotong);
-
-        if ($kolom < 1 || $baris < 1) {
-            // Potong lebih besar dari media: tidak ada satu pun keping yang bisa dipotong.
-            return 0;
-        }
-
-        $garisVertikal = max(0, $kolom - 1);
-        $garisHorizontal = max(0, $baris - 1);
-
-        // Panjang garis masih cm; /100 -> meter.
-        $meterPerMedia = (($garisVertikal * $tinggiMedia) + ($garisHorizontal * $lebarMedia)) / 100;
 
         $qtyCetak = $qtyCetak > 0 ? $qtyCetak : 1;
-        $meterTotal = $meterPerMedia * $qtyCetak;
+        $meterTotal = $grid['meter_per_media'] * $qtyCetak;
 
         // Formula harga
-        $hargaDasar = $meterTotal * $tarifPerMeter;
-        $biayaFinishing = max($minimumCharge, $hargaDasar);
+        return (float) max($minimumCharge, $meterTotal * $tarifPerMeter);
+    }
 
-        return (float) $biayaFinishing;
+    /**
+     * Grid potong TERBAIK untuk satu media.
+     *
+     * Keping diuji pada dua orientasi (sesuai input dan diputar 90 derajat).
+     * Rumus per orientasi:
+     *   kolom = FLOOR(lebar_media / lebar_keping)
+     *   baris = FLOOR(tinggi_media / tinggi_keping)
+     *   garis vertikal   = MAX(0, kolom - 1), panjang = tinggi_media
+     *   garis horizontal = MAX(0, baris - 1), panjang = lebar_media
+     *   meter per media  = (garis_vertikal x tinggi_media + garis_horizontal x lebar_media) / 100
+     *
+     * @return array{kolom:int,baris:int,keping:int,garis_vertikal:int,garis_horizontal:int,meter_per_media:float}|null
+     */
+    public static function gridLinearTerbaik(float $lebarMedia, float $tinggiMedia, float $lebarPotong, float $tinggiPotong): ?array
+    {
+        if ($lebarMedia <= 0 || $tinggiMedia <= 0 || $lebarPotong <= 0 || $tinggiPotong <= 0) {
+            return null;
+        }
+
+        $kandidat = [];
+        foreach ([[$lebarPotong, $tinggiPotong], [$tinggiPotong, $lebarPotong]] as [$lebarKeping, $tinggiKeping]) {
+            $kolom = (int) floor($lebarMedia / $lebarKeping);
+            $baris = (int) floor($tinggiMedia / $tinggiKeping);
+
+            if ($kolom < 1 || $baris < 1) {
+                continue;
+            }
+
+            $garisVertikal = max(0, $kolom - 1);
+            $garisHorizontal = max(0, $baris - 1);
+
+            $kandidat[] = [
+                'kolom' => $kolom,
+                'baris' => $baris,
+                'keping' => $kolom * $baris,
+                'garis_vertikal' => $garisVertikal,
+                'garis_horizontal' => $garisHorizontal,
+                // Panjang garis masih cm; /100 -> meter.
+                'meter_per_media' => (($garisVertikal * $tinggiMedia) + ($garisHorizontal * $lebarMedia)) / 100,
+            ];
+        }
+
+        if ($kandidat === []) {
+            return null;
+        }
+
+        // Keping terbanyak dulu, lalu meter potong terpendek. usort stabil di
+        // PHP 8, jadi keping persegi (dua orientasi identik) tidak berubah.
+        usort($kandidat, fn (array $a, array $b): int => [$b['keping'], $a['meter_per_media']] <=> [$a['keping'], $b['meter_per_media']]);
+
+        return $kandidat[0];
     }
 }

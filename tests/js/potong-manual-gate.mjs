@@ -158,6 +158,24 @@ for (const [qty, harapan] of ACUAN) {
   );
 }
 
+// --- 1b. Regresi 2026-11-24: lembar 32x48 isi 2 keping 21x29,7 --------
+// Sebelum perbaikan, orientasi tunggal membuatnya 1 keping (0 m) sehingga
+// biaya jatuh ke minimum charge Rp2.000. Sekarang dua orientasi diuji.
+const DUA_UP = [
+  [32, 48, 21, 29.7],
+  [48, 32, 21, 29.7],
+  [32, 48, 29.7, 21],
+  [48, 32, 29.7, 21],
+];
+for (const [lm, tm, lp, tp] of DUA_UP) {
+  const h = api.kalkulasiGridLinearGrid(lm, tm, lp, tp, 55, 450, 2000);
+  cek(
+    `32x48 2-up (${lm}x${tm}, keping ${lp}x${tp}) = Rp7.920`,
+    Math.abs(h.biaya - 7920) < 0.001 && h.keping === 2 && Math.abs(h.meter - 17.6) < 0.0001,
+    `dapat biaya ${h.biaya}, keping ${h.keping}, meter ${h.meter}`
+  );
+}
+
 // --- 2. DAFTAR finishing ikut berubah saat qty dinaikkan ---------------
 // Ini inti bug yang dilaporkan.
 const finishingList = [
