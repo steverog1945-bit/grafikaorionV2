@@ -3,6 +3,16 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Support\Env;
+
+// Pengaman 500 intermitt en di XAMPP: Laravel secara bawaan memakai
+// adapter putenv(), sehingga nilai .env ditulis ke environment PROSES Apache.
+// Nilai itu bertahan antar-request dan bisa tertimpa aplikasi Laravel lain
+// yang dijalankan di proses yang sama (mis. DB_DATABASE=laravel/root).
+// Boundary itu membuat sebagian request V2 membaca koneksi DB yang salah.
+// Matikan putenv agar env() selalu memakai nilai yang baru dimuat Dotenv
+// dari .env V2 ke $_ENV/$_SERVER untuk request bersangkutan.
+Env::disablePutenv();
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(

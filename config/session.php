@@ -2,6 +2,16 @@
 
 use Illuminate\Support\Str;
 
+// Pengaman 500: bila env DB tidak termuat, Laravel memakai default
+// config/database.php (database `laravel`, user `root`, tanpa password).
+// Dengan driver `database`, setiap request langsung mati di StartSession
+// saat membaca sesi. Fallback ke `file` bila konfigurasi DB tidak valid;
+// environment yang sehat tetap memakai SESSION_DRIVER sebagaimana adanya.
+$dbNama = env('DB_DATABASE');
+$dbUser = env('DB_USERNAME');
+$dbSiap = is_string($dbNama) && $dbNama !== '' && $dbNama !== 'laravel'
+    && is_string($dbUser) && $dbUser !== '' && $dbUser !== 'root';
+
 return [
 
     /*
@@ -18,7 +28,7 @@ return [
     |
     */
 
-    'driver' => env('SESSION_DRIVER', 'database'),
+    'driver' => $dbSiap ? env('SESSION_DRIVER', 'database') : 'file',
 
     /*
     |--------------------------------------------------------------------------

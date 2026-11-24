@@ -2,6 +2,15 @@
 
 use Illuminate\Support\Str;
 
+// Sama dengan pengaman di config/session.php: kunci scheduler
+// (withoutOverlapping) memakai cache database. Bila env DB tidak termuat,
+// kunci itu menghasilkan ERROR tiap 15 menit. Pakai `file` hanya saat
+// konfigurasi DB tidak valid; environment sehat tidak berubah.
+$dbNama = env('DB_DATABASE');
+$dbUser = env('DB_USERNAME');
+$dbSiap = is_string($dbNama) && $dbNama !== '' && $dbNama !== 'laravel'
+    && is_string($dbUser) && $dbUser !== '' && $dbUser !== 'root';
+
 return [
 
     /*
@@ -15,7 +24,7 @@ return [
     |
     */
 
-    'default' => env('CACHE_STORE', 'database'),
+    'default' => $dbSiap ? env('CACHE_STORE', 'database') : 'file',
 
     /*
     |--------------------------------------------------------------------------
