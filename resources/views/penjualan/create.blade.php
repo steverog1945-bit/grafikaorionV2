@@ -3638,6 +3638,25 @@ let peringatanMinDaftar = 0;
         return div.innerHTML;
     }
 
+    // Dua angka yang mudah tertukar di kartu keranjang:
+    //   qty_hitung = angka acuan tarif. Produk 'ukuran' memakai
+    //     (p x l / 10000) x qty, jadi satuannya m2, bukan pcs.
+    //   qty_input  = jumlah barang fisik yang diketik kasir (qU / qB).
+    // Sebelumnya kartu hanya menampilkan qty_hitung tanpa satuan, jadi angka
+    // "2" bisa terbaca 2 lembar padahal itu 2 m2. Halaman pembayaran sudah
+    // menampilkan keduanya; keranjang sekarang memakai pola yang sama.
+    function labelQtyKeranjang(item) {
+        const hitung = angkaId(item && item.qty_hitung, 2);
+        if (item && item.is_jasa) return `Qty ${hitung} Jasa`;
+        if (item && item.metode_hitung === 'ukuran') {
+            const pcs = Number(item.qty_input) || 0;
+            return pcs > 0
+                ? `Qty ${hitung} m&sup2; &middot; ${angkaId(pcs, 2)} pcs`
+                : `Qty ${hitung} m&sup2;`;
+        }
+        return `Qty ${hitung} pcs`;
+    }
+
     function renderCart() {
         const container = document.getElementById('cart_body');
         container.innerHTML = '';
@@ -3824,7 +3843,7 @@ let peringatanMinDaftar = 0;
                     <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-end justify-between gap-3 pl-7">
                         <span class="inline-flex items-center gap-1.5 shrink-0 text-xs font-medium text-slate-600 bg-slate-100 rounded-md px-2 py-1">
                             <i class="fas fa-cubes text-slate-400"></i>
-                            Qty ${angkaId(item.qty_hitung, 2)}
+                            ${labelQtyKeranjang(item)}
                         </span>
                         <div class="text-right min-w-0">
                             <p class="text-xs text-slate-500 leading-none">Subtotal</p>

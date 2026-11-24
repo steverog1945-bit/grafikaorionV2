@@ -70,7 +70,11 @@ const kode = [
 // cart & editIndex dibuat parameter factory (bukan variabel modul) supaya
 // new Function() - yang berjalan di lingkup global - tetap bisa melihat dan
 // mengubahnya.
-const factory = new Function('cart', 'editIndex', 'renderCart', `
+// peringatanKelompokMinOrder dipanggil hapusItem() setelah renderCart().
+// Fungsi itu soal peringatan minimum luas, bukan soal index edit yang diuji
+// di sini, jadi distub no-op. Tanpa stub ini gate sudah gagal lebih dulu
+// dengan ReferenceError walaupun logika hapusnya benar.
+const factory = new Function('cart', 'editIndex', 'renderCart', 'peringatanKelompokMinOrder', `
   ${kode}
   return {
     hapus: (i) => hapusItem(i),
@@ -90,7 +94,7 @@ function cek(label, syarat, detail = '') {
 }
 
 function buatApi(cart, editIndex) {
-  return factory(cart, editIndex, () => {});
+  return factory(cart, editIndex, () => {}, () => {});
 }
 
 async function hapus(api, index) {
