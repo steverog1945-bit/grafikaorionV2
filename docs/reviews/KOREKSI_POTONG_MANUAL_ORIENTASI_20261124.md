@@ -50,6 +50,10 @@ fisik yang sama bisa beda harga 4x hanya karena lebar/tinggi ditukar.
 
 ## Angka sebelum vs sesudah
 
+Semua angka di tabel ini memakai **tarif master Rp 450/m** (nilai di migration
+`2026_11_06_090000_potong_manual_a3.php`). Tarif yang benar-benar dipakai
+adalah `finishing.harga_default`, jadi angka di lapangan mengikuti master.
+
 | Input | Sebelum | Sesudah |
 |---|---|---|
 | 32x48, keping 21x29,7, qty 55 | Rp 2.000 (1 keping) | **Rp 7.920** (2 keping) |
@@ -61,6 +65,33 @@ fisik yang sama bisa beda harga 4x hanya karena lebar/tinggi ditukar.
 Rincian 2 keping: 1 garis potong x 32 cm = 0,32 m/lembar; 0,32 x 55 = 17,6 m;
 17,6 x Rp 450 = Rp 7.920. Minimum charge Rp 2.000 tidak berlaku karena hasil
 rumus lebih tinggi.
+
+### Angka yang teramati di lapangan: Rp 12.320
+
+Operator melaporkan angka **Rp 12.320** untuk input yang sama. Ini konsisten
+dengan geometri yang sudah benar dan tarif master **Rp 700/m**:
+
+```
+0,32 m/lembar x 55 = 17,6 m
+17,6 m x Rp 700   = Rp 12.320
+```
+
+Jadi bukan sisa bug orientasi: kalau orientasi masih salah, hasilnya adalah
+minimum charge Rp 2.000, bukan Rp 12.320. Selisih Rp 12.320 vs Rp 7.920
+seluruhnya berasal dari `harga_default` di master finishing (700, bukan 450).
+
+Cara memastikan di layar Input Pesanan (devtools console, tanpa menyentuh DB):
+
+```js
+const o = document.querySelector('#select_finishing option:checked');
+console.log(o.dataset.harga, o.dataset.minimum);   // 700 2000 (dugaan)
+console.log(kalkulasiGridLinearGrid(32, 48, 21, 29.7, 55, 700, 2000));
+// -> { biaya: 12320, meter: 17.6, keping: 2, terisi: true }
+```
+
+`dataset.harga` adalah `harga_default` yang dikirim server lewat opsi
+`<select>`; server memakai kolom yang sama, jadi angka layar dan angka
+tersimpan tetap identik.
 
 ## Bukti uji
 
@@ -91,19 +122,20 @@ blade dan menjalankannya di Node.
 Kembalikan dua file sumber (`HargaService.php`, `create.blade.php`) ke commit
 sebelum ini; test baru boleh dihapus. Tidak ada perubahan skema/data.
 
-## Lampiran: apakah Rp 7.920 masuk akal? (analisis biaya, bukan keputusan tarif)
+## Lampiran: apakah harga potong ini masuk akal? (analisis biaya, bukan keputusan tarif)
 
-Singkatnya: **Rp 450/m bukan angka yang salah, tapi Rp 7.920 untuk 55 lembar
-terbilang murah** - bukan karena tarifnya, melainkan karena basis tagihannya
-hanya menghitung garis **antar keping** (1 garis 32 cm per lembar), sementara
-operator tetap harus memangkas sisa media.
+Singkatnya: **tarif per meter bukan angka yang salah; yang perlu dicek adalah
+basis tagihannya**. Rumus hanya menghitung garis **antar keping** (1 garis 32 cm
+per lembar), sementara operator tetap harus memangkas sisa media. Dengan tarif
+master Rp 450/m hasilnya Rp 7.920 (murah). Dengan tarif master Rp 700/m yang
+teramati di lapangan hasilnya Rp 12.320 - sudah berada di rentang wajar.
 
 ### Perbandingan dasar hitung (kasus AC210 ini)
 
-| Dasar tagihan | Meter | x Rp 450 | x Rp 300 | x Rp 800 |
+| Dasar tagihan | Meter | x Rp 450 | x Rp 700 | x Rp 300 |
 |---|---:|---:|---:|---:|
-| Garis antar keping (dipakai sekarang) | 17,6 m | Rp 7.920 | Rp 5.280 | Rp 14.080 |
-| Seluruh langkah pisau, termasuk trim | 58,3 m | Rp 26.235 | Rp 17.490 | Rp 46.640 |
+| Garis antar keping (dipakai sekarang) | 17,6 m | Rp 7.920 | **Rp 12.320** | Rp 5.280 |
+| Seluruh langkah pisau, termasuk trim | 58,3 m | Rp 26.235 | Rp 40.810 | Rp 17.490 |
 
 Rincian 58,3 m: per lembar ada 2 garis pemisah 32 cm (pemisah 21+21 dan buang
 sisa 6 cm) + 1 garis trim 32 -> 29,7 cm sepanjang 42 cm = 1,06 m; x 55 =
@@ -119,7 +151,9 @@ satuan). Biaya tenaga + alat = **Rp 8.400-14.700**, dengan margin 20% =>
 **Rp 10.000-18.000** untuk 55 lembar.
 
 Jadi Rp 7.920 (Rp 144/lembar, Rp 72/keping) berada di bawah atau di batas
-bawah. Wajar untuk order besar dengan stacking rapi; murah untuk order satuan.
+bawah. Rp 12.320 (Rp 224/lembar, Rp 112/keping) sudah masuk rentang wajar
+untuk order dengan stacking rapi, dan masih terbilang hemat untuk potong
+satuan yang butuh penanganan lebih lama.
 
 ### Rentang yang disarankan
 
@@ -137,10 +171,13 @@ Rekomendasi praktis, pilih SATU (jangan keduanya):
   tarif turun ke Rp 300/m, minimum Rp 5.000. Kasus ini -> ~Rp 17.500.
   Lebih adil untuk order dengan banyak sisa potongan, tapi butuh perubahan
   rumus lagi dan keputusan owner soal dasar tagihan.
-- **Opsi B - ubah master saja (paling cepat).** Basis tetap seperti sekarang,
-  tarif `harga_default` 450 -> **Rp 800/m**, `minimum_charge` 2000 ->
-  **Rp 7.500**. Kasus ini -> Rp 14.080. Cukup edit lewat Master Finishing;
-  tidak ada perubahan kode.
+- **Opsi B - ubah master saja (paling cepat).** Basis tetap seperti sekarang.
+  Bila master masih Rp 450/m, naikkan `harga_default` ke **Rp 700-800/m** dan
+  `minimum_charge` 2.000 -> **Rp 7.500**. Kasus ini -> Rp 12.320-14.080.
+  Bila master sudah Rp 700/m (angka yang teramati), **tidak ada yang perlu
+  diubah**: Rp 12.320 sudah berada di rentang wajar, dan menaikkan minimum
+  charge saja yang berguna untuk order kecil. Cukup edit lewat Master
+  Finishing; tidak ada perubahan kode.
 
 Angka di atas adalah hitungan biaya tenaga + overhead, bukan hasil riset
 harga kompetitor. Owner perlu mencocokkan dengan UMR setempat dan margin

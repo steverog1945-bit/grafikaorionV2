@@ -261,6 +261,16 @@ cek(
 OPSI.dataset.harga = '600';
 const h600 = api.kalkulasiGridLinearGrid(150, 40, 10, 10, 2, 600, 5000);
 cek('tarif master 600 dipakai, bukan angka tetap 450', Math.abs(h600.biaya - 12120) < 0.001, `dapat ${h600.biaya}`);
+
+// Tarif master Rp 700/m yang teramati di lapangan untuk AC210 55 lembar.
+// 17,6 m x 700 = 12.320 - angka ini BUKAN sisa bug orientasi (yang akan
+// menghasilkan minimum charge), cuma tarif master yang berbeda dari 450.
+const h700 = api.kalkulasiGridLinearGrid(32, 48, 21, 29.7, 55, 700, 2000);
+cek(
+  'tarif master 700 pada AC210 55 lembar = Rp12.320',
+  Math.abs(h700.biaya - 12320) < 0.001 && Math.abs(h700.meter - 17.6) < 0.0001 && h700.keping === 2,
+  `dapat biaya ${h700.biaya}, meter ${h700.meter}, keping ${h700.keping}`
+);
 OPSI.dataset.harga = '450';
 
 // --- 8. Produk per lembar (A3) memakai ukuran media sendiri -------------
