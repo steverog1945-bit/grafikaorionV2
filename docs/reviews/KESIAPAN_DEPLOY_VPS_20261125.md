@@ -17,10 +17,13 @@ kesiapan server ditambahkan, dan panduan deploy diselaraskan dengan kode V2.
 
 | Item | Nilai |
 |---|---|
-| HEAD | `6d019399d00f0f1dc401fab77bc1392ae5c0fad5` |
-| `origin/sync/xampp-hybrid-t4a-20261116` | `6d019399` (fast-forward, tanpa force) |
-| `grafikaorionV2/release/vps-20261125` | `6d019399` (branch baru) |
+| HEAD pemeriksaan kode & test | `6d019399d00f0f1dc401fab77bc1392ae5c0fad5` |
+| `origin/sync/xampp-hybrid-t4a-20261116` | fast-forward, tanpa force |
+| `grafikaorionV2/release/vps-20261125` | branch rilis, di-fast-forward setiap commit |
 | Sumber clone VPS | `git@github.com:steverog1945-bit/grafikaorionV2.git`, branch `release/vps-20261125` |
+
+Commit dokumen ini berada setelah `6d019399` pada branch yang sama; gunakan `git log -1` di VPS
+untuk SHA yang benar-benar terpasang.
 
 Catatan: GitHub menampilkan peringatan Dependabot pada **default branch `percetakan-app`** (repo
 lineage lain, bukan sumber deploy V2). `composer audit` dan `npm audit` pada repo V2 bersih.
