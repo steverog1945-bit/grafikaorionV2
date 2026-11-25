@@ -13,6 +13,19 @@ Seluruh pekerjaan yang bisa diselesaikan dari repo sudah dikerjakan: cacat CSS d
 dipush ke remote, branch rilis V2 dibuat, template `.env` produksi lengkap, alat pemeriksaan
 kesiapan server ditambahkan, dan panduan deploy diselaraskan dengan kode V2.
 
+## Checkpoint rilis
+
+| Item | Nilai |
+|---|---|
+| HEAD | `6d019399d00f0f1dc401fab77bc1392ae5c0fad5` |
+| `origin/sync/xampp-hybrid-t4a-20261116` | `6d019399` (fast-forward, tanpa force) |
+| `grafikaorionV2/release/vps-20261125` | `6d019399` (branch baru) |
+| Sumber clone VPS | `git@github.com:steverog1945-bit/grafikaorionV2.git`, branch `release/vps-20261125` |
+
+Catatan: GitHub menampilkan peringatan Dependabot pada **default branch `percetakan-app`** (repo
+lineage lain, bukan sumber deploy V2). `composer audit` dan `npm audit` pada repo V2 bersih.
+
+
 ## Blocker: status setelah persiapan
 
 | # | Blocker awal | Status sekarang | Sisa tindakan |
