@@ -66,7 +66,7 @@ lineage lain, bukan sumber deploy V2). `composer audit` dan `npm audit` pada rep
 
 | Pemeriksaan | Hasil |
 |---|---|
-| `php -l` 780 file PHP | **PASS** — 0 gagal |
+| `php -l` 781 file PHP | **PASS** — 0 gagal |
 | `phpunit --testsuite Unit` | **PASS** — 70 test, 232 assertion |
 | `phpunit tests/Unit/PemeriksaanDeployTest.php` | **PASS** — 17 test |
 | `npm run build` | **PASS** — 484 modul, tanpa peringatan CSS |
