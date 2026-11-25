@@ -191,8 +191,10 @@ curl -sS https://getcomposer.org/installer | php
 sudo mv composer.phar /usr/local/bin/composer
 
 # Node.js 22 (hanya untuk membangun tampilan / CSS)
+# Vite 7 mensyaratkan Node >= 20.19 atau >= 22.12; paket Node 22 sudah memenuhi.
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt -y install nodejs
+node --version    # pastikan v22.12 atau lebih baru
 ```
 
 ### 6.5 Atur PHP
@@ -281,7 +283,7 @@ ssh-keygen -t ed25519 -C "vps-orion" -f ~/.ssh/github_orion -N ""
 cat ~/.ssh/github_orion.pub
 ```
 
-Salin isinya ke GitHub: repositori `percetakan-app` → **Settings → Deploy keys → Add deploy key** (jangan
+Salin isinya ke GitHub: repositori `grafikaorionV2` → **Settings → Deploy keys → Add deploy key** (jangan
 centang "Allow write access").
 
 Tambahkan ke `~/.ssh/config`:
@@ -295,7 +297,9 @@ Host github.com
 
 ```bash
 sudo mkdir -p /var/www/orion && sudo chown deploy:www-data /var/www/orion
-git clone git@github.com:steverog1945-bit/percetakan-app.git /var/www/orion
+# Repo rilis V2 (bukan percetakan-app). Ganti <branch-rilis> dengan branch
+# yang disetujui owner, mis. release/vps-20261125.
+git clone --branch <branch-rilis> git@github.com:steverog1945-bit/grafikaorionV2.git /var/www/orion
 cd /var/www/orion
 
 composer install --no-dev --optimize-autoloader
@@ -305,43 +309,27 @@ npm ci && npm run build          # membuat public/build (CSS & JS)
 ### 8.3 Berkas .env
 
 ```bash
-cp .env.example .env
+cp .env.production.example .env
 nano .env
 ```
 
-Isi minimal (sesuaikan):
+`.env.production.example` sudah memuat seluruh variabel yang dibaca aplikasi, bukan hanya contoh bawaan
+Laravel. Ganti setiap nilai `GANTI_...`. Yang paling sering terlewat:
 
 ```dotenv
-APP_NAME="ORION GRAFIKA"
-APP_ENV=production
-APP_DEBUG=false
-# SALIN APP_KEY dari komputer kantor (langkah 4.4)
+# WAJIB DISALIN dari komputer kantor (langkah 4.4) - JANGAN key:generate
 APP_KEY=base64:...
+
 APP_URL=https://erp.namadomain.com
+SESSION_SECURE_COOKIE=true      # wajib setelah HTTPS aktif
 
-LOG_CHANNEL=daily
-LOG_LEVEL=warning
-
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=oriondb
-DB_USERNAME=orion
-DB_PASSWORD=GANTI_DENGAN_SANDI_KUAT
-
-SESSION_DRIVER=database
-SESSION_LIFETIME=120
-SESSION_ENCRYPT=true
-# wajib true setelah HTTPS aktif (langkah 10)
-SESSION_SECURE_COOKIE=true
-
-CACHE_STORE=database
-QUEUE_CONNECTION=database
-FILESYSTEM_DISK=local
-MAIL_MAILER=log
+# Enkripsi backup (dump berisi PII + hash sandi). Simpan kunci di password
+# manager; tanpa kunci ini backup terjadwal akan gagal.
+BACKUP_ENCRYPTION_ENABLED=true
+BACKUP_ENCRYPTION_KEY=<32+ karakter acak>
 
 MYSQLDUMP_PATH=mysqldump
-# kosong = tanpa salinan kedua; lihat langkah 12
+# Kosong = backup hanya di VPS. Lihat langkah 12 untuk salinan kedua.
 BACKUP_SECONDARY_DISK=
 ```
 
@@ -349,6 +337,9 @@ Bandingkan juga dengan `.env` di komputer kantor. Variabel lain yang sengaja And
 sandi, dan path Windows) ikut dipindahkan.
 
 `BACKUP_SALINAN_PATH=D:/BackupERP` adalah path Windows. Jangan disalin apa adanya (lihat langkah 12).
+
+**Jangan** menyalin `AI_NOTA_DRIVER` bila VPS tidak menjalankan Ollama; biarkan kosong agar command terjadwal
+berhenti dengan pesan petunjuk, bukan error berulang.
 
 ### 8.4 Berkas unggahan, hak akses, dan migrasi
 
@@ -368,19 +359,25 @@ php artisan migrate --force
 Periksa isi zip setelah diekstrak: folder `order_thumbnails`, `posts`, dan lainnya harus langsung berada di
 `storage/app/public/`, bukan di dalam subfolder tambahan.
 
-### 8.5 Optimasi (khusus server)
+### 8.5 Optimasi & pemeriksaan kesiapan (khusus server)
 
 ```bash
-php artisan optimize
+php artisan optimize:clear
+php artisan app:config-cache     # atomik + menolak konfigurasi berbahaya
+php artisan view:cache
+
+# Pemeriksaan kesiapan: tidak membuka database, tidak menulis apa pun.
+php artisan deploy:periksa
 ```
 
-Di server produksi ini **boleh** dan dianjurkan. Larangan `config:cache` hanya berlaku untuk komputer
-pengembangan (karena tes otomatis bisa salah mengarah ke database asli).
+`php artisan optimize` biasa **tidak** dipakai di proyek ini karena di dalamnya ada `config:cache` yang
+menulis berkas tanpa atomik: pernah ada saat berkas terisi separuh dan seluruh halaman menjadi error 500.
+Gunakan `app:config-cache` seperti di atas.
 
-Gunakan `php artisan app:config-cache` (bukan `config:cache`): perintah ini menulis cache secara
-atomik dan menolak menulis kalau `app.key` kosong atau konfigurasinya menunjuk database uji.
-`config:cache` biasa menulis berkas tanpa atomik - ada saat berkasnya terisi separuh, dan permintaan
-web yang membacanya pada saat itu mendapat error 500 di seluruh halaman.
+`deploy:periksa` memeriksa: APP_KEY, APP_DEBUG, APP_URL/HTTPS, database (bukan bawaan/root/tanpa sandi),
+aset Vite, tautan storage, izin tulis, mysqldump, salinan backup luar, enkripsi backup, dan bukti scheduler.
+Status **GAGAL** wajib diperbaiki sebelum aplikasi dibuka. Gunakan `--ketat` bila PERINGATAN juga harus
+menggagalkan gate rilis, dan `--json` untuk rekap otomatis.
 
 **Setiap kali `.env` diubah**, jalankan `php artisan optimize:clear && php artisan app:config-cache`.
 
@@ -441,7 +438,7 @@ sudo certbot renew --dry-run
 Pastikan `.env` sudah `APP_URL=https://...` dan `SESSION_SECURE_COOKIE=true`, lalu:
 
 ```bash
-php artisan optimize:clear && php artisan optimize
+php artisan optimize:clear && php artisan app:config-cache && php artisan deploy:periksa
 ```
 
 Setelah diakses lewat HTTPS, aplikasi otomatis mengirim header HSTS.
@@ -505,6 +502,18 @@ cd /var/www/orion && sudo -u www-data php artisan backup:run manual
 
 Hasilnya harus tercatat "Sukses" di menu Backup aplikasi.
 
+**Uji restore (wajib sekali sebelum GO, di server uji — bukan di database produksi):**
+
+```bash
+# 1. Pastikan berkas backup terenkripsi diawali "JLA1".
+head -c 4 storage/app/backups/daily/<berkas>.sql* ; echo
+
+# 2. Dekripsi memakai BACKUP_ENCRYPTION_KEY dari password manager (AES-256-GCM),
+#    impor ke database uji kosong, lalu buka aplikasi dan periksa jumlah nota.
+```
+
+Tanpa uji restore, keberhasilan "Sukses" di menu Backup belum membuktikan data dapat dipulihkan.
+
 ---
 
 ## 13. Pengaturan di dalam aplikasi setelah pindah
@@ -533,6 +542,8 @@ Login sebagai Administrator, lalu:
 | 8 | Menu Backup → buat backup manual | Status Sukses |
 | 9 | Keesokan harinya, cek menu Backup | Ada backup harian pukul 01.00 |
 | 10 | `php artisan about` | Environment `production`, Debug `OFF` |
+| 11 | `php artisan deploy:periksa` | Tidak ada **GAGAL** (PERINGATAN ditinjau satu per satu) |
+| 12 | Uji restore backup terenkripsi ke database uji | Data terbaca lengkap |
 
 ---
 
@@ -547,7 +558,8 @@ git pull
 composer install --no-dev --optimize-autoloader
 npm ci && npm run build
 php artisan migrate --force
-php artisan optimize:clear && php artisan optimize
+php artisan optimize:clear && php artisan app:config-cache && php artisan view:cache
+php artisan deploy:periksa
 sudo systemctl reload php8.3-fpm
 php artisan up
 ```
@@ -569,7 +581,7 @@ Biasanya selesai dalam 1–2 menit. Lakukan di luar jam sibuk, dan pastikan back
 | Unggah berkas besar gagal | Batas PHP | Naikkan `upload_max_filesize`/`post_max_size` (langkah 6.5) |
 | Subdomain belum bisa dibuka | DNS belum menyebar | Tunggu, cek `nslookup erp.namadomain.com` |
 | "Permission denied" pada `storage/logs/laravel-*.log` | Berkas log dibuat oleh pengguna `deploy` saat menjalankan artisan | `sudo chown -R deploy:www-data storage && sudo chmod -R ug+rwX storage` |
-| Perubahan `.env` tidak terasa | Konfigurasi masih ter-cache | `php artisan optimize:clear && php artisan optimize` |
+| Perubahan `.env` tidak terasa | Konfigurasi masih ter-cache | `php artisan optimize:clear && php artisan app:config-cache` |
 
 ---
 

@@ -1,107 +1,83 @@
-# Kesiapan Deploy VPS — Penilaian Faktual V2
+# Kesiapan Deploy VPS — Status Persiapan GO
 
 Tanggal: 25 November 2026
 Branch: `sync/xampp-hybrid-t4a-20261116`
-HEAD saat penilaian: `61aaecd0` (sebelum commit laporan ini)
-Lingkungan: `C:\xampp\htdocs\grafikaorionV2` (Windows/XAMPP, PHP 8.2.12, Node 24.22.2, npm 11.19.1)
+Lingkungan penilaian: `C:\xampp\htdocs\grafikaorionV2` (PHP 8.2.12, Node 24.22.2, npm 11.19.1)
 Produksi: **tidak disentuh**. Tidak ada akses `.env`, database `oriondb`, kredensial, server, atau backup produksi.
 
 ## Putusan
 
-**BELUM SIAP GO — siap secara build, belum siap secara rilis.**
+**SIAP NAIK STAGING VPS. GO PRODUKSI menunggu 4 hal yang hanya bisa dilakukan di server/oleh owner.**
 
-Kode dapat di-build dan lolos pemeriksaan statis, tetapi ada empat hal yang harus diselesaikan
-sebelum deploy ke VPS dapat dinyatakan aman:
+Seluruh pekerjaan yang bisa diselesaikan dari repo sudah dikerjakan: cacat CSS diperbaiki, commit
+dipush ke remote, branch rilis V2 dibuat, template `.env` produksi lengkap, alat pemeriksaan
+kesiapan server ditambahkan, dan panduan deploy diselaraskan dengan kode V2.
 
-1. **18 commit terbaru belum ada di remote** — deploy dari GitHub tidak akan membawa perbaikan
-   24–25 November (potong manual, thumbnail, pcs keranjang, error 500).
-2. **Dua lineage repo berbeda** — `grafikaorionV2` dan `percetakan-app` sama-sama punya `main`;
-   panduan deploy masih menyuruh clone `percetakan-app`, sedangkan pekerjaan V2 ada di repo
-   `grafikaorionV2`. Harus dipilih satu sumber rilis.
-3. **Full test suite belum dijalankan** (butuh MySQL `percetakan_erp_testing`) sehingga statusnya
-   NOT TESTED, bukan PASS.
-4. **Backup luar server belum aktif** — `BACKUP_SECONDARY_DISK` kosong secara bawaan; VPS hilang =
-   backup hilang.
+## Blocker: status setelah persiapan
 
-## Bukti yang dijalankan (PASS)
-
-| Pemeriksaan | Perintah | Hasil |
-|---|---|---|
-| Sintaks PHP seluruh repo | `php -l` pada 778 file (app, config, routes, database, bootstrap, tests) | **PASS** — 0 gagal |
-| Build frontend | `npm run build` | **PASS** — 484 modul, `public/build` terbentuk |
-| Validitas composer | `composer validate --no-check-publish` | **PASS** |
-| Dependensi platform | `composer check-platform-reqs` | **PASS** — semua ekstensi tersedia di PHP 8.2.12 |
-| Kerentanan PHP | `composer audit` | **PASS** — 0 advisory |
-| Kerentanan JS | `npm audit` | **PASS** — 0 (0 low/moderate/high/critical); temuan 11 kerentanan pada `AUDIT_P0_DEP_...20261117.md` sudah tidak berlaku |
-| Unit test terkait | `phpunit tests/Unit/PotongManualGridTest.php tests/Unit/KonfigurasiFallbackTest.php` | **PASS** — 11 test, 32 assertion |
-| Kompatibilitas migrasi MariaDB | grep 240 migrasi untuk `utf8mb4_0900`, `JSON_TABLE`, `GENERATED ALWAYS`, `CHECK (` | **PASS (statis)** — tidak ada sintaks khusus MySQL 8; collation `utf8mb4_unicode_ci` kompatibel MariaDB |
-| Kebutuhan queue worker | grep `ShouldQueue`/`dispatch(` di `app/` | **PASS** — tidak ada job antrean; worker tidak diperlukan |
-| Scheduler gagal-aman | `nota:audit-ai` tanpa `AI_NOTA_DRIVER` | **PASS** — berhenti dengan pesan petunjuk, bukan error |
-
-## Cacat yang ditemukan dan diperbaiki dalam penilaian ini
-
-`resources/css/premium-theme.css` baris 16–30 berisi duplikat pecahan komentar yang menempel ke
-selector, menghasilkan selector invalid:
-
-```
-:is([data-brand-theme="premium"], [data-brand-theme="command-center"]) body , [data-brand-theme="command-center"] (preset disuntik BrandThemeService
-```
-
-Dampak: satu aturan dasar tema premium/command-center (letter-spacing, warna latar body) tidak
-pernah diterapkan; Vite juga mengeluarkan peringatan `Invalid dangling combinator`. Diperbaiki
-menjadi `:is(...) body {`, build ulang bersih tanpa peringatan. Tidak menyentuh desktop default
-(tema premium/command-center hanya aktif bila dipilih di Pengaturan).
-
-## Blocker rilis (harus diselesaikan owner)
-
-| # | Blocker | Fakta | Tindakan |
+| # | Blocker awal | Status sekarang | Sisa tindakan |
 |---|---|---|---|
-| B1 | Commit belum di remote | `origin/sync/xampp-hybrid-t4a-20261116` = `c125b992`; HEAD = 18 commit di depannya | Push branch setelah owner setuju; atau merge ke `main` repo rilis |
-| B2 | Sumber rilis ganda | `grafikaorionV2/main` (`fc5a78cd`) 155 commit di belakang HEAD; `origin/main` (`percetakan-app`) 14 commit yang **tidak** ada di HEAD (antara lain `CatatErrorKlien`, `LuasTagihService`, `public/default-thumbnail.png`) | Tetapkan satu repo + satu branch rilis. Jangan gabung dua lineage tanpa review; panduan `PANDUAN_DEPLOY_VPS.md` masih menunjuk `percetakan-app` |
-| B3 | Full test suite NOT TESTED | 227 file test; `phpunit.xml` memakai MySQL `percetakan_erp_testing`, bukan SQLite | Jalankan suite di lingkungan sintetis terisolasi sebelum GO |
-| B4 | Backup luar server | `BACKUP_SECONDARY_DISK` default kosong; disk `s3` butuh `league/flysystem-aws-s3-v3` yang belum ada di `composer.json` | Aktifkan snapshot VPS atau salinan S3/R2; uji `backup:run manual` + restore |
-| B5 | Konfigurasi `.env` produksi belum diverifikasi | `.env.example` hanya memuat 43 dari 146 env yang dipakai kode; 105 tidak tercantum, termasuk `BACKUP_ENCRYPTION_KEY`, `MYSQLDUMP_PATH`, `SESSION_SECURE_COOKIE`, `AI_NOTA_*`, `ORION_PUBLIC_API_ENABLED` | Isi `.env` di VPS sesuai panduan + tambahan kunci backup; jangan salin path Windows (`BACKUP_SALINAN_PATH`) |
-| B6 | Uji fungsional di server belum ada | Tidak ada smoke test browser/Laravel nyata untuk perbaikan 24–25 Nov | Setelah staging VPS hidup: login, kasir, potong manual 32×48, keranjang pcs, backup manual |
+| B1 | 19 commit belum di remote | **SELESAI** — dipush ke `origin` dan branch rilis V2 | — |
+| B2 | Sumber rilis ganda | **SELESAI** — branch rilis `release/vps-20261125` di repo V2; panduan menunjuk repo V2 | Owner memutuskan kapan merge ke `main` |
+| B3 | Full test suite belum dijalankan | **PARSIAL** — seluruh Unit suite 70 test PASS; Feature suite tetap NOT TESTED (butuh MySQL uji) | Jalankan `php artisan test` di staging dengan DB uji |
+| B4 | Backup luar server belum aktif | **PARSIAL** — `deploy:periksa` menolak konfigurasi backup yang salah (path Windows di Linux, kredensial S3 kosong); panduan berisi uji restore | Isi kredensial/snapshot di VPS, uji restore |
+| B5 | `.env` produksi belum lengkap | **SELESAI** — `.env.production.example` memuat seluruh variabel yang dibaca aplikasi | Isi nilai sebenarnya di VPS |
+| B6 | Uji fungsional server belum ada | **BELUM** — hanya bisa setelah staging hidup | Jalankan checklist langkah 14 panduan |
 
-## Catatan konfigurasi yang perlu diperhatikan (bukan blocker)
+## Pekerjaan yang diselesaikan dalam persiapan ini
 
-- **Fallback DB bawaan berbahaya secara default**: `config/database.php` memakai `root`/`laravel`
-  bila env tidak termuat. Di VPS, `.env` yang salah akan menghasilkan 500 yang sama seperti lokal,
-  bukan pesan jelas. Pertimbangkan fail-fast saat `APP_ENV=production`.
-- **`Env::disablePutenv()`** di `bootstrap/app.php` tetap aman di php-fpm; tidak mengubah perilaku
-  normal, hanya mencegah kebocoran env antar-request.
-- **PHP 8.2 vs panduan 8.3**: `composer.json` mensyaratkan `^8.2`; VPS boleh 8.3, tetapi uji ulang
-  `composer check-platform-reqs` di server.
-- **Node untuk build**: Vite 7 membutuhkan Node ≥ 20.19 / 22.12. Panduan tidak menyebut versi Node;
-  pastikan VPS memenuhi sebelum `npm ci`.
-- **`public/build` tidak masuk git** (benar); build wajib di VPS. `storage:link` wajib untuk unggahan.
-- **Scheduler wajib cron** (`* * * * * php artisan schedule:run`): backup harian/mingguan/bulanan,
-  `data:rapikan`, `audit:integritas`, `backup:verify`, `nota:audit-ai`, `log:periksa` tiap 15 menit.
-- **`nota:audit-ai`** akan berhenti tanpa Ollama bila `AI_NOTA_DRIVER` diisi; biarkan kosong di VPS
-  kecuali Ollama tersedia.
-- **Alat Windows** (`tools/monitoring-agent/*.ps1`, `tools/sync-to-copy.ps1`, Task Scheduler
-  `GrafikaOrion Scheduler`) tidak dipakai runtime di Linux dan tidak perlu dipindahkan.
-- **Unggahan tidak masuk git**: `storage/app/public/**` (logo, profil, thumbnail, `default-thumbnail.png`)
-  harus dipindahkan lewat arsip unggahan seperti di panduan langkah 8.4. Kode V2 sudah tidak
-  merender `default-thumbnail.png` secara langsung (memakai komponen tile ekstensi), jadi
-  ketiadaannya tidak lagi menghasilkan blok gelap.
-- **`config/database.php` timezone sesi** disetel ke WIB; pastikan MariaDB VPS menerima `+07:00`.
-- **240 migrasi** harus dijalankan `php artisan migrate --force` setelah impor data; jangan
-  `migrate:fresh` di VPS.
+1. **Perbaikan CSS tema premium** — `resources/css/premium-theme.css` berisi pecahan komentar yang
+   menempel ke selector sehingga satu aturan tema invalid dan Vite mengeluarkan peringatan. Selector
+   dipulihkan; build ulang bersih tanpa peringatan.
+2. **`.env.production.example`** — template produksi lengkap (146 variabel yang dibaca kode; sebelumnya
+   `.env.example` hanya memuat 43). Mencakup APP_KEY, sesi HTTPS, DB, log harian, mysqldump, enkripsi
+   backup, salinan kedua, audit AI, dan gate API. Tanpa rahasia.
+3. **`php artisan deploy:periksa`** — pemeriksaan kesiapan server tanpa membuka database dan tanpa
+   menulis apa pun. Memeriksa 19 hal: PHP & ekstensi, APP_KEY/DEBUG/URL, sesi HTTPS, database
+   (bawaan/root/tanpa sandi/placeholder), cache, log, antrean, aset Vite, tautan storage, izin tulis,
+   mysqldump, salinan backup luar (termasuk path Windows di Linux dan kredensial S3), enkripsi backup,
+   serta bukti scheduler. Mendukung `--json` dan `--ketat` untuk gate rilis.
+4. **`app/Support/PemeriksaanDeploy.php`** — aturan dipisah sebagai fungsi murni supaya dapat diuji
+   tanpa boot Laravel/DB. 17 test baru.
+5. **Panduan deploy diselaraskan** — repo `grafikaorionV2`, branch rilis, Node ≥ 22.12, template `.env`
+   produksi, `app:config-cache` (bukan `optimize` yang menulis config non-atomik), `deploy:periksa`
+   di langkah optimasi, HTTPS, pembaruan rutin, dan checklist akhir; ditambah prosedur uji restore
+   backup terenkripsi.
+6. **Push & branch rilis** — commit dipush ke `origin/sync/xampp-hybrid-t4a-20261116` (fast-forward,
+   tanpa force) dan ke repo V2 sebagai `release/vps-20261125` untuk di-clone VPS.
 
-## Status per kategori
+## Bukti pemeriksaan (HEAD persiapan)
 
-- Build & sintaks: **PASS**
-- Dependensi & kerentanan: **PASS**
-- Kompatibilitas DB (statis): **PASS**
-- Test suite penuh: **NOT TESTED**
-- Konfigurasi produksi (`.env`, HTTPS, cron, storage): **NOT TESTED / menunggu owner**
-- Backup & restore: **FAIL (belum aktif di luar VPS)**
-- Rilis dari repo: **BLOCKED (B1, B2)**
-- Uji fungsional server: **NOT TESTED**
+| Pemeriksaan | Hasil |
+|---|---|
+| `php -l` 780 file PHP | **PASS** — 0 gagal |
+| `phpunit --testsuite Unit` | **PASS** — 70 test, 232 assertion |
+| `phpunit tests/Unit/PemeriksaanDeployTest.php` | **PASS** — 17 test |
+| `npm run build` | **PASS** — 484 modul, tanpa peringatan CSS |
+| `composer validate` + `check-platform-reqs` | **PASS** |
+| `composer audit` | **PASS** — 0 advisory |
+| `npm audit` | **PASS** — 0 kerentanan |
+| `php artisan deploy:periksa` (mesin lokal) | **PASS sebagai alat** — 18 OK, 1 GAGAL wajar (`APP_URL` masih `http://192.168.1.26`, bukan HTTPS produksi) |
+| Kompatibilitas migrasi MariaDB | **PASS (statis)** — 240 migrasi tanpa sintaks khusus MySQL 8 |
+| Feature test suite | **NOT TESTED** — butuh MySQL `percetakan_erp_testing`; kebijakan melarang menjalankan migrasi ke DB |
+| Uji browser/fungsional di VPS | **NOT TESTED** — belum ada server |
 
-## Kesimpulan
+## Urutan GO yang tersisa (operator di VPS)
 
-Aplikasi layak **dinaikkan ke staging VPS** untuk uji, tetapi **belum layak GO produksi**.
-Urutan yang disarankan: tetapkan repo/branch rilis → push/merge → staging dengan DB sintetis →
-jalankan full test suite di staging → aktifkan backup luar server → uji fungsional → baru GO.
+1. Clone `release/vps-20261125` dari repo `grafikaorionV2`.
+2. `composer install --no-dev --optimize-autoloader && npm ci && npm run build`.
+3. `cp .env.production.example .env`, isi semua `GANTI_...`, salin `APP_KEY` dari kantor.
+4. Impor database + unggahan, `php artisan storage:link`, atur izin `storage`/`bootstrap/cache`.
+5. `php artisan migrate --force`, lalu `php artisan optimize:clear && php artisan app:config-cache`.
+6. `php artisan deploy:periksa` → perbaiki semua **GAGAL**; tinjau **PERINGATAN**.
+7. Pasang cron scheduler, aktifkan backup luar (snapshot/S3), jalankan `backup:run manual`, uji restore.
+8. Jalankan checklist langkah 14 panduan (login, nota, thumbnail privat, QR, kasir, backup) dan
+   `php artisan test` dengan DB uji sebelum membuka akses pengguna.
+
+## Catatan keamanan & batas
+
+- `.env` asli tidak dibaca, tidak dibuat, dan tidak di-commit.
+- Tidak ada merge ke `main`, tidak ada deploy, tidak ada force-push.
+- Branch rilis dibuat dari HEAD yang sama; `main` V2 tetap 155 commit di belakang dan tidak diubah.
+- `release/vps-20261125` adalah titik deploy yang dapat diulang; perbarui dengan push fast-forward
+  setelah perbaikan berikutnya.
