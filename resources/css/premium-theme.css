@@ -14,20 +14,7 @@
    ========================================================================= */
 
 /* Dasar: kertas, huruf sedikit lebih lega, angka rapi. */
-:is([data-brand-theme="premium"], [data-brand-theme="command-center"]) body , [data-brand-theme="command-center"] (preset disuntik BrandThemeService
-   sebagai inline style + atribut; lihat layouts/app.blade.php).
-
-   Konsep: editorial profesional ala majalah cetak berkualitas - kertas hangat,
-   tinta, emas antik. Kontras WCAG-aware, fokus ke data, satu aksen (emas).
-
-   Semua aturan di sini:
-   - transform/opacity/box-shadow saja (kompositor-friendly, tanpa reflow)
-   - hormati prefers-reduced-motion
-   - tidak menyentuh ukuran layout/menus/permission (murni tampilan)
-   ========================================================================= */
-
-/* Dasar: kertas, huruf sedikit lebih lega, angka rapi. */
-:is([data-brand-theme="premium"], [data-brand-theme="command-center"]) body  {
+:is([data-brand-theme="premium"], [data-brand-theme="command-center"]) body {
     letter-spacing: 0.01em;
     background: var(--brand-surface-page, #F7F4EC);
     -webkit-font-smoothing: antialiased;
