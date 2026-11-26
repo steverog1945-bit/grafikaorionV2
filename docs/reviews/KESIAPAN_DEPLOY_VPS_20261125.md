@@ -1,6 +1,6 @@
 # Kesiapan Deploy VPS — Status Persiapan GO
 
-Tanggal: 25 November 2026
+Tanggal: 25 November 2026 — pembaruan hasil test: 26 November 2026
 Branch: `sync/xampp-hybrid-t4a-20261116`
 Lingkungan penilaian: `C:\xampp\htdocs\grafikaorionV2` (PHP 8.2.12, Node 24.22.2, npm 11.19.1)
 Produksi: **tidak disentuh**. Tidak ada akses `.env`, database `oriondb`, kredensial, server, atau backup produksi.
@@ -18,6 +18,7 @@ kesiapan server ditambahkan, dan panduan deploy diselaraskan dengan kode V2.
 | Item | Nilai |
 |---|---|
 | HEAD pemeriksaan kode & test | `6d019399d00f0f1dc401fab77bc1392ae5c0fad5` |
+| Commit perbaikan Feature (`26 Nov 2026`) | `d5b42617` — 29 file, suite Feature 1567 test PASS |
 | `origin/sync/xampp-hybrid-t4a-20261116` | fast-forward, tanpa force |
 | `grafikaorionV2/release/vps-20261125` | branch rilis, di-fast-forward setiap commit |
 | Sumber clone VPS | `git@github.com:steverog1945-bit/grafikaorionV2.git`, branch `release/vps-20261125` |
@@ -35,7 +36,7 @@ lineage lain, bukan sumber deploy V2). `composer audit` dan `npm audit` pada rep
 |---|---|---|---|
 | B1 | 19 commit belum di remote | **SELESAI** — dipush ke `origin` dan branch rilis V2 | — |
 | B2 | Sumber rilis ganda | **SELESAI** — branch rilis `release/vps-20261125` di repo V2; panduan menunjuk repo V2 | Owner memutuskan kapan merge ke `main` |
-| B3 | Full test suite belum dijalankan | **PARSIAL** — Unit suite 70 test PASS; **1566 test Feature kini berjalan otomatis di CI** (MySQL 8, job `Feature tests`, baseline non-blocking). Hasil run pertama belum dapat dipantau dari mesin ini (repo privat, `gh` tidak tersedia) | Buka GitHub Actions; setelah hijau, hapus `continue-on-error` agar menjadi gate rilis |
+| B3 | Full test suite belum dijalankan | **SELESAI untuk eksekusi lokal & CI definition** — Unit 70 test PASS; Feature **1567 test / 7082 assertion / 15 skipped, exit 0** pada MariaDB 10.4 terisolasi port 3307 (26 Nov 2026). CI menjalankan 1567 test pada MySQL 8 service container; hasil run GitHub tidak dapat dipantau dari mesin ini (repo privat, `gh` tidak tersedia) | Buka GitHub Actions pada HEAD rilis; setelah hijau, hapus `continue-on-error` agar menjadi gate rilis |
 | B4 | Backup luar server belum aktif | **PARSIAL** — `deploy:periksa` menolak konfigurasi backup yang salah (path Windows di Linux, kredensial S3 kosong); panduan berisi uji restore | Isi kredensial/snapshot di VPS, uji restore |
 | B5 | `.env` produksi belum lengkap | **SELESAI** — `.env.production.example` memuat seluruh variabel yang dibaca aplikasi | Isi nilai sebenarnya di VPS |
 | B6 | Uji fungsional server belum ada | **BELUM** — hanya bisa setelah staging hidup | Jalankan checklist langkah 14 panduan |
@@ -80,9 +81,37 @@ lineage lain, bukan sumber deploy V2). `composer audit` dan `npm audit` pada rep
 | `npm audit` | **PASS** — 0 kerentanan |
 | `php artisan deploy:periksa` (mesin lokal) | **PASS sebagai alat** — 18 OK, 1 GAGAL wajar (`APP_URL` masih `http://192.168.1.26`, bukan HTTPS produksi) |
 | Kompatibilitas migrasi MariaDB | **PASS (statis)** — 240 migrasi tanpa sintaks khusus MySQL 8 |
-| Feature test suite | **OTOMATIS DI CI** — 1566 test, MySQL 8; hasil run pertama belum dipantau dari mesin ini |
+| Feature test suite (lokal, MariaDB 10.4 port 3307) | **PASS** — 1567 test, 7082 assertion, 15 skipped, exit 0; log `%TEMP%\opencode\feature-run5.log` |
+| `AlurParalelTest` (2x berturut-turut) | **PASS** — 13 test, 138 assertion tiap run; log `%TEMP%\opencode\paralel-fixed-1.log`, `paralel-fixed-2.log` |
+| Feature test suite di CI (MySQL 8) | **DEFINISI SIAP, HASIL RUN BELUM DIPANTAU** — 1567 test; repo privat dan `gh` tidak tersedia dari mesin ini |
 | Workflow CI | **PASS (statis)** — YAML tervalidasi Symfony YAML; belum ada run yang dapat dipantau dari mesin ini |
 | Uji browser/fungsional di VPS | **NOT TESTED** — belum ada server |
+
+## Perbaikan Feature test 26 November 2026
+
+Kegagalan yang tersisa di suite Feature berasal dari tiga kelompok, semuanya sudah dituntaskan:
+
+1. **Risky test `SecAuditTest`** — `@section('deskripsi', $post->ringkasan)` gagal bila ringkasan null;
+   diubah ke `(string) $post->ringkasan`. Semua `fwrite` debug penginvestigasi dihapus.
+2. **Ekspektasi test yang tertinggal dari perubahan bisnis** — `AksesApiHargaTest`, `KasOpeningRekapTest`,
+   `KasSesiTest`, `KelolaKasFilterTest`, `PenjualanSusulanModeTest`, `SpkLengkapTest`,
+   `UploadBerkasDesainTest`, `MinimumLuasRekonsiliasiTest`, Jersey (seed `jersey_price_settings` +
+   order bernilai 0), `MonitoringCetakTest` (mock `QueryException`, bukan `DROP TABLE`).
+   Perubahan produksi yang menyertainya: subquery `total_terbayar` di `PenjualanController` menghilangkan
+   N+1 di `NotaEditService`; `angka()` di `PenjualanCheckoutService`; `now()->toDateString()` di kasir.
+3. **`AlurParalelTest` gagal saat dijalankan satu kelas** — proses anak memakai **file cache** karena
+   `config/cache.php` menolak `DB_USERNAME=root`; pada Laravel 12 `FileStore` **tidak memakai**
+   `cache.prefix`, sehingga hasil `submit:` dari jalan sebelumnya (TTL 15 menit) dibaca kembali dan
+   kiriman dijawab `ulang:true` tanpa menulis transaksi. `CACHE_PREFIX` tidak berpengaruh. Perbaikannya:
+   `config/cache.php` kini menerima `CACHE_PATH` (default tetap `storage/framework/cache/data`), dan
+   setiap `tembak()` memakai direktori cache unik yang dihapus di `tearDown()`. Idempotensi `submit_id`
+   tetap diuji karena keenam proses anak berbagi direktori yang sama dalam satu `tembak()`.
+
+Status skip: `BackupTest` dilewati bila `mysqldump` tidak ada; `DaftarHargaCetakSelisihRehearsalTest`
+dilewati bila `oriondb_rehearsal` tidak ada. Keduanya memerlukan prasyarat lingkungan, bukan kegagalan aplikasi.
+
+Batasan: MySQL 8 lokal tidak tersedia (Docker absen; unduhan portable 403/404), sehingga verifikasi lokal
+memakai MariaDB 10.4 terisolasi port 3307. MySQL 8 hanya dijamin oleh definisi service container CI.
 
 ## Urutan GO yang tersisa (operator di VPS)
 
