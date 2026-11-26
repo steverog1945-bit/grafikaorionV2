@@ -142,7 +142,7 @@
                                 <td class="px-6 py-2.5 text-slate-600">{{ $b->finished_at ? \Carbon\Carbon::parse($b->finished_at)->translatedFormat('d M Y H:i') : '—' }}</td>
                                 <td class="px-6 py-2.5 text-slate-600">{{ ucfirst($b->tipe) }}</td>
                                 <td class="px-6 py-2.5"><span class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide {{ $b->status === 'Sukses' ? 'bg-emerald-50 text-emerald-700' : ($b->status === 'Gagal' ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-700') }}"><span class="w-1.5 h-1.5 rounded-full {{ $b->status === 'Sukses' ? 'bg-emerald-500' : ($b->status === 'Gagal' ? 'bg-rose-500' : 'bg-amber-500') }}"></span>{{ $b->status }}</span></td>
-                                <td class="px-6 py-2.5 text-right tabular-nums text-slate-700">{{ $b->ukuran_bytes ? number_format($b->ukuran_bytes / 1048576, 1) . ' MB' : '—' }}</td>
+                                <td class="px-6 py-2.5 text-right tabular-nums text-slate-700">{{ $b->ukuran_bytes ? angka($b->ukuran_bytes / 1048576, 1) . ' MB' : '-' }}</td>
                             </tr>
                         @endforeach
                     </tbody>

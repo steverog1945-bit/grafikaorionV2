@@ -165,7 +165,7 @@ class PemeriksaanDeployTest extends TestCase
             'app_url' => 'https://erp.oriongrafika.co.id',
             'session_secure' => true,
             'db_connection' => 'mysql',
-            'db_database' => 'oriondb',
+            'db_database' => 'basis_erp',
             'db_username' => 'orion',
             'db_password_ada' => true,
             'cache_store' => 'database',

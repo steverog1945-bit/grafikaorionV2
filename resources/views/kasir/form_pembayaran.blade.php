@@ -95,7 +95,7 @@
                                 @endif
                                 <p class="disp-biaya-tambahan text-[11px] text-slate-400 mt-1">{!! \App\Support\HtmlBersih::bersihkan($bagianBiaya) !!}</p>
                                 @if((float) $item->p_ukuran > 0 || (float) $item->l_ukuran > 0)
-                                    <p class="text-[10px] text-slate-500 mt-0.5"><i class="fas fa-ruler-combined mr-1"></i>Ukuran operator: {{ rtrim(rtrim(number_format((float) $item->p_ukuran, 2, ',', '.'), '0'), ',') }} x {{ rtrim(rtrim(number_format((float) $item->l_ukuran, 2, ',', '.'), '0'), ',') }} cm</p>
+                                    <p class="text-[10px] text-slate-500 mt-0.5"><i class="fas fa-ruler-combined mr-1"></i>Ukuran operator: {{ angka((float) $item->p_ukuran, 2) }} x {{ angka((float) $item->l_ukuran, 2) }} cm</p>
                                 @endif
                                 @if($item->file_siap_cetak)
                                     <span class="inline-flex items-center mt-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-100"><i class="fas fa-file-check mr-1"></i>File Siap Cetak</span>

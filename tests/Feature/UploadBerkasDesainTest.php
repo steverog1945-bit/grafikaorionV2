@@ -19,7 +19,8 @@ use Tests\TestCase;
  *    (jpg/jpeg/png/webp) - berkas desain seperti PDF & CDR ditolak, padahal
  *    justru format yang dipakai desainer untuk kirim file sumber. Sekarang
  *    semua format gambar umum plus dokumen desain (pdf, cdr, ai, eps, psd)
- *    diterima. Berkas berbahaya (php, exe) tetap ditolak.
+ *    diterima. SVG sengaja ditolak karena isinya bisa memuat skrip; berkas
+ *    berbahaya (php, exe) juga tetap ditolak.
  *
  * 2. UKURAN GAMBAR DI CETAK SPK. Dulu gambar dikompres di browser sampai
  *    10 KB dengan sisi terpanjang 480 px - terlalu kecil, surat & detail di
@@ -101,10 +102,17 @@ class UploadBerkasDesainTest extends TestCase
 
     public function test_semua_format_gambar_umum_boleh_diunggah(): void
     {
-        foreach (['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg', 'tif', 'tiff', 'heic', 'ai', 'eps', 'psd'] as $ext) {
+        foreach (['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tif', 'tiff', 'heic', 'ai', 'eps', 'psd'] as $ext) {
             $r = $this->upload('desain.' . $ext)->assertOk();
             $this->assertStringEndsWith('.' . $ext, $r->json('path'));
         }
+    }
+
+    public function test_svg_ditolak_karena_isinya_bisa_memuat_skrip(): void
+    {
+        $this->upload('desain.svg')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['thumbnail']);
     }
 
     public function test_berkas_berbahaya_ditolak(): void

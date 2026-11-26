@@ -220,9 +220,14 @@ class MonitoringCetakTest extends TestCase
 
     public function test_halaman_menampilkan_instruksi_bukan_500_bila_migration_belum_dijalankan(): void
     {
-        DB::statement('DROP TABLE IF EXISTS monitoring_events');
-        DB::statement('DROP TABLE IF EXISTS monitoring_agents');
-        DB::statement('DROP TABLE IF EXISTS monitoring_mesins');
+        // Simulasi "tabel belum dimigrasi" TANPA DROP TABLE (dilarang guard
+        // suite): query monitoring dipaksa melempar galat tabel tidak ada.
+        $pdo = new \PDOException("SQLSTATE[42S02]: Base table or view not found: 1146 Table 'db.monitoring_mesins' doesn't exist");
+        $this->mock(\App\Services\MonitoringCetakQuery::class, function ($mock) use ($pdo) {
+            $mock->shouldReceive('activeQueue')->andThrow(
+                new \Illuminate\Database\QueryException('mysql', 'select 1', [], $pdo)
+            );
+        });
 
         $this->actingAs($this->produksi)
             ->get(route('monitoring-cetak.index'))

@@ -23,6 +23,9 @@ class AlurParalelTest extends TestCase
 
     private User $admin;
 
+    /** @var array<int, string> Direktori cache file khusus per tembak(), dihapus di tearDown. */
+    private array $cacheDirs = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -32,6 +35,10 @@ class AlurParalelTest extends TestCase
     protected function tearDown(): void
     {
         $this->artisan('migrate:fresh');
+        foreach ($this->cacheDirs as $direktori) {
+            (new \Illuminate\Filesystem\Filesystem)->deleteDirectory($direktori);
+        }
+        $this->cacheDirs = [];
         parent::tearDown();
     }
 
@@ -42,10 +49,20 @@ class AlurParalelTest extends TestCase
     private function tembak(array $permintaan): array
     {
         $db = config('database.connections.mysql');
+        // SubmitSekaliJalan memakai cache persisten. FileStore Laravel 12 tidak
+        // memakai cache.prefix, jadi CACHE_PREFIX tidak membantu: hasil `submit:`
+        // dari jalan SEBELUMNYA (TTL 15 menit) tetap dijawab sebagai "kiriman
+        // ulang" tanpa menulis apa pun. Setiap tembak() diberi direktori cache
+        // file sendiri - tetap dipakai bersama oleh proses anak dalam satu
+        // tembak(), sehingga idempotensi submit_id diuji dengan benar.
+        $direktoriCache = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'orion-uji-paralel-' . bin2hex(random_bytes(8));
+        (new \Illuminate\Filesystem\Filesystem)->ensureDirectoryExists($direktoriCache);
+        $this->cacheDirs[] = $direktoriCache;
         $env = [
             'APP_ENV' => 'testing', 'DB_CONNECTION' => 'mysql', 'DB_HOST' => $db['host'], 'DB_PORT' => (string) $db['port'],
             'DB_DATABASE' => $db['database'], 'DB_USERNAME' => $db['username'], 'DB_PASSWORD' => (string) $db['password'],
             'SESSION_DRIVER' => 'array', 'CACHE_STORE' => 'database', 'QUEUE_CONNECTION' => 'sync', 'APP_KEY' => config('app.key'),
+            'CACHE_PATH' => $direktoriCache,
         ];
         $mulai = sprintf('%.4f', microtime(true) + 3.0);
         $proses = [];

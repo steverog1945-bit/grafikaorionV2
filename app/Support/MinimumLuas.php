@@ -66,7 +66,7 @@ class MinimumLuas
     public static function fragmen(string $label, float $selisih): string
     {
         return 'Termasuk Minimum Order ' . $label . ': selisih '
-            . rtrim(rtrim(number_format($selisih, 2, '.', ''), '0'), '.') . ' m²';
+            . angka($selisih, 2) . ' m²';
     }
 
     /** Pola fragmen minimum di catatan produksi (label boleh memuat ':'). */

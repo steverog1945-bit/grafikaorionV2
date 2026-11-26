@@ -170,13 +170,15 @@ class KasOpeningRekapTest extends TestCase
         $this->assertNull($baru->keterangan_pembukaan);
     }
 
-    public function test_sesi_sebelumnya_tidak_rolling_tidak_jadi_acuan(): void
+    public function test_sesi_tidak_rolling_memakai_sisa_modal_laci_sebagai_acuan(): void
     {
-        // Ditutup dengan status "Tidak Rolling" - uangnya sudah diambil, jadi
-        // tidak boleh dipaksakan sebagai saldo awal sesi berikutnya.
+        // "Tidak Rolling" tidak memakai saldo fisik penuh, tapi sisa modal
+        // laci yang tersisa setelah disetor. Di sini sisanya persis 100.000,
+        // jadi membuka kas dengan nominal yang sama tidak butuh alasan.
         DB::table('kas_harian')->insert([
             'tgl_kas' => '2026-10-10', 'id_user' => $this->kasir->id_user,
             'saldo_awal' => 100000, 'saldo_akhir' => 900000, 'saldo_fisik' => 900000,
+            'sisa_modal_laci' => 100000, 'jumlah_disetor' => 800000,
             'status_lock' => 'closed', 'status_rolling' => 'Tidak Rolling',
             'waktu_tutup' => '2026-10-10 18:00:00',
         ]);
@@ -308,8 +310,8 @@ class KasOpeningRekapTest extends TestCase
 
         $response->assertOk();
 
-        // Rantai: saldo awal -> + tunai -> = saldo akhir sistem.
-        $response->assertSee('Saldo awal / modal');
+        // Rantai: modal awal -> + tunai -> = saldo akhir sistem.
+        $response->assertSee('Modal awal (flot)');
         $response->assertSee('+ Pemasukan tunai nota');
         $response->assertSee('Saldo akhir sistem');
         $response->assertSee('336.193');
@@ -319,9 +321,9 @@ class KasOpeningRekapTest extends TestCase
         $response->assertSee('436.193');
         $response->assertSee('Selisih');
 
-        // Non-tunai dicatat terpisah dan dinyatakan tidak ada di laci.
+        // Non-tunai dicatat terpisah dan dinyatakan tidak ikut closing.
         $response->assertSee('Deposit masuk');
-        $response->assertSee('tidak ada di laci');
+        $response->assertSee('Angka di bagian ini tidak ikut closing kas.');
     }
 
     public function test_rekap_menampilkan_catatan_pembukaan_bila_ada(): void

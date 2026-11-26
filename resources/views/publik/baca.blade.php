@@ -1,7 +1,10 @@
 @extends('publik.layout-artikel')
 
 @section('judul', $post->judul . ' - ' . \App\Models\AppSetting::current()->nama_aplikasi)
-@section('deskripsi', $post->ringkasan)
+{{-- Cast ke string: ringkasan boleh null. @section('x', null) dianggap Blade
+     sebagai section tanpa isi dan memulai output buffer yang tidak pernah
+     ditutup - satu buffer bocor per halaman artikel. --}}
+@section('deskripsi', (string) $post->ringkasan)
 
 @push('font')
     {{-- Font untuk isi artikel (prose) --}}

@@ -929,8 +929,8 @@ public function riwayat(Request $request)
     // "hari ini" tidak boleh menyembunyikan hasilnya.
     $filterKonsumen = $request->filled('id_konsumen');
     $filterCariMilikSemuaTanggal = $filterKonsumen || $request->filled('q');
-    $from = $request->filled('from') ? $request->from : ($filterCariMilikSemuaTanggal ? null : date('Y-m-d'));
-    $to   = $request->filled('to') ? $request->to : ($filterCariMilikSemuaTanggal ? null : date('Y-m-d'));
+    $from = $request->filled('from') ? $request->from : ($filterCariMilikSemuaTanggal ? null : now()->toDateString());
+    $to   = $request->filled('to') ? $request->to : ($filterCariMilikSemuaTanggal ? null : now()->toDateString());
 
     $konsumenTerpilih = null;
     if ($filterKonsumen) {
@@ -980,7 +980,10 @@ public function riwayat(Request $request)
             // supaya daftar riwayat tidak jadi N+1 query (satu nota satu
             // query, bisa ratusan baris).
             DB::raw("EXISTS (SELECT 1 FROM transaksi_detail d WHERE d.id_transaksi = transaksi.id_transaksi AND d.status_spk IN ('Selesai', 'Cetak')) as ada_item_selesai"),
-            DB::raw("EXISTS (SELECT 1 FROM transaksi_detail d WHERE d.id_transaksi = transaksi.id_transaksi AND d.id_produk IS NOT NULL) as ada_item_produksi")
+            DB::raw("EXISTS (SELECT 1 FROM transaksi_detail d WHERE d.id_transaksi = transaksi.id_transaksi AND d.id_produk IS NOT NULL) as ada_item_produksi"),
+            // Dipakai NotaEditService::penandaRiwayat untuk kunci nota Lunas.
+            // Agregat di query utama menghindari satu query SUM per baris.
+            DB::raw("COALESCE((SELECT SUM(pr.nominal) FROM pembayaran_riwayat pr WHERE pr.id_transaksi = transaksi.id_transaksi AND pr.voided_at IS NULL), 0) as total_terbayar")
         )
         ->orderByDesc('tgl_order')
         ->paginate(20)

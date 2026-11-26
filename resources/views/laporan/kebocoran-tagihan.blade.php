@@ -130,7 +130,7 @@
                 <div class="text-[11px] text-slate-400 mt-0.5">
                     <a href="{{ route('berkas-order.show', $t->id_transaksi) }}" class="hover:text-indigo-600">{{ $t->nomor_nota }}</a>
                     &middot; {{ $t->sumber }} &middot; {{ ucfirst(str_replace('_', ' ', $t->kategori)) }}
-                    &middot; keyakinian {{ number_format((float) $t->keyakinian * 100, 0) }}% &middot; {{ $t->model }}
+                    &middot; keyakinian {{ angka((float) $t->keyakinian * 100, 0) }}% &middot; {{ $t->model }}
                 </div>
             </div>
             @endforeach

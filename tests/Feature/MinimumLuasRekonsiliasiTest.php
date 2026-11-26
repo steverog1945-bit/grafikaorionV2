@@ -207,8 +207,8 @@ class MinimumLuasRekonsiliasiTest extends TestCase
         $this->assertEquals(30000.0, (float) $baris[1]->biaya_cetak, 0.01, '20.000 aktual + 10.000 surcharge segar');
         $this->assertEquals(10000.0, (float) $baris[1]->biaya_minimum, 0.01);
         $this->assertEquals(1, (int) $baris[1]->is_minimum_order);
-        $this->assertStringContainsString('selisih 0.2 m', (string) $baris[1]->catatan_produksi);
-        $this->assertStringNotContainsString('selisih 0.3 m', (string) $baris[1]->catatan_produksi, 'fragmen surcharge lama tidak menumpuk');
+        $this->assertStringContainsString('selisih 0,2 m', (string) $baris[1]->catatan_produksi);
+        $this->assertStringNotContainsString('selisih 0,3 m', (string) $baris[1]->catatan_produksi, 'fragmen surcharge lama tidak menumpuk');
         // C: aktual murni.
         $this->assertEquals(5000.0, (float) $baris[2]->biaya_cetak, 0.01);
         $this->assertEquals(0.0, (float) $baris[2]->biaya_minimum, 0.01);
@@ -246,7 +246,7 @@ class MinimumLuasRekonsiliasiTest extends TestCase
         $this->assertEquals(45000.0, (float) $baris[1]->biaya_cetak, 0.01);
         $this->assertEquals(25000.0, (float) $baris[1]->biaya_minimum, 0.01);
         $this->assertEquals(1, (int) $baris[1]->is_minimum_order);
-        $this->assertStringContainsString('selisih 0.5 m', (string) $baris[1]->catatan_produksi);
+        $this->assertStringContainsString('selisih 0,5 m', (string) $baris[1]->catatan_produksi);
         // C: aktual murni.
         $this->assertEquals(5000.0, (float) $baris[3]->biaya_cetak, 0.01);
         $this->assertEquals(0.0, (float) $baris[3]->biaya_minimum, 0.01);

@@ -839,7 +839,7 @@ class KasirController extends Controller
      */
     public function kelolaKas(Request $request)
     {
-        $hari_ini = date('Y-m-d');
+        $hari_ini = now()->toDateString();
         $kasAktif = KasSesiService::aktif();
 
         // Rentang tanggal default hari ini; ?tgl= lama tetap satu hari.
@@ -1283,7 +1283,7 @@ class KasirController extends Controller
  */
 public function previewClosing()
 {
-    $hari_ini = date('Y-m-d');
+    $hari_ini = now()->toDateString();
     $kas = KasSesiService::aktif();
 
     // Proteksi: Tidak bisa closing jika tidak ada kas aktif

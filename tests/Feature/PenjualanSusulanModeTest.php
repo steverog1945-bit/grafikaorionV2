@@ -116,7 +116,7 @@ class PenjualanSusulanModeTest extends TestCase
         $r->assertSee('ORDER SUSULAN');
         $r->assertSee('N-SUS-LAYAR');
         // Pelanggan dari nota asal tampil terkunci (bukan dropdown select2).
-        $r->assertSee('Konsumen Uji Susulan');
+        $r->assertSee(mb_strtoupper('Konsumen Uji Susulan'));
         $r->assertDontSee('id="id_konsumen" name="id_konsumen" class="select2-konsumen"', false);
         // Golongan harga juga terkunci ke nota asal.
         $r->assertSee('value="' . $this->idGolongan . '"', false);

@@ -1514,7 +1514,7 @@ class PenjualanCheckoutService
         $mockupStyrofoam = $satuItemKelompok
             && !empty($minLuasGroups[$kunci]['items'][0]['mockup_styrofoam']);
         if ($satuItemKelompok && !$mockupStyrofoam) {
-            throw new \App\Exceptions\ValidasiNotaException('Minimum order belum terpenuhi untuk kelompok "' . $kelompok . '": ' . rtrim(rtrim(number_format($selisih, 2, '.', ''), '0'), '.') . ' m2 lagi. Ubah ukuran item ini ke minimum order atau tambah item lain sekelompok.');
+            throw new \App\Exceptions\ValidasiNotaException('Minimum order belum terpenuhi untuk kelompok "' . $kelompok . '": ' . angka($selisih, 2) . ' m2 lagi. Ubah ukuran item ini ke minimum order atau tambah item lain sekelompok.');
         }
         // Tarif diambil dari produk dengan luas aktual terbesar di kelompok, di tier qty = selisih.
         $idProdukHarga = $minLuasGroups[$kunci]['produkTerbesar'];
@@ -1710,7 +1710,7 @@ class PenjualanCheckoutService
             // TETAP di bawah minimum TIDAK BISA DISIMPAN. Kelompok >=2 item
             // boleh disimpan (selisih tetap ditagih ke baris terbesar).
             if (count($g['items']) === 1 && $selisih > 0) {
-                throw new \App\Exceptions\ValidasiNotaException('Minimum order belum terpenuhi untuk kelompok "' . $label . '": ' . rtrim(rtrim(number_format($selisih, 2, '.', ''), '0'), '.') . ' m2 lagi. Tambah item lain sekelompok atau ubah ukuran item yang ditambahkan ke minimum order.');
+                throw new \App\Exceptions\ValidasiNotaException('Minimum order belum terpenuhi untuk kelompok "' . $label . '": ' . angka($selisih, 2) . ' m2 lagi. Tambah item lain sekelompok atau ubah ukuran item yang ditambahkan ke minimum order.');
             }
 
             // 1) CABUT surcharge lama dari SEMUA baris lama kelompok ini
@@ -1926,13 +1926,13 @@ class PenjualanCheckoutService
 
         if ($kapasitas < 1) {
             $sisi = $orientasiA < 1 && $orientasiB < 1
-                ? 'Keping ' . rtrim(rtrim(number_format($lebarKeping, 1, ',', ''), '0'), ',') . ' x ' . rtrim(rtrim(number_format($panjangKeping, 1, ',', ''), '0'), ',') . ' cm tidak muat dalam ukuran cetak ' . rtrim(rtrim(number_format($l, 1, ',', ''), '0'), ',') . ' x ' . rtrim(rtrim(number_format($p, 1, ',', ''), '0'), ',') . ' cm (dalam orientasi manapun)'
+                ? 'Keping ' . angka($lebarKeping, 1) . ' x ' . angka($panjangKeping, 1) . ' cm tidak muat dalam ukuran cetak ' . angka($l, 1) . ' x ' . angka($p, 1) . ' cm (dalam orientasi manapun)'
                 : 'tidak ada keping utuh yang muat dalam ukuran cetak ini';
             throw new \App\Exceptions\ValidasiNotaException($sisi . '. Kecilkan keping, periksa ukuran barang, atau pakai metode finishing lain.' . $at);
         }
 
         if ($jumlahKeping > $kapasitas) {
-            throw new \App\Exceptions\ValidasiNotaException(rtrim(rtrim(number_format($jumlahKeping, 0, ',', ''), '0'), ',') . ' keping ' . rtrim(rtrim(number_format($lebarKeping, 1, ',', ''), '0'), ',') . ' x ' . rtrim(rtrim(number_format($panjangKeping, 1, ',', ''), '0'), ',') . ' cm melebihi kapasitas: dalam ukuran cetak ' . rtrim(rtrim(number_format($l, 1, ',', ''), '0'), ',') . ' x ' . rtrim(rtrim(number_format($p, 1, ',', ''), '0'), ',') . ' cm untuk qty ' . rtrim(rtrim(number_format($jumlahCetak, 0, ',', ''), '0'), ',') . ' pcs maksimal muat ' . $kapasitas . ' keping (' . $kapasitasPerBarang . ' per barang x ' . rtrim(rtrim(number_format($jumlahCetak, 0, ',', ''), '0'), ',') . ' pcs). Periksa ukuran/jumlah kepingnya.' . $at);
+            throw new \App\Exceptions\ValidasiNotaException(angka($jumlahKeping, 0) . ' keping ' . angka($lebarKeping, 1) . ' x ' . angka($panjangKeping, 1) . ' cm melebihi kapasitas: dalam ukuran cetak ' . angka($l, 1) . ' x ' . angka($p, 1) . ' cm untuk qty ' . angka($jumlahCetak, 0) . ' pcs maksimal muat ' . $kapasitas . ' keping (' . $kapasitasPerBarang . ' per barang x ' . angka($jumlahCetak, 0) . ' pcs). Periksa ukuran/jumlah kepingnya.' . $at);
         }
 
         // Tarif ditagih PER METER (jasa jahit, keputusan owner): setiap

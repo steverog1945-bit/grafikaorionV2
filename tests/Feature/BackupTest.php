@@ -15,11 +15,22 @@ class BackupTest extends TestCase
 {
     use RefreshDatabase;
 
-    private string $tempDir;
+    private ?string $tempDir = null;
 
     protected function setUp(): void
     {
         parent::setUp();
+
+        // BackupService memanggil biner mysqldump. Di mesin tanpa MySQL CLI
+        // (CI runner, workstation without client) test ini tidak relevan;
+        // dilewati bersih supaya suite tetap hijau.
+        $probe = [];
+        $kodeKeluar = 1;
+        @exec('mysqldump --version 2>&1', $probe, $kodeKeluar);
+        $teksProbe = implode(' ', $probe);
+        if ($kodeKeluar !== 0 || !preg_match('/mysqldump\s+Ver/i', $teksProbe)) {
+            $this->markTestSkipped('mysqldump tidak tersedia di PATH environment ini.');
+        }
 
         // Isolasi dari storage/app/backups asli supaya test tidak
         // menumpuk/menghapus file backup sungguhan.
@@ -29,7 +40,7 @@ class BackupTest extends TestCase
 
     protected function tearDown(): void
     {
-        if (is_dir($this->tempDir)) {
+        if ($this->tempDir !== null && is_dir($this->tempDir)) {
             $this->hapusDirekori($this->tempDir);
         }
 

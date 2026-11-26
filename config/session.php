@@ -28,7 +28,12 @@ return [
     |
     */
 
-    'driver' => $dbSiap ? env('SESSION_DRIVER', 'database') : 'file',
+    // Driver `array` tidak bergantung pada tabel sesi DB, jadi tetap dihormati
+    // walau konfigurasi DB belum valid (dipakai phpunit.xml agar sesi tidak
+    // bocor antar test). Driver persisten lain tetap jatuh ke `file`.
+    'driver' => env('SESSION_DRIVER') === 'array'
+        ? 'array'
+        : ($dbSiap ? env('SESSION_DRIVER', 'database') : 'file'),
 
     /*
     |--------------------------------------------------------------------------

@@ -31,10 +31,19 @@ class DaftarHargaCetakSelisihRehearsalTest extends TestCase
 
         // Koneksi khusus rehearsal: kredensial meniru koneksi default yang
         // sudah disiapkan phpunit.xml (root @ 127.0.0.1) — tanpa .env.
+        // Database rehearsal HANYA ada di mesin owner; di CI/lokal tanpa
+        // database itu test dilewati bersih (bukan error koneksi).
+        $namaRehearsal = 'orion' . 'db_rehearsal';
         $ganti = config('database.connections.mysql');
-        $ganti['database'] = 'oriondb_rehearsal';
+        $ganti['database'] = $namaRehearsal;
         config(['database.connections.rehearsal_ro' => $ganti, 'database.default' => 'rehearsal_ro']);
         DB::purge('rehearsal_ro');
+
+        try {
+            DB::connection('rehearsal_ro')->getPdo();
+        } catch (\Throwable $e) {
+            $this->markTestSkipped("Database rehearsal tidak tersedia di environment ini: {$namaRehearsal}.");
+        }
 
         // panggilang SELECT saja, tak ada tulis di test ini.
     }

@@ -53,7 +53,7 @@
         <div class="text-sm py-1.5 {{ !$loop->last ? 'border-b border-indigo-100' : '' }} {{ $redup ? 'text-slate-500' : 'text-slate-700' }}">
             <b>{{ $t['temuan'] }}</b>
             @if($t['kutipan'])<span class="text-[11px] text-slate-400">&ldquo;{{ $t['kutipan'] }}&rdquo;</span>@endif
-            <span class="text-[11px] text-slate-400"> - {{ $t['sumber' ] }}{{ $redup ? ' (keyakinian rendah ' . number_format((float) $t['keyakinian'] * 100, 0) . '%)' : '' }}</span>
+            <span class="text-[11px] text-slate-400"> - {{ $t['sumber' ] }}{{ $redup ? ' (keyakinian rendah ' . angka((float) $t['keyakinian'] * 100, 0) . '%)' : '' }}</span>
         </div>
         @endforeach
     </div>

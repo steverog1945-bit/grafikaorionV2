@@ -50,7 +50,9 @@ class AksesApiHargaTest extends TestCase
         $this->actingAs($this->peran('Operator Desain', [3, 41]));
 
         $harga = $this->getJson("/api/penjualan/get-harga/{$this->idProduk}/{$this->idGol}/1")->assertOk()->json();
-        $this->assertEqualsCanonicalizing(['harga_jual', 'is_promo', 'promo_selesai'], array_keys($harga));
+        // luas_min_daftar adalah batas minimum daftar harga (bukan biaya),
+        // jadi aman dikirim ke operator tanpa hak harga.
+        $this->assertEqualsCanonicalizing(['harga_jual', 'is_promo', 'promo_selesai', 'luas_min_daftar'], array_keys($harga));
         $this->assertEquals(25000, $harga['harga_jual']);
 
         $produk = $this->getJson("/api/penjualan/produk/{$this->idProduk}")->assertOk()->json();

@@ -157,10 +157,10 @@ class KasSesiTest extends TestCase
 
         // Administrator: tanpa alasan ditolak, dengan alasan berhasil dan tercatat.
         $this->actingAs($this->admin)->get('/kasir/closing-preview')->assertOk()->assertSee('Tutup paksa');
-        $this->actingAs($this->admin)->post('/kasir/closing-simpan', ['id_kas' => $id, 'saldo_fisik' => '500000', 'status_rolling' => 'Tidak Rolling', 'keterangan' => ''])->assertSessionHas('error');
+        $this->actingAs($this->admin)->post('/kasir/closing-simpan', ['id_kas' => $id, 'saldo_fisik' => '500000', 'status_rolling' => 'Tidak Rolling', 'disetor_kepada' => 'Owner', 'keterangan' => ''])->assertSessionHas('error');
         $this->assertSame('open', DB::table('kas_harian')->where('id_kas', $id)->value('status_lock'));
 
-        $this->actingAs($this->admin)->post('/kasir/closing-simpan', ['id_kas' => $id, 'saldo_fisik' => '500000', 'status_rolling' => 'Tidak Rolling', 'keterangan' => 'Kasir lupa closing'])->assertSessionHas('success');
+        $this->actingAs($this->admin)->post('/kasir/closing-simpan', ['id_kas' => $id, 'saldo_fisik' => '500000', 'status_rolling' => 'Tidak Rolling', 'disetor_kepada' => 'Owner', 'keterangan' => 'Kasir lupa closing'])->assertSessionHas('success');
         $this->assertSame('closed', DB::table('kas_harian')->where('id_kas', $id)->value('status_lock'));
         $this->assertEquals(1, DB::table('audit_logs')->where('auditable_type', 'kas_harian')->where('keterangan', 'like', '%Tutup paksa%')->count());
     }

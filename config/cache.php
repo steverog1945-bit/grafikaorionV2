@@ -24,7 +24,12 @@ return [
     |
     */
 
-    'default' => $dbSiap ? env('CACHE_STORE', 'database') : 'file',
+    // Store `array`/`null` tidak menyentuh DB, jadi tetap dihormati walau
+    // konfigurasi DB belum valid (dipakai phpunit.xml agar limiter dan cache
+    // tidak bocor antar test). Store persisten lain tetap jatuh ke `file`.
+    'default' => in_array(env('CACHE_STORE'), ['array', 'null'], true)
+        ? env('CACHE_STORE')
+        : ($dbSiap ? env('CACHE_STORE', 'database') : 'file'),
 
     /*
     |--------------------------------------------------------------------------
@@ -58,8 +63,12 @@ return [
 
         'file' => [
             'driver' => 'file',
-            'path' => storage_path('framework/cache/data'),
-            'lock_path' => storage_path('framework/cache/data'),
+            // CACHE_PATH hanya dipakai uji paralel: proses anak butuh direktori
+            // cache sendiri agar hasil `submit:` dari jalan sebelumnya tidak
+            // diulang. Produksi tidak setting env ini, jadi path default tidak
+            // berubah. (FileStore Laravel 12 TIDAK memakai cache.prefix.)
+            'path' => env('CACHE_PATH', storage_path('framework/cache/data')),
+            'lock_path' => env('CACHE_PATH', storage_path('framework/cache/data')),
         ],
 
         'memcached' => [

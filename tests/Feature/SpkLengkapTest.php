@@ -44,7 +44,7 @@ class SpkLengkapTest extends TestCase
     public function test_spk_lengkap_memuat_gambar_konsumen_desainer_bahan_dan_finishing(): void
     {
         $this->actingAs($this->admin)->get("/spk/{$this->idDetail}/print/lengkap")->assertOk()
-            ->assertSee('Konsumen Uji SPK')->assertSee('0811999')->assertSee('order_thumbnails/uji.jpg')
+            ->assertSee(mb_strtoupper('Konsumen Uji SPK'))->assertSee('0811999')->assertSee('order_thumbnails/uji.jpg')
             ->assertSee('Desainer / Petugas Input')->assertSee('TC Textile Uji 120cm')
             ->assertSee('Jahit Keliling Uji')->assertSee('Benang putih')->assertSee('Jahit keliling rapi');
     }
@@ -72,7 +72,7 @@ class SpkLengkapTest extends TestCase
         }
         $desain = User::factory()->create(['id_role' => $role->id_role]);
 
-        $this->actingAs($desain)->get("/spk-desain/{$this->idDetail}")->assertOk()->assertSee('Konsumen Uji SPK')->assertSee('Desainer / Petugas Input');
+        $this->actingAs($desain)->get("/spk-desain/{$this->idDetail}")->assertOk()->assertSee(mb_strtoupper('Konsumen Uji SPK'))->assertSee('Desainer / Petugas Input');
         $this->actingAs($desain)->get("/produksi?status_produksi=semua")->assertOk()->assertSee("/spk-desain/{$this->idDetail}", false);
 
         $rolePro = Role::factory()->create(['nama_role' => 'Operator Produksi']);

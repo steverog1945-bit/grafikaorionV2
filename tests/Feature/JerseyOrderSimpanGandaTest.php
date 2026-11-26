@@ -73,6 +73,14 @@ class JerseyOrderSimpanGandaTest extends TestCase
         $this->lengan = $ambil('jersey_sleeve_types', 'Pendek', ['price_surcharge' => 0, 'sort_order' => 1]);
         $this->kerah = $ambil('jersey_collar_types', 'O-Neck', ['price_surcharge' => 0, 'sort_order' => 1]);
 
+        // Tier harga uji: "Jersey Uji" belum punya tier dari migrasi, sedangkan
+        // server menolak order bertotal 0. Satu tier berlaku untuk semua qty.
+        DB::table('jersey_price_settings')->insert([
+            'jersey_product_type_id' => $this->tipe, 'jersey_category_id' => null, 'jersey_material_id' => null,
+            'kelompok' => 'dewasa', 'qty_min' => 1, 'qty_max' => null, 'price' => 100000, 'is_active' => 1,
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+
         foreach (['S', 'M', 'L'] as $i => $u) {
             $ada = DB::table('jersey_sizes')->where('name', $u)->exists();
             if (!$ada) {
