@@ -19,6 +19,9 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- Kunci UJI saja (bukan produksi). Diperlukan agar test yang memakai
+             enkripsi/sesi dapat berjalan di CI tanpa menyalin .env kantor. -->
+        <env name="APP_KEY" value="base64:VgrRka/n+5WvWHDozSPLc6bF2jEXYGYboOZ4pB0jEQ8="/>
         <!-- Gate B dipatikan untuk seluruh test.
              .env produksi kini bernilai LANDING_PAGE_BUILDER_ENABLED=true
              (Landing Page Builder menjadi homepage utama). Tanpa pin ini,

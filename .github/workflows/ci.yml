@@ -1,0 +1,145 @@
+name: ERP V2 — test, build & audit
+
+# Gate otomatis untuk branch rilis V2 dan PR ke main.
+# Tidak memakai rahasia, database produksi, atau .env kantor.
+on:
+  push:
+    branches:
+      - 'release/**'
+      - 'sync/**'
+      - 'feat/**'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit tests (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, pdo_mysql, bcmath, fileinfo, tokenizer, xml, ctype, json, curl, openssl
+          coverage: none
+          ini-values: memory_limit=512M
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Unit suite
+        run: php vendor/bin/phpunit --testsuite Unit --no-coverage
+
+  frontend:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build Vite assets
+        run: npm run build
+
+      - name: Verify manifest
+        shell: bash
+        run: test -s public/build/manifest.json
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, pdo_mysql, bcmath, fileinfo, tokenizer, xml, ctype, json, curl, openssl
+          coverage: none
+
+      - name: Composer audit
+        run: |
+          composer install --prefer-dist --no-interaction --no-progress
+          composer audit --no-interaction
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: npm audit
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=high
+
+  feature:
+    name: Feature tests (MySQL 8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Baseline dulu: hasilnya dilaporkan tanpa memblokir branch. Setelah
+    # suite hijau, hapus baris continue-on-error agar menjadi gate rilis.
+    continue-on-error: true
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: percetakan_erp_testing
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, pdo_mysql, bcmath, fileinfo, tokenizer, xml, ctype, json, curl, openssl
+          coverage: none
+          ini-values: memory_limit=1G
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Verify database is reachable
+        run: |
+          php -r '$pdo = new PDO("mysql:host=127.0.0.1;port=3306;dbname=percetakan_erp_testing", "root", ""); echo "DB OK: ", $pdo->query("SELECT VERSION()")->fetchColumn(), PHP_EOL;'
+
+      - name: Feature suite
+        run: php vendor/bin/phpunit --testsuite Feature --no-coverage

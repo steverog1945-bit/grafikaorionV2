@@ -35,7 +35,7 @@ lineage lain, bukan sumber deploy V2). `composer audit` dan `npm audit` pada rep
 |---|---|---|---|
 | B1 | 19 commit belum di remote | **SELESAI** — dipush ke `origin` dan branch rilis V2 | — |
 | B2 | Sumber rilis ganda | **SELESAI** — branch rilis `release/vps-20261125` di repo V2; panduan menunjuk repo V2 | Owner memutuskan kapan merge ke `main` |
-| B3 | Full test suite belum dijalankan | **PARSIAL** — seluruh Unit suite 70 test PASS; Feature suite tetap NOT TESTED (butuh MySQL uji) | Jalankan `php artisan test` di staging dengan DB uji |
+| B3 | Full test suite belum dijalankan | **PARSIAL** — Unit suite 70 test PASS; **1566 test Feature kini berjalan otomatis di CI** (MySQL 8, job `Feature tests`, baseline non-blocking). Hasil run pertama belum dapat dipantau dari mesin ini (repo privat, `gh` tidak tersedia) | Buka GitHub Actions; setelah hijau, hapus `continue-on-error` agar menjadi gate rilis |
 | B4 | Backup luar server belum aktif | **PARSIAL** — `deploy:periksa` menolak konfigurasi backup yang salah (path Windows di Linux, kredensial S3 kosong); panduan berisi uji restore | Isi kredensial/snapshot di VPS, uji restore |
 | B5 | `.env` produksi belum lengkap | **SELESAI** — `.env.production.example` memuat seluruh variabel yang dibaca aplikasi | Isi nilai sebenarnya di VPS |
 | B6 | Uji fungsional server belum ada | **BELUM** — hanya bisa setelah staging hidup | Jalankan checklist langkah 14 panduan |
@@ -61,6 +61,11 @@ lineage lain, bukan sumber deploy V2). `composer audit` dan `npm audit` pada rep
    backup terenkripsi.
 6. **Push & branch rilis** — commit dipush ke `origin/sync/xampp-hybrid-t4a-20261116` (fast-forward,
    tanpa force) dan ke repo V2 sebagai `release/vps-20261125` untuk di-clone VPS.
+7. **CI otomatis** — `.github/workflows/ci.yml`: Unit suite pada PHP 8.2 & 8.3, build Vite,
+   `composer audit` + `npm audit`, dan **1566 test Feature pada MySQL 8** (service container,
+   database sintetis `percetakan_erp_testing`). Job Feature diberi `continue-on-error` sebagai
+   baseline; setelah hijau dijadikan gate. `phpunit.xml` mendapat `APP_KEY` khusus uji (bukan
+   kunci produksi) supaya suite dapat berjalan tanpa menyalin `.env` kantor.
 
 ## Bukti pemeriksaan (HEAD persiapan)
 
@@ -75,7 +80,8 @@ lineage lain, bukan sumber deploy V2). `composer audit` dan `npm audit` pada rep
 | `npm audit` | **PASS** — 0 kerentanan |
 | `php artisan deploy:periksa` (mesin lokal) | **PASS sebagai alat** — 18 OK, 1 GAGAL wajar (`APP_URL` masih `http://192.168.1.26`, bukan HTTPS produksi) |
 | Kompatibilitas migrasi MariaDB | **PASS (statis)** — 240 migrasi tanpa sintaks khusus MySQL 8 |
-| Feature test suite | **NOT TESTED** — butuh MySQL `percetakan_erp_testing`; kebijakan melarang menjalankan migrasi ke DB |
+| Feature test suite | **OTOMATIS DI CI** — 1566 test, MySQL 8; hasil run pertama belum dipantau dari mesin ini |
+| Workflow CI | **PASS (statis)** — YAML tervalidasi Symfony YAML; belum ada run yang dapat dipantau dari mesin ini |
 | Uji browser/fungsional di VPS | **NOT TESTED** — belum ada server |
 
 ## Urutan GO yang tersisa (operator di VPS)
@@ -87,8 +93,10 @@ lineage lain, bukan sumber deploy V2). `composer audit` dan `npm audit` pada rep
 5. `php artisan migrate --force`, lalu `php artisan optimize:clear && php artisan app:config-cache`.
 6. `php artisan deploy:periksa` → perbaiki semua **GAGAL**; tinjau **PERINGATAN**.
 7. Pasang cron scheduler, aktifkan backup luar (snapshot/S3), jalankan `backup:run manual`, uji restore.
-8. Jalankan checklist langkah 14 panduan (login, nota, thumbnail privat, QR, kasir, backup) dan
-   `php artisan test` dengan DB uji sebelum membuka akses pengguna.
+8. Buka GitHub Actions pada commit rilis: pastikan job **Feature tests (MySQL 8)** hijau, lalu hapus
+   `continue-on-error` di `.github/workflows/ci.yml` agar menjadi gate tetap.
+9. Jalankan checklist langkah 14 panduan (login, nota, thumbnail privat, QR, kasir, backup) sebelum
+   membuka akses pengguna.
 
 ## Catatan keamanan & batas
 
