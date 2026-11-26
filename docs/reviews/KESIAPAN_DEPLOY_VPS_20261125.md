@@ -81,8 +81,13 @@ lineage lain, bukan sumber deploy V2). `composer audit` dan `npm audit` pada rep
 | `npm audit` | **PASS** — 0 kerentanan |
 | `php artisan deploy:periksa` (mesin lokal) | **PASS sebagai alat** — 18 OK, 1 GAGAL wajar (`APP_URL` masih `http://192.168.1.26`, bukan HTTPS produksi) |
 | Kompatibilitas migrasi MariaDB | **PASS (statis)** — 240 migrasi tanpa sintaks khusus MySQL 8 |
-| Feature test suite (lokal, MariaDB 10.4 port 3307) | **PASS** — 1567 test, 7082 assertion, 15 skipped, exit 0; log `%TEMP%\opencode\feature-run5.log` |
+| Feature test suite (lokal, MariaDB 10.4 port 3307) | **PASS** — 1567 test, 7082 assertion, 15 skipped, exit 0; log `%TEMP%\opencode\feature-run7-final.log` (setelah pembaruan dependency) |
 | `AlurParalelTest` (2x berturut-turut) | **PASS** — 13 test, 138 assertion tiap run; log `%TEMP%\opencode\paralel-fixed-1.log`, `paralel-fixed-2.log` |
+| Unit suite setelah pembaruan dependency | **PASS** — 70 test, 232 assertion |
+| `npm run build` setelah pembaruan dependency | **PASS** — 484 modul, Vite 7.3.8, tanpa peringatan CSS |
+| `composer audit` / `npm audit` setelah pembaruan | **PASS** — 0 advisory / 0 kerentanan (2 paket `laravel-lang` abandoned = informasi) |
+| `composer validate` + `check-platform-reqs` | **PASS** |
+| `php artisan deploy:periksa --json` | **PASS sebagai alat** — 18 OK, 1 GAGAL wajar (`APP_URL` bukan HTTPS produksi) |
 | Feature test suite di CI (MySQL 8) | **DEFINISI SIAP, HASIL RUN BELUM DIPANTAU** — 1567 test; repo privat dan `gh` tidak tersedia dari mesin ini |
 | Workflow CI | **PASS (statis)** — YAML tervalidasi Symfony YAML; belum ada run yang dapat dipantau dari mesin ini |
 | Uji browser/fungsional di VPS | **NOT TESTED** — belum ada server |
@@ -112,6 +117,23 @@ dilewati bila `oriondb_rehearsal` tidak ada. Keduanya memerlukan prasyarat lingk
 
 Batasan: MySQL 8 lokal tidak tersedia (Docker absen; unduhan portable 403/404), sehingga verifikasi lokal
 memakai MariaDB 10.4 terisolasi port 3307. MySQL 8 hanya dijamin oleh definisi service container CI.
+
+## Pembaruan dependency 26 November 2026
+
+Diperbarui **dalam batas constraint yang sudah ada** (`composer update … -W`, `npm update`), bukan major
+version: Laravel `12.72.0 → 12.74.0`; `laravel-lang/lang 15.37.3 → 15.39.2`; `laravel/pail 1.2.6 → 1.3.0`;
+`laravel/pint 1.27.1 → 1.30.4`; `laravel/sail 1.53.0 → 1.71.0`; `mockery 1.6.12 → 1.6.15`;
+`collision 8.9.1 → 8.9.6`; `phpunit 11.5.55 → 11.5.58` (plus transitive). Frontend:
+`tailwindcss` dan `@tailwindcss/vite 4.2.1 → 4.3.5`, `bootstrap 5.3.8 → 5.3.9`,
+`sweetalert2 11.26.20 → 11.26.26`. **Vite tetap 7.3.8** — kenaikan ke Vite 8 adalah major bump dan
+ditunda sampai ada jendela uji tersendiri. `laravel/tinker` juga tetap 2.x (major 3.2 tidak diambil).
+`composer.json` dan `package.json` tidak diubah; `composer.lock` dan `package-lock.json` yang dipush
+menjadi sumber `composer install` / `npm ci` di VPS.
+
+Pembaruan ini mengungkap regresi yang sudah ada: `MinimumLuas::fragmen()` memakai `angka()` (koma
+Indonesia) sehingga `selisihDariCatatan()` membaca `"0,7"` sebagai `7.0`, dan `FormatAngkaTest` melarang
+`number_format` mentah. Fragmen dikembalikan ke format titik memakai `Angka::polos()`; ekspektasi Feature
+`MinimumLuasRekonsiliasiTest` diselaraskan. Unit 70 test, Feature 1567 test, dan build kini hijau lagi.
 
 ## Urutan GO yang tersisa (operator di VPS)
 

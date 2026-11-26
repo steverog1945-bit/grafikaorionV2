@@ -65,8 +65,12 @@ class MinimumLuas
      */
     public static function fragmen(string $label, float $selisih): string
     {
+        // Format titik desimal dipertahankan: selisihDariCatatan() membaca
+        // fragmen ini kembali, dan helper angka() memakai koma Indonesia yang
+        // akan terbaca sebagai bilangan bulat (mis. "0,7" -> 7). Angka::polos()
+        // adalah format polos yang sama dengan fragmen lama.
         return 'Termasuk Minimum Order ' . $label . ': selisih '
-            . angka($selisih, 2) . ' m²';
+            . Angka::polos($selisih, 2) . ' m²';
     }
 
     /** Pola fragmen minimum di catatan produksi (label boleh memuat ':'). */
