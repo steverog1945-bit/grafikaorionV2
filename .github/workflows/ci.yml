@@ -88,7 +88,26 @@ jobs:
       - name: Composer audit
         run: |
           composer install --prefer-dist --no-interaction --no-progress
-          composer audit --no-interaction
+          # Packagist kadang balas 502 sesaat. Ulangi HANYA untuk kegagalan
+          # jaringan sementara; advisory asli tetap menggagalkan job.
+          for attempt in 1 2 3; do
+            set +e
+            audit_output=$(composer audit --no-interaction 2>&1)
+            audit_status=$?
+            set -e
+            printf '%s\n' "$audit_output"
+            if [ "$audit_status" -eq 0 ]; then
+              break
+            fi
+            if printf '%s' "$audit_output" | grep -Eq 'could not be downloaded|HTTP(/[12][. ])?[ ]?(502|503|504)|timed out|Connection reset'; then
+              if [ "$attempt" -lt 3 ]; then
+                echo "Packagist sementara tidak tersedia; mencoba lagi ($attempt/3)..."
+                sleep 15
+                continue
+              fi
+            fi
+            exit "$audit_status"
+          done
 
       - name: Setup Node
         uses: actions/setup-node@v4

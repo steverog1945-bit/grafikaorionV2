@@ -225,3 +225,13 @@ Keduanya **completed successfully**. Lima job hijau: Unit PHP 8.2, Unit PHP 8.3,
 Frontend build, Dependency audit, dan Feature tests (MySQL 8). Satu-satunya
 annotation adalah peringatan Node.js 20 deprecated pada `actions/*`, bukan
 kegagalan. `continue-on-error` sudah dihapus, jadi ini benar-benar gate.
+
+## Catatan gate audit (run #10/#11, commit 2f192dd)
+
+Kedua run pada commit dokumentasi itu gagal hanya pada **Dependency audit** karena
+Packagist `security-advisories` mengembalikan HTTP 502 sesaat; seluruh job lain,
+termasuk Feature tests (MySQL 8), tetap hijau. Re-run failed jobs masih kena 502
+yang sama, jadi langkah `composer audit` kini diulang maksimal 3 kali **hanya**
+bila keluarannya mengandung pola jaringan sementara (`could not be downloaded`,
+502/503/504, timeout, reset). Advisory sungguhan tetap exit nonzero dan
+menggagalkan job.
