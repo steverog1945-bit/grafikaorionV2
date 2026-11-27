@@ -130,6 +130,31 @@ class Tahap3OutdoorMinTest extends TestCase
         $this->assertEquals(45000.0, (float) $nota->total_bayar, 0.01);
     }
 
+    /**
+     * Reproduksi nota Bunga ORG-20261126-009 (id 826), dua baris produk sama
+     * FLS280 1.1m: 100 x 37 cm dan 100 x 50 cm. Total 0,87 m2.
+     * Ini baseline perilaku V2 saat ini sebelum ada perubahan aturan.
+     */
+    public function test_nota_bunga_826_dua_baris_produk_sama_lolos_luas_aktual(): void
+    {
+        $prod = $this->makeProduk('FLS280 1.1m', 'FLS280 1.1m', 1.0, $this->bahanA, 18000);
+        $this->store([
+            $this->item($prod, 100, 37, 1, 18000),
+            $this->item($prod, 100, 50, 1, 18000),
+        ])->assertOk();
+
+        $nota = DB::table('transaksi')->first();
+        $baris = $this->barisNota();
+        $this->assertCount(2, $baris);
+        $this->assertEquals(6660.0, (float) $baris[0]->subtotal, 0.01);
+        $this->assertEquals(9000.0, (float) $baris[1]->subtotal, 0.01);
+        foreach ($baris as $b) {
+            $this->assertEquals(0, (int) $b->is_minimum_order, 'aturan produk sama >= 2 baris membebaskan minimum');
+            $this->assertStringNotContainsString('Minimum Order', (string) $b->catatan_produksi);
+        }
+        $this->assertEquals(15660.0, (float) $nota->total_bayar, 0.01);
+    }
+
     public function test_0_6_plus_0_7_tanpa_selisih_total_1_3(): void
     {
         $prod = $this->makeProduk('Outdoor A', 'Outdoor A', 1.0, $this->bahanA, 50000);

@@ -73,7 +73,25 @@ Runtime test erpv3 BLOCKED: `php vendor/bin/phpunit --filter='Tahap3OutdoorMinTe
 
 Perintah: `$env:DB_PORT='3307'; php vendor/bin/phpunit --no-coverage --filter='MinimumLuasAkumulasiTest|Tahap3OutdoorMinTest|MinimumLuasRekonsiliasiTest|MinimumLuasKelompokTest|MinimumLuasFragmenTest'`
 
-Hasil: 41 test, 217 assertion, PASS.
+Hasil: 42 test, 226 assertion, PASS.
+
+### Reproduksi nota Bunga 826
+
+Test baru `Tahap3OutdoorMinTest::test_nota_bunga_826_dua_baris_produk_sama_lolos_luas_aktual`
+memakai persis dua ukuran nota tersebut, produk `FLS280 1.1m`, `min_luas_total = 1`,
+tarif `18.000`, tanpa perubahan source aturan minimum. Hasilnya PASS: 1 test, 9 assertion.
+
+- `POST /penjualan/store` kembali OK, jadi nota Bunga memang lolos simpan.
+- Baris 1: `100 x 37 cm`, subtotal `6.660`.
+- Baris 2: `100 x 50 cm`, subtotal `9.000`.
+- `is_minimum_order = 0` pada kedua baris, tidak ada fragmen “Minimum Order”.
+- Total nota `15.660`, sesuai nota asli.
+
+Jadi jawaban untuk “apakah bisa disimpan lolos ke keranjang?” adalah YA pada V2 saat ini.
+
+Probe sementara dengan ekspektasi aturan erpv3, tanpa mengubah source, menghasilkan
+FAIL yang diharapkan: total aktual `15.660` tidak sama dengan `18.000` yang seharusnya
+muncul bila selisih `0,13 m²` ditagih. File probe sudah dihapus, tidak ikut di-commit.
 
 Ini membuktikan aturan lama V2 masih utuh, termasuk pengecualian produk sama. Bila owner memutuskan mengikuti erpv3, test berikut harus diubah lebih dulu karena ekspektasinya berubah:
 
@@ -95,9 +113,9 @@ Diperlukan konfirmasi owner apakah pengecualian produk sama di V2 harus dicabut 
 
 - PASS: `git diff --check`, `php artisan view:cache`.
 - PASS: uji SPK 10 test, 55 assertion.
-- PASS: uji minimum luas V2 41 test, 217 assertion.
+- PASS: uji minimum luas V2 42 test, 226 assertion, termasuk reproduksi nota Bunga 826.
 - PASS: render ERP asli untuk SPK satuan dan daftar SPK.
-- FAIL: tidak ada.
+- FAIL: 1 probe sementara dengan ekspektasi erpv3, `15.660` berlawanan dengan `18.000`. Ini bukan regresi dan sengaja dihapus setelah dijalankan.
 - NOT TESTED: cetak fisik 80 mm, runtime test erpv3.
 - BLOCKED: koneksi DB test erpv3 tertolak.
 - Produksi: TIDAK DISENTUH.
