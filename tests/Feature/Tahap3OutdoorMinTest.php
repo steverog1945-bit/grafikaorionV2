@@ -150,6 +150,7 @@ class Tahap3OutdoorMinTest extends TestCase
         $this->assertEquals(9000.0, (float) $baris[1]->subtotal, 0.01);
         foreach ($baris as $b) {
             $this->assertEquals(0, (int) $b->is_minimum_order, 'aturan produk sama >= 2 baris membebaskan minimum');
+            $this->assertEquals(0.0, (float) $b->biaya_minimum, 0.01, 'tidak ada surcharge minimum tersimpan');
             $this->assertStringNotContainsString('Minimum Order', (string) $b->catatan_produksi);
         }
         $this->assertEquals(15660.0, (float) $nota->total_bayar, 0.01);
