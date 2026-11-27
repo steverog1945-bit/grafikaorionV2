@@ -1948,9 +1948,10 @@
 </main>
     </div>
 
-    {{-- Chat tim & sticky note: utilitas pribadi untuk semua pengguna yang
-         login. Partial ini memuat @auth sendiri dan menyembunyikan seluruh
-         UI di desktop; diawali sk- supaya tidak menimpa komponen lain. --}}
+    {{-- Chat tim & sticky note: utilitas untuk pengguna yang login. Partial
+         memuat @auth sendiri, berisi panel chat, catatan, dan island sticky
+         yang tampil di mobile maupun desktop. Diawali sk- agar tidak menimpa
+         komponen lain. --}}
     @include('layouts._chat-sticky')
 
     {{-- jQuery dan Select2 dilayani sendiri (lihat catatan aset di <head>).
@@ -2350,13 +2351,35 @@
                 <span class="text-[13px] font-medium text-slate-600 leading-snug">${i.label}</span></a>`).join('')
                 : '<div class="px-4 py-8 text-center text-sm text-slate-400"><i class="fas fa-check-circle text-emerald-400 text-2xl mb-2 block"></i>Tidak ada pekerjaan yang menunggu.</div>';
         }
-        // Badge di menu sidebar: cocokkan lewat alamat tujuan (gabungkan bila beberapa notifikasi ke halaman yang sama).
+        // Badge di menu sidebar dibatasi pada pekerjaan yang diprioritaskan owner:
+        // SPK, Produksi, dan Monitoring Kasir. Lonceng/panel tetap memuat semua tugas.
+        const FOKUS_NOTIF = ['/spk', '/produksi', '/kasir/monitoring'];
+        const DASAR_NOTIF = @json(rtrim((string) parse_url(url('/'), PHP_URL_PATH), '/'));
+        const pathNotif = (u) => {
+            try {
+                let p = new URL(u, location.origin).pathname.replace(/\/+$/, '') || '/';
+                if (DASAR_NOTIF && (p === DASAR_NOTIF || p.startsWith(DASAR_NOTIF + '/'))) {
+                    p = p.slice(DASAR_NOTIF.length) || '/';
+                }
+                return p;
+            } catch (e) { return ''; }
+        };
+        const fokusNotif = (p) => FOKUS_NOTIF.includes(p);
         document.querySelectorAll('#mainSidebar .notif-badge').forEach(el => el.remove());
         const perUrl = {};
-        items.forEach(i => { const k = new URL(i.url, location.origin).pathname; (perUrl[k] = perUrl[k] || { n: 0, tone: i.tone }).n += i.count; if (i.tone === 'rose') perUrl[k].tone = 'rose'; });
+        items.forEach(i => {
+            const k = pathNotif(i.url);
+            if (!fokusNotif(k)) return;
+            (perUrl[k] = perUrl[k] || { n: 0, tone: i.tone }).n += i.count;
+            if (i.tone === 'rose') perUrl[k].tone = 'rose';
+        });
         document.querySelectorAll('#mainSidebar a[href]').forEach(a => {
-            let k; try { k = new URL(a.href, location.origin).pathname; } catch (e) { return; }
-            if (perUrl[k]) { const b = document.createElement('span'); b.className = 'notif-badge ' + perUrl[k].tone; b.textContent = perUrl[k].n > 99 ? '99+' : perUrl[k].n; a.appendChild(b); }
+            const k = pathNotif(a.href);
+            if (!fokusNotif(k) || !perUrl[k]) return;
+            const b = document.createElement('span');
+            b.className = 'notif-badge ' + perUrl[k].tone;
+            b.textContent = perUrl[k].n > 99 ? '99+' : perUrl[k].n;
+            a.appendChild(b);
         });
         badgeGrup();
     }

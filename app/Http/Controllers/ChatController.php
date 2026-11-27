@@ -6,6 +6,7 @@ use App\Models\ChatBaca;
 use App\Models\ChatPesan;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Izin;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 /**
  * Chat internal antar pengguna yang login.
@@ -63,7 +65,7 @@ class ChatController extends Controller
         }
 
         $balasan = [
-            'pesan' => $pesan->map(fn (ChatPesan $p) => $this->bentuk($p, $userId))->values(),
+            'pesan' => $pesan->map(fn (ChatPesan $p) => $this->bentuk($p, $request->user()))->values(),
             'id_terakhir' => (int) (optional($pesan->last())->id_pesan ?? $setelah),
         ];
 
@@ -91,10 +93,17 @@ class ChatController extends Controller
             return $this->belumSiap('chat');
         }
 
+        $penerimaRule = ['nullable', 'integer'];
+        if (Schema::hasColumn('users', 'is_active')) {
+            $penerimaRule[] = Rule::exists('users', 'id_user')->where(fn ($q) => $q->where('is_active', 1));
+        } else {
+            $penerimaRule[] = 'exists:users,id_user';
+        }
+
         $data = $request->validate([
             'isi' => ['nullable', 'string', 'max:' . self::MAKS_PESAN],
             'gambar' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:4096'],
-            'id_penerima' => ['nullable', 'integer', 'exists:users,id_user'],
+            'id_penerima' => $penerimaRule,
             'id_role_target' => ['nullable', 'integer', 'exists:roles,id_role'],
         ]);
 
@@ -154,9 +163,107 @@ class ChatController extends Controller
             ['id_pesan_terakhir' => (int) $pesan->id_pesan, 'diperbarui_pada' => now()],
         );
 
-        $pesan->refresh()->load('pengirim.karyawan');
+        $pesan->refresh()->load('pengirim.karyawan', 'penerima.karyawan', 'roleTarget');
 
-        return response()->json(['pesan' => $this->bentuk($pesan, (int) $request->user()->id_user)], 201);
+        return response()->json(['pesan' => $this->bentuk($pesan, $request->user())], 201);
+    }
+
+    public function perbarui(Request $request, int $id): JsonResponse
+    {
+        if (! $this->siap()) {
+            return $this->belumSiap('chat');
+        }
+
+        $pesan = $this->pesanUntuk($id, $request);
+        abort_unless((int) $pesan->id_pengirim === (int) $request->user()->id_user, 403, 'Hanya penulis yang boleh mengubah pesan.');
+
+        $data = $request->validate([
+            'isi' => ['required', 'string', 'max:' . self::MAKS_PESAN],
+        ]);
+        $isi = trim((string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $data['isi']));
+        abort_if($isi === '', 422, 'Isi pesan tidak boleh kosong.');
+
+        try {
+            $pesan->update(['isi' => $isi]);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => 'Pesan gagal diperbarui. Coba lagi.'], 500);
+        }
+
+        $pesan->load('pengirim.karyawan', 'penerima.karyawan', 'roleTarget');
+
+        return response()->json(['pesan' => $this->bentuk($pesan, $request->user())]);
+    }
+
+    public function hapus(Request $request, int $id): JsonResponse
+    {
+        if (! $this->siap()) {
+            return $this->belumSiap('chat');
+        }
+
+        $pesan = $this->pesanUntuk($id, $request);
+        $saya = (int) $pesan->id_pengirim === (int) $request->user()->id_user;
+        abort_unless($saya || Izin::adalahAdmin($request->user()), 403, 'Pesan ini tidak boleh dihapus.');
+
+        if ($pesan->gambar && str_starts_with((string) $pesan->gambar, 'chat/')) {
+            try {
+                Storage::disk('public')->delete((string) $pesan->gambar);
+            } catch (\Throwable $e) {
+                // Berkas sisa boleh dibersihkan belakangan; pesan tetap harus terhapus.
+            }
+        }
+
+        try {
+            $pesan->delete();
+        } catch (\Throwable $e) {
+            return response()->json(['message' => 'Pesan gagal dihapus. Coba lagi.'], 500);
+        }
+
+        return response()->json(['dihapus' => $id]);
+    }
+
+    public function avatar(Request $request, int $id_user)
+    {
+        if (! $this->siap()) {
+            abort(503, 'Fitur chat belum aktif pada instalasi ini.');
+        }
+
+        if (! Schema::hasColumn('users', 'foto_profil')) {
+            abort(404);
+        }
+
+        $target = User::query()->findOrFail($id_user);
+        if (Schema::hasColumn('users', 'is_active') && ! (bool) $target->is_active) {
+            abort(404);
+        }
+
+        if ((int) $target->id_user !== (int) $request->user()->id_user) {
+            // Hindari enumerasi foto: hanya sajian foto milik orang yang benar-benar
+            // berbagi percakapan yang boleh dilihat peminta.
+            $percakapan = ChatPesan::query()->where(function ($q) use ($id_user) {
+                $q->where('id_pengirim', $id_user)->orWhere('id_penerima', $id_user);
+            });
+            $this->batasiUntukUser($percakapan, $request->user());
+            abort_unless($percakapan->exists(), 404);
+        }
+
+        $nama = basename((string) $target->foto_profil);
+        $ekstensi = strtolower(pathinfo($nama, PATHINFO_EXTENSION));
+        abort_if($nama === '' || preg_match('/[^A-Za-z0-9._-]/', $nama) || ! in_array($ekstensi, ['jpg', 'jpeg', 'png', 'webp'], true), 404);
+
+        $path = 'profil/' . $nama;
+        $disk = Storage::disk('public');
+        abort_unless($disk->exists($path), 404);
+
+        $respons = response()->file($disk->path($path), [
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=300',
+        ]);
+        $tipe = $disk->mimeType($path);
+        if (is_string($tipe) && str_starts_with($tipe, 'image/')) {
+            $respons->headers->set('Content-Type', $tipe);
+        }
+
+        return $respons;
     }
 
     public function tandaiBaca(Request $request): JsonResponse
@@ -186,6 +293,7 @@ class ChatController extends Controller
 
         $users = User::with('karyawan')
             ->where('id_user', '!=', (int) $request->user()->id_user)
+            ->when(Schema::hasColumn('users', 'is_active'), fn ($q) => $q->where('users.is_active', 1))
             ->orderBy('id_user')
             ->get()
             ->map(function (User $u) {
@@ -229,7 +337,7 @@ class ChatController extends Controller
     }
 
     /** @return array<string,mixed> */
-    private function bentuk(ChatPesan $pesan, int $userId): array
+    private function bentuk(ChatPesan $pesan, User $user): array
     {
         $nama = optional(optional($pesan->pengirim)->karyawan)->nama_karyawan
             ?? optional($pesan->pengirim)->username
@@ -243,23 +351,41 @@ class ChatController extends Controller
             $tujuanLabel = 'Role: ' . (optional($pesan->roleTarget)->nama_role ?? 'Role');
         }
 
+        $foto = null;
+        if (! empty($pesan->pengirim->foto_profil)) {
+            $diperbarui = optional($pesan->pengirim)->updated_at;
+            $versi = $diperbarui ? (int) $diperbarui->timestamp : 0;
+            $foto = route('chat.avatar', ['id_user' => (int) $pesan->id_pengirim])
+                . ($versi > 0 ? '?v=' . $versi : '');
+        }
+
+        $saya = (int) $pesan->id_pengirim === (int) $user->id_user;
+
         return [
             'id' => (int) $pesan->id_pesan,
             'id_user' => (int) $pesan->id_pengirim,
             'nama' => $nama,
             'tujuan' => $tujuanLabel,
-            'foto' => optional($pesan->pengirim)->foto_profil
-                ? asset('storage/profil/' . $pesan->pengirim->foto_profil)
-                : null,
+            'foto' => $foto,
             'inisial' => mb_strtoupper(mb_substr($nama, 0, 1)),
             'isi' => $pesan->isi,
             'gambar' => $pesan->gambar ? asset('storage/' . $pesan->gambar) : null,
             'waktu' => optional($pesan->dibuat_pada)->toIso8601String(),
-            'saya' => (int) $pesan->id_pengirim === $userId,
+            'saya' => $saya,
+            'bisa_ubah' => $saya,
+            'bisa_hapus' => $saya || Izin::adalahAdmin($user),
         ];
     }
 
-    /** Admin melihat semua pesan; pengguna lain hanya broadcast/DM/role-nya. */
+    private function pesanUntuk(int $id, Request $request): ChatPesan
+    {
+        $query = ChatPesan::query()->whereKey($id);
+        $this->batasiUntukUser($query, $request->user());
+
+        return $query->firstOrFail();
+    }
+
+    /** Admin melihat semua pesan; pengguna lain melihat broadcast, DM, role-nya, dan pesan yang ia tulis. */
     private function batasiUntukUser(Builder $query, $user): void
     {
         if (optional($user->role)->nama_role === 'Administrator') {
@@ -272,7 +398,11 @@ class ChatController extends Controller
         $query->where(function ($q) use ($me, $role) {
             $q->where(function ($q2) {
                 $q2->whereNull('id_penerima')->whereNull('id_role_target');
-            })->orWhere('id_penerima', $me)->orWhere('id_role_target', $role);
+            })->orWhere('id_penerima', $me)
+                ->orWhere('id_role_target', $role)
+                // Penulis tetap melihat pesan yang ia targetkan ke orang/role lain,
+                // kalau tidak tombol Ubah/Hapus tidak pernah muncul di percakapan itu.
+                ->orWhere('id_pengirim', $me);
         });
     }
 

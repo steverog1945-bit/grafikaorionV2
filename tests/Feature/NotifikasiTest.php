@@ -63,4 +63,29 @@ class NotifikasiTest extends TestCase
         $this->assertNotContains('approval', $keys);
         $this->assertNotContains('kasir-bayar', $keys);
     }
+
+    public function test_item_produksi_selesai_muncul_24_jam_saja_dan_tidak_untuk_nota_dibatalkan(): void
+    {
+        $adm = $this->user('Administrator');
+        $idT = DB::table('golongan_konsumen')->insertGetId(['nama_golongan' => 'Retail', 'keterangan' => '-']);
+        $idK = DB::table('konsumen')->insertGetId(['id_unique' => (string) \Illuminate\Support\Str::uuid(), 'nama_konsumen' => 'U', 'telepon' => '1', 'alamat' => '-', 'id_golongan' => $idT]);
+        $idN = DB::table('transaksi')->insertGetId(['nomor_nota' => 'SELESAI-1', 'tipe_order' => 'Reguler', 'id_konsumen' => $idK, 'id_user_kasir' => $adm->id_user, 'tgl_order' => now(), 'total_bayar' => 1000, 'status_pembayaran' => 'Lunas', 'status_nota' => 'Aktif', 'status_order' => 'Diterima Kasir', 'status_collecting' => 'Belum Diambil']);
+        $idD = DB::table('transaksi_detail')->insertGetId(['id_transaksi' => $idN, 'nama_file' => 'a', 'p_ukuran' => 0, 'l_ukuran' => 0, 'qty' => 1, 'subtotal' => 1000, 'status_spk' => 'Selesai', 'created_at' => now(), 'updated_at' => now()]);
+
+        $item = function () use ($adm) {
+            Cache::flush();
+
+            return collect($this->actingAs($adm)->getJson('/sinyal')->assertOk()->json('notif.items'))
+                ->firstWhere('key', 'produksi-selesai');
+        };
+
+        $this->assertSame(1, $item()['count']);
+
+        DB::table('transaksi_detail')->where('id_detail', $idD)->update(['updated_at' => now()->subDays(2)]);
+        $this->assertNull($item());
+
+        DB::table('transaksi_detail')->where('id_detail', $idD)->update(['updated_at' => now()]);
+        DB::table('transaksi')->where('id_transaksi', $idN)->update(['status_nota' => 'Dibatalkan']);
+        $this->assertNull($item());
+    }
 }

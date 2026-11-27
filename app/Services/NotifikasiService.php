@@ -92,6 +92,13 @@ class NotifikasiService
             ['key' => 'produksi', 'label' => 'Item sedang diproses (desain/cetak)', 'routes' => ['produksi.index'], 'tone' => 'indigo',
                 'hitung' => fn () => DB::table('transaksi_detail as d')->join('transaksi as t', 't.id_transaksi', '=', 'd.id_transaksi')
                     ->whereIn('d.status_spk', ['Desain', 'Cetak'])->where('t.status_nota', '!=', 'Dibatalkan')->count()],
+            // Lonceng harus menyebut pekerjaan yang baru selesai, bukan hanya yang masih berjalan.
+            ['key' => 'produksi-selesai', 'label' => 'Item produksi selesai (24 jam terakhir)', 'routes' => ['produksi.index'], 'tone' => 'indigo',
+                'hitung' => fn () => DB::table('transaksi_detail as d')->join('transaksi as t', 't.id_transaksi', '=', 'd.id_transaksi')
+                    ->where('d.status_spk', 'Selesai')
+                    ->where('d.updated_at', '>=', now()->subDay())
+                    ->where('t.status_nota', '!=', 'Dibatalkan')
+                    ->count()],
             ['key' => 'collecting', 'label' => 'Nota siap diambil/diserahkan', 'routes' => ['collecting.index'], 'tone' => 'indigo',
                 // Dihitung di database; sebelumnya semua nota dikelompokkan lalu dihitung di PHP.
                 'hitung' => fn () => DB::table('transaksi as t')

@@ -99,7 +99,7 @@
     <div class="sk-chat-head">
         <div>
             <strong>Chat Tim</strong>
-            <small>Semua pengguna yang login</small>
+            <small>Anggota tim aktif</small>
         </div>
         <div class="sk-aksi">
             <button type="button" class="sk-icon-btn" id="skChatNotif" title="Aktifkan notifikasi browser" aria-label="Aktifkan notifikasi browser" hidden>
@@ -119,15 +119,19 @@
         <button type="button" class="sk-mini" id="skChatPreviewBatal">Hapus gambar</button>
     </div>
     <form id="skChatForm" class="sk-chat-form">
-        <select id="skChatTujuan" class="sk-select" title="Tujuan pesan" aria-label="Tujuan pesan"></select>
-        @if($skBisaGambar)
-        <label class="sk-lampiran" title="Lampirkan gambar (JPG/PNG/WebP, maks. 4 MB)" aria-label="Lampirkan gambar">
-            <input type="file" id="skChatGambar" accept="image/jpeg,image/png,image/webp" hidden>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.5l-8.6 8.6a6 6 0 0 1-8.5-8.5l8.7-8.7a4 4 0 0 1 5.7 5.7l-8.7 8.7a2 2 0 0 1-2.8-2.8l8-8"/></svg>
-        </label>
-        @endif
-        <textarea id="skChatIsi" rows="1" maxlength="2000" placeholder="Tulis pesan..." aria-label="Isi pesan"></textarea>
-        <button type="submit" class="sk-btn" id="skChatKirim">Kirim</button>
+        <div class="sk-chat-meta">
+            <select id="skChatTujuan" class="sk-select" data-typography-preserve title="Tujuan pesan" aria-label="Tujuan pesan"></select>
+            @if($skBisaGambar)
+            <label class="sk-lampiran" title="Lampirkan gambar (JPG/PNG/WebP, maks. 4 MB)" aria-label="Lampirkan gambar">
+                <input type="file" id="skChatGambar" accept="image/jpeg,image/png,image/webp" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.5l-8.6 8.6a6 6 0 0 1-8.5-8.5l8.7-8.7a4 4 0 0 1 5.7 5.7l-8.7 8.7a2 2 0 0 1-2.8-2.8l8-8"/></svg>
+            </label>
+            @endif
+        </div>
+        <div class="sk-chat-baris">
+            <textarea id="skChatIsi" rows="2" maxlength="2000" data-typography-preserve placeholder="Tulis pesan..." title="Enter untuk kirim, Shift+Enter untuk baris baru" aria-label="Isi pesan"></textarea>
+            <button type="submit" class="sk-btn" id="skChatKirim">Kirim</button>
+        </div>
     </form>
 </div>
 
@@ -141,6 +145,8 @@
     var SUMBER = {
         chat: @json(route('chat.pesan')),
         kirim: @json(route('chat.kirim')),
+        ubah: @json(route('chat.update', ['id' => '__id__'])),
+        hapus: @json(route('chat.hapus', ['id' => '__id__'])),
         baca: @json(route('chat.baca')),
         tujuan: @json(route('chat.tujuan')),
         catatan: @json(route('catatan.index')),
@@ -241,6 +247,8 @@
     var chatBelum = 0;
     var chatGagal = false;
     var sudahRender = {};
+    var petaPesan = {};
+    var stickyBuka = false;
     var pemicuTerakhir = null;
 
     function setBadge(n) {
@@ -253,6 +261,54 @@
         });
     }
 
+    function pasangAvatar(ava, p) {
+        ava.textContent = '';
+        if (!p.foto) {
+            ava.textContent = p.inisial || '?';
+            return;
+        }
+        var im = document.createElement('img');
+        im.alt = '';
+        im.loading = 'lazy';
+        im.decoding = 'async';
+        im.referrerPolicy = 'no-referrer';
+        // UI chat memakai endpoint scoped, bukan URL /storage/profil langsung.
+        // Kalau berkas hilang, inisial muncul daripada ikon gambar rusak.
+        im.addEventListener('error', function () {
+            if (im.parentNode) im.parentNode.removeChild(im);
+            ava.textContent = p.inisial || '?';
+        });
+        im.src = p.foto;
+        ava.appendChild(im);
+    }
+
+    function aksiPesan(baris, p) {
+        var aksi = document.createElement('div');
+        aksi.className = 'sk-aksi-pesan';
+        var data = petaPesan[p.id] || p;
+
+        if (data.bisa_ubah) {
+            var ubah = document.createElement('button');
+            ubah.type = 'button';
+            ubah.className = 'sk-mini';
+            ubah.textContent = 'Ubah';
+            ubah.setAttribute('aria-label', 'Ubah pesan');
+            ubah.addEventListener('click', function () { bukaUbahPesan(baris, p.id); });
+            aksi.appendChild(ubah);
+        }
+        if (data.bisa_hapus) {
+            var hapus = document.createElement('button');
+            hapus.type = 'button';
+            hapus.className = 'sk-mini sk-hapus';
+            hapus.textContent = 'Hapus';
+            hapus.setAttribute('aria-label', 'Hapus pesan');
+            hapus.addEventListener('click', function () { hapusPesan(p.id); });
+            aksi.appendChild(hapus);
+        }
+
+        return aksi;
+    }
+
     function sampahPesan(p) {
         var baris = document.createElement('div');
         baris.className = 'sk-msg' + (p.saya ? ' sk-mine' : '');
@@ -260,13 +316,7 @@
 
         var ava = document.createElement('div');
         ava.className = 'sk-ava';
-        if (p.foto) {
-            var im = document.createElement('img');
-            im.src = p.foto; im.alt = '';
-            ava.appendChild(im);
-        } else {
-            ava.textContent = p.inisial || '?';
-        }
+        pasangAvatar(ava, p);
 
         var wrap = document.createElement('div');
         wrap.className = 'sk-bubble-wrap';
@@ -308,6 +358,8 @@
 
         wrap.appendChild(bubble);
         wrap.appendChild(waktu);
+        var aksi = aksiPesan(baris, p);
+        if (aksi.childNodes.length) wrap.appendChild(aksi);
         baris.appendChild(ava);
         baris.appendChild(wrap);
 
@@ -321,6 +373,7 @@
     function renderPesan(p, diam) {
         if (sudahRender[p.id]) return false;
         sudahRender[p.id] = true;
+        petaPesan[p.id] = p;
         var list = $('skChatList');
         if (!list) return false;
         var dekat = dekatBawah(list);
@@ -330,30 +383,148 @@
         return true;
     }
 
+    function nodePesan(id) {
+        var aman = String(id).replace(/[^0-9]/g, '');
+        return document.querySelector('#skChatList .sk-msg[data-id="' + aman + '"]');
+    }
+
+    function gantiPesanDiData(p) {
+        petaPesan[p.id] = p;
+        var lama = nodePesan(p.id);
+        if (!lama) return;
+        lama.replaceWith(sampahPesan(p));
+    }
+
+    function hapusPesan(id) {
+        if (!window.confirm('Hapus pesan ini?')) return;
+        api(SUMBER.hapus.replace('__id__', id), { method: 'DELETE' }).then(function () {
+            delete petaPesan[id];
+            delete sudahRender[id];
+            var baris = nodePesan(id);
+            if (baris) baris.remove();
+            var list = $('skChatList');
+            if (list && !list.querySelector('.sk-msg')) {
+                keadaan(list, 'Belum ada pesan. Tulis pesan pertama untuk tim.');
+            }
+            toast('Pesan dihapus.');
+        }).catch(function (e) { toast('Gagal menghapus pesan: ' + e.message); });
+    }
+
+    function bukaUbahPesan(baris, id) {
+        if (!baris || baris.querySelector('.sk-edit-pesan')) return;
+        var p = petaPesan[id];
+        if (!p || !p.bisa_ubah) return;
+        if (!p.isi) { toast('Pesan ini hanya berisi gambar.'); return; }
+
+        var wrap = baris.querySelector('.sk-bubble-wrap');
+        var bubble = baris.querySelector('.sk-bubble');
+        if (!wrap || !bubble) return;
+
+        var edit = document.createElement('div');
+        edit.className = 'sk-edit-pesan';
+        var ta = document.createElement('textarea');
+        ta.className = 'sk-textarea';
+        ta.rows = 2;
+        ta.maxLength = 2000;
+        ta.value = p.isi;
+        ta.setAttribute('aria-label', 'Ubah isi pesan');
+        ta.setAttribute('data-typography-preserve', '');
+
+        var barisTombol = document.createElement('div');
+        barisTombol.className = 'sk-aksi-pesan';
+        var simpan = document.createElement('button');
+        simpan.type = 'button';
+        simpan.className = 'sk-mini sk-utama';
+        simpan.textContent = 'Simpan';
+        var batal = document.createElement('button');
+        batal.type = 'button';
+        batal.className = 'sk-mini';
+        batal.textContent = 'Batal';
+        barisTombol.appendChild(simpan);
+        barisTombol.appendChild(batal);
+
+        edit.appendChild(ta);
+        edit.appendChild(barisTombol);
+        bubble.hidden = true;
+        wrap.insertBefore(edit, bubble.nextSibling);
+        ta.focus();
+        try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) { /* abaikan */ }
+
+        ta.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') { e.preventDefault(); batal.click(); }
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); simpan.click(); }
+        });
+        batal.addEventListener('click', function () {
+            edit.remove();
+            bubble.hidden = false;
+        });
+        simpan.addEventListener('click', function () {
+            var isi = (ta.value || '').trim();
+            if (!isi) { toast('Isi pesan tidak boleh kosong.'); ta.focus(); return; }
+            simpan.disabled = true;
+            api(SUMBER.ubah.replace('__id__', id), {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ isi: isi })
+            }).then(function (j) {
+                gantiPesanDiData(j.pesan);
+                toast('Pesan diperbarui.');
+            }).catch(function (e) {
+                toast('Gagal mengubah pesan: ' + e.message);
+                simpan.disabled = false;
+            });
+        });
+    }
+
     function muatChat() {
         if (document.visibilityState !== 'visible') return;
-        var url = SUMBER.chat + (chatId > 0 ? ('?setelah=' + encodeURIComponent(chatId)) : '');
-        api(url).then(function (j) {
+        var idLama = chatId;
+        api(SUMBER.chat).then(function (j) {
             var daftar = j.pesan || [];
-            var idLama = chatId;
+            var terlihat = {};
+            var idTerkecil = 0;
             chatGagal = false;
             if (!chatSiap) {
                 chatSiap = true;
                 if (!daftar.length) keadaan($('skChatList'), 'Belum ada pesan. Tulis pesan pertama untuk tim.');
                 if (typeof j.belum === 'number' && j.belum > 0 && !chatBuka) setBadge(j.belum);
             }
+
             daftar.forEach(function (p) {
-                var baru = renderPesan(p, true);
-                chatId = Math.max(chatId, Number(p.id) || 0);
-                if (baru && chatSiap && !p.saya && Number(p.id) > idLama) {
-                    if (!chatBuka) {
-                        setBadge(chatBelum + 1);
-                        tampilGelembung(p);
-                        kabari('Pesan dari ' + (p.nama || 'Tim'), p.isi || 'Mengirim gambar');
-                        bip();
+                var id = Number(p.id) || 0;
+                terlihat[String(id)] = true;
+                idTerkecil = idTerkecil ? Math.min(idTerkecil, id) : id;
+                var lama = petaPesan[id];
+                if (lama) {
+                    if (JSON.stringify(lama) !== JSON.stringify(p)) gantiPesanDiData(p);
+                } else {
+                    var baru = renderPesan(p, true);
+                    if (baru && chatSiap && !p.saya && id > idLama) {
+                        if (!chatBuka) {
+                            setBadge(chatBelum + 1);
+                            tampilGelembung(p);
+                            kabari('Pesan dari ' + (p.nama || 'Tim'), p.isi || 'Mengirim gambar');
+                            bip();
+                        }
                     }
                 }
+                chatId = Math.max(chatId, id);
             });
+
+            Object.keys(petaPesan).forEach(function (k) {
+                if (terlihat[k] || (idTerkecil && Number(k) < idTerkecil)) return;
+                delete petaPesan[k];
+                delete sudahRender[k];
+                var baris = nodePesan(k);
+                if (baris) baris.remove();
+            });
+
+            if (!daftar.length && chatSiap) {
+                var listKosong = $('skChatList');
+                if (listKosong && !listKosong.querySelector('.sk-msg')) {
+                    keadaan(listKosong, 'Belum ada pesan. Tulis pesan pertama untuk tim.');
+                }
+            }
             if (chatBuka && chatId > 0) tandaiBaca();
             if (chatBuka) {
                 var list = $('skChatList');
@@ -676,16 +847,59 @@
 
     var WARNA_STICKY = { kuning: '#F2B565', hijau: '#0B7A5F', biru: '#04727E', merah: '#A5501D', ungu: '#3F4F47' };
 
+    function setStickyBuka(buka) {
+        stickyBuka = !!buka;
+        var wadah = $('skStickyFloat');
+        if (wadah) wadah.classList.toggle('sk-buka', stickyBuka);
+        var tombol = $('skStickyIsland');
+        if (tombol) tombol.setAttribute('aria-expanded', stickyBuka ? 'true' : 'false');
+    }
+
     function renderStickyFloat() {
         var wadah = $('skStickyFloat');
         if (!wadah) return;
         wadah.textContent = '';
+        wadah.hidden = true;
         var sticky = catatanData.filter(function (n) { return !!n.sticky && !n.selesai; });
+        if (!sticky.length) { setStickyBuka(false); return; }
+        wadah.hidden = false;
+
+        var isi = document.createElement('div');
+        isi.id = 'skStickyIsi';
+        isi.className = 'sk-sticky-island-isi';
+
+        var tombol = document.createElement('button');
+        tombol.type = 'button';
+        tombol.id = 'skStickyIsland';
+        tombol.className = 'sk-sticky-island';
+        tombol.setAttribute('aria-controls', 'skStickyIsi');
+        tombol.setAttribute('aria-expanded', stickyBuka ? 'true' : 'false');
+        tombol.setAttribute('aria-label', 'Catatan dipin: ' + sticky.length + '. Ketuk untuk membuka.');
+
+        var titik = document.createElement('span');
+        titik.className = 'sk-sticky-island-titik';
+        titik.style.setProperty('--sk-warna', WARNA_STICKY[sticky[0].warna] || WARNA_STICKY.kuning);
+        var teks = document.createElement('span');
+        teks.className = 'sk-sticky-island-teks';
+        teks.textContent = sticky[0].judul || '(tanpa judul)';
+        var label = document.createElement('span');
+        label.className = 'sk-sticky-island-label';
+        label.textContent = sticky.length + ' dipin';
+        tombol.appendChild(titik);
+        tombol.appendChild(teks);
+        tombol.appendChild(label);
+        tombol.addEventListener('click', function () { setStickyBuka(!stickyBuka); });
+
+        wadah.appendChild(tombol);
+        wadah.appendChild(isi);
+        if (stickyBuka) wadah.classList.add('sk-buka');
+
         sticky.forEach(function (n) {
             var card = document.createElement('div');
             card.className = 'sk-sticky-card';
             card.dataset.id = n.id;
-            card.style.borderLeftColor = WARNA_STICKY[n.warna] || WARNA_STICKY.kuning;
+            var warna = WARNA_STICKY[n.warna] || WARNA_STICKY.kuning;
+            card.style.setProperty('--sk-warna', warna);
 
             var judul = document.createElement('div');
             judul.className = 'sk-sticky-judul';
@@ -699,10 +913,10 @@
                 card.appendChild(telat);
             }
             if (n.isi) {
-                var isi = document.createElement('div');
-                isi.className = 'sk-sticky-isi';
-                isi.textContent = n.isi;
-                card.appendChild(isi);
+                var isiCatatan = document.createElement('div');
+                isiCatatan.className = 'sk-sticky-isi';
+                isiCatatan.textContent = n.isi;
+                card.appendChild(isiCatatan);
             }
             if (n.nota) {
                 var nota = document.createElement('div');
@@ -744,7 +958,7 @@
             selesai.addEventListener('click', function () { ubahCatatan(n.id, { selesai: true }).catch(function () {}); });
             aksi.appendChild(selesai);
             card.appendChild(aksi);
-            wadah.appendChild(card);
+            isi.appendChild(card);
         });
     }
 
@@ -867,7 +1081,8 @@
             if (e.key !== 'Escape') return;
             if (chatBuka) { tutupChat(); return; }
             var p = $('skPanel');
-            if (p && p.classList.contains('sk-open')) tutupCatatan();
+            if (p && p.classList.contains('sk-open')) { tutupCatatan(); return; }
+            if (stickyBuka) setStickyBuka(false);
         });
 
         var form = $('skNoteForm');
@@ -960,9 +1175,22 @@
             if (preview) preview.hidden = true;
         });
 
-        if (chatIsi) chatIsi.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (chatForm) chatForm.requestSubmit(); }
-        });
+        var BATAS_TINGGI_CHAT = 112;
+        function ukurChat() {
+            if (!chatIsi) return;
+            chatIsi.style.height = 'auto';
+            var penuh = chatIsi.scrollHeight + 2;
+            chatIsi.style.height = Math.min(penuh, BATAS_TINGGI_CHAT) + 'px';
+            chatIsi.style.overflowY = penuh > BATAS_TINGGI_CHAT ? 'auto' : 'hidden';
+        }
+
+        if (chatIsi) {
+            chatIsi.addEventListener('input', ukurChat);
+            chatIsi.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (chatForm) chatForm.requestSubmit(); }
+            });
+            ukurChat();
+        }
 
         if (chatForm && chatIsi) chatForm.addEventListener('submit', function (e) {
             e.preventDefault();
@@ -984,7 +1212,7 @@
                 renderPesan(j.pesan, false);
                 chatId = Math.max(chatId, Number(j.pesan.id) || 0);
                 chatIsi.value = '';
-                chatIsi.style.height = '';
+                ukurChat();
                 if (chatGambar) chatGambar.value = '';
                 if (previewImg) previewImg.src = '';
                 if (preview) preview.hidden = true;

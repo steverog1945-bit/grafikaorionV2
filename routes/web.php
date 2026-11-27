@@ -144,6 +144,8 @@ Route::middleware(['auth'])->group(function () {
 Route::middleware(['auth', 'throttle:polling'])->group(function () {
     Route::get('/chat/pesan', [\App\Http\Controllers\ChatController::class, 'index'])->name('chat.pesan');
     Route::get('/chat/tujuan', [\App\Http\Controllers\ChatController::class, 'tujuan'])->name('chat.tujuan');
+    Route::get('/chat/avatar/{id_user}', [\App\Http\Controllers\ChatController::class, 'avatar'])
+        ->whereNumber('id_user')->name('chat.avatar');
     Route::get('/catatan', [\App\Http\Controllers\StickyNoteController::class, 'index'])->name('catatan.index');
     Route::get('/catatan/konsumen', [\App\Http\Controllers\StickyNoteController::class, 'cariKonsumen'])->name('catatan.konsumen');
     Route::get('/catatan/pesanan', [\App\Http\Controllers\StickyNoteController::class, 'cariPesanan'])->name('catatan.pesanan');
@@ -152,6 +154,10 @@ Route::middleware(['auth', 'throttle:polling'])->group(function () {
 Route::middleware(['auth', 'throttle.write'])->group(function () {
     Route::post('/chat/kirim', [\App\Http\Controllers\ChatController::class, 'kirim'])->name('chat.kirim');
     Route::post('/chat/baca', [\App\Http\Controllers\ChatController::class, 'tandaiBaca'])->name('chat.baca');
+    Route::patch('/chat/pesan/{id}', [\App\Http\Controllers\ChatController::class, 'perbarui'])
+        ->whereNumber('id')->name('chat.update');
+    Route::delete('/chat/pesan/{id}', [\App\Http\Controllers\ChatController::class, 'hapus'])
+        ->whereNumber('id')->name('chat.hapus');
     Route::post('/catatan', [\App\Http\Controllers\StickyNoteController::class, 'store'])->name('catatan.store');
     Route::patch('/catatan/{id}', [\App\Http\Controllers\StickyNoteController::class, 'update'])
         ->whereNumber('id')->name('catatan.update');

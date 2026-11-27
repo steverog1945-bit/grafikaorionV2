@@ -79,7 +79,10 @@ class ChatStickyNoteV2Test extends TestCase
             $this->getJson($url)->assertUnauthorized();
         }
 
+        $this->getJson(route('chat.avatar', ['id_user' => 1]))->assertUnauthorized();
         $this->postJson(route('chat.kirim'), [])->assertUnauthorized();
+        $this->patchJson(route('chat.update', ['id' => 1]), [])->assertUnauthorized();
+        $this->deleteJson(route('chat.hapus', ['id' => 1]))->assertUnauthorized();
         $this->postJson(route('catatan.store'), [])->assertUnauthorized();
     }
 
@@ -95,6 +98,21 @@ class ChatStickyNoteV2Test extends TestCase
             ->assertSee('id="skStickyFloat"', false)
             ->assertSee('Chat Tim')
             ->assertSee('Catatan Konsumen');
+    }
+
+    public function test_komposer_chat_memakai_area_ketik_yang_dapat_tumbuh_dan_tidak_dipaksa_font_kecil(): void
+    {
+        $user = $this->user('Kasir');
+
+        $html = $this->actingAs($user)->get('/dashboard')->assertOk()->getContent();
+
+        $this->assertStringContainsString('class="sk-chat-meta"', $html);
+        $this->assertStringContainsString('class="sk-chat-baris"', $html);
+        $this->assertStringContainsString('id="skChatTujuan" class="sk-select" data-typography-preserve', $html);
+        $this->assertStringContainsString('id="skChatIsi" rows="2" maxlength="2000" data-typography-preserve', $html);
+        $this->assertStringContainsString('function ukurChat()', $html);
+        $this->assertStringContainsString("chatIsi.addEventListener('input', ukurChat)", $html);
+        $this->assertStringContainsString("card.style.setProperty('--sk-warna', warna)", $html);
     }
 
     public function test_endpoint_chat_mengembalikan_daftar_kosong_dan_hitung_belum_nol(): void
@@ -410,6 +428,137 @@ class ChatStickyNoteV2Test extends TestCase
         $this->actingAs($user)->postJson(route('catatan.store'), ['judul' => 'Uji'])
             ->assertStatus(503)
             ->assertJsonPath('message', $pesan);
+    }
+
+    public function test_pesan_hanya_bisa_diubah_oleh_penulisnya(): void
+    {
+        $penulis = $this->user('Kasir');
+        $lain = $this->user('Gudang');
+
+        $id = (int) $this->actingAs($penulis)->postJson(route('chat.kirim'), [
+            'isi' => 'Teks awal',
+        ])->assertCreated()->json('pesan.id');
+
+        $this->actingAs($penulis)->patchJson(route('chat.update', ['id' => $id]), [
+            'isi' => 'Teks sudah diubah',
+        ])->assertOk()->assertJsonPath('pesan.isi', 'Teks sudah diubah')
+            ->assertJsonPath('pesan.bisa_ubah', true);
+
+        $this->assertDatabaseHas('chat_pesan', [
+            'id_pesan' => $id,
+            'isi' => 'Teks sudah diubah',
+        ]);
+
+        $this->actingAs($lain)->patchJson(route('chat.update', ['id' => $id]), [
+            'isi' => 'Penyusupan',
+        ])->assertForbidden();
+
+        $this->actingAs($penulis)->patchJson(route('chat.update', ['id' => $id]), [
+            'isi' => '   ',
+        ])->assertStatus(422);
+    }
+
+    public function test_pesan_bisa_dihapus_oleh_penulis_atau_administrator_saja(): void
+    {
+        $penulis = $this->user('Kasir');
+        $lain = $this->user('Gudang');
+        $admin = $this->user('Administrator');
+
+        $id = (int) $this->actingAs($penulis)->postJson(route('chat.kirim'), [
+            'isi' => 'Pesan yang akan dihapus',
+        ])->assertCreated()->json('pesan.id');
+
+        $this->actingAs($lain)->deleteJson(route('chat.hapus', ['id' => $id]))->assertForbidden();
+        $this->assertDatabaseHas('chat_pesan', ['id_pesan' => $id]);
+
+        $this->actingAs($admin)->deleteJson(route('chat.hapus', ['id' => $id]))
+            ->assertOk()->assertJsonPath('dihapus', $id);
+        $this->assertDatabaseMissing('chat_pesan', ['id_pesan' => $id]);
+    }
+
+    public function test_akun_nonaktif_tidak_muncul_di_tujuan_dan_tidak_bisa_ditargetkan(): void
+    {
+        $aktif = $this->user('Kasir');
+        $nonaktif = User::factory()->create([
+            'id_role' => Role::factory()->create(['nama_role' => 'Gudang'])->id_role,
+            'is_active' => false,
+        ]);
+
+        $tujuan = $this->actingAs($aktif)->getJson(route('chat.tujuan'))->assertOk()->json('tujuan');
+        $this->assertNotContains($nonaktif->id_user, collect($tujuan)->where('tipe', 'user')->pluck('id')->all());
+
+        $this->actingAs($aktif)->postJson(route('chat.kirim'), [
+            'isi' => 'Untuk akun nonaktif',
+            'id_penerima' => $nonaktif->id_user,
+        ])->assertStatus(422);
+    }
+
+    public function test_avatar_chat_hanya_tersedia_untuk_akun_yang_berbagi_percakapan(): void
+    {
+        Storage::fake('public');
+
+        $pengirim = $this->user('Kasir');
+        $penerima = $this->user('Gudang');
+        $asing = $this->user('Produksi');
+        $berkas = 'u' . $pengirim->id_user . '_uji.jpg';
+        Storage::disk('public')->put('profil/' . $berkas, 'isi-gambar-uji');
+        $pengirim->forceFill(['foto_profil' => $berkas])->save();
+
+        $id = (int) $this->actingAs($pengirim)->postJson(route('chat.kirim'), [
+            'isi' => 'Foto profil terpasang',
+            'id_penerima' => $penerima->id_user,
+        ])->assertCreated()->json('pesan.id');
+
+        $this->assertStringContainsString(
+            route('chat.avatar', ['id_user' => $pengirim->id_user]),
+            (string) $this->actingAs($pengirim)->getJson(route('chat.pesan'))->json('pesan.0.foto')
+        );
+
+        $this->actingAs($pengirim)->get(route('chat.avatar', ['id_user' => $pengirim->id_user]))->assertOk();
+        $this->actingAs($penerima)->get(route('chat.avatar', ['id_user' => $pengirim->id_user]))->assertOk();
+        $this->actingAs($asing)->get(route('chat.avatar', ['id_user' => $pengirim->id_user]))->assertNotFound();
+
+        $this->actingAs($penerima)->deleteJson(route('chat.hapus', ['id' => $id]))->assertForbidden();
+    }
+
+    public function test_badge_sidebar_dibatasi_pada_spk_produksi_dan_monitoring_kasir(): void
+    {
+        $user = $this->user('Kasir');
+
+        $html = $this->actingAs($user)->get('/dashboard')->assertOk()->getContent();
+        $this->assertStringContainsString(
+            "const FOKUS_NOTIF = ['/spk', '/produksi', '/kasir/monitoring'];",
+            $html
+        );
+        $this->assertStringContainsString('const DASAR_NOTIF =', $html);
+        $this->assertStringContainsString('const fokusNotif = (p) => FOKUS_NOTIF.includes(p);', $html);
+    }
+
+    public function test_sticky_island_berada_di_atas_dan_ringkas_sampai_diketuk(): void
+    {
+        $user = $this->user('Kasir');
+
+        $html = $this->actingAs($user)->get('/dashboard')->assertOk()->getContent();
+        $this->assertStringContainsString("tombol.id = 'skStickyIsland';", $html);
+        $this->assertStringContainsString("tombol.setAttribute('aria-controls', 'skStickyIsi');", $html);
+        $this->assertStringContainsString("tombol.addEventListener('click', function () { setStickyBuka(!stickyBuka); });", $html);
+        $this->assertStringContainsString('if (stickyBuka) setStickyBuka(false);', $html);
+
+        $css = (string) file_get_contents(resource_path('css/chat-sticky.css'));
+        $this->assertStringContainsString('top: calc(8px + env(safe-area-inset-top, 0px));', $css);
+        $this->assertStringContainsString('.sk-sticky-island-isi {', $css);
+        $this->assertStringNotContainsString('bottom: calc(190px + env(safe-area-inset-bottom, 0px))', $css);
+    }
+
+    public function test_polling_chat_menyelaraskan_perubahan_dan_penghapusan(): void
+    {
+        $user = $this->user('Kasir');
+
+        $html = $this->actingAs($user)->get('/dashboard')->assertOk()->getContent();
+        $this->assertStringContainsString('api(SUMBER.chat).then(function (j)', $html);
+        $this->assertStringContainsString('JSON.stringify(lama) !== JSON.stringify(p)', $html);
+        $this->assertStringContainsString('Object.keys(petaPesan).forEach', $html);
+        $this->assertStringNotContainsString("?setelah=' + encodeURIComponent(chatId)", $html);
     }
 
     public function test_migrasi_baru_memiliki_down_dan_tidak_menghapus_tabel_lain(): void

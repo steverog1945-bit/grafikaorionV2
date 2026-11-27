@@ -1,13 +1,10 @@
-/* ==========================================================================
-   CHAT TIM & STICKY NOTE — lapisan presentasi terisolasi.
+/* Lapisan presentasi terisolasi untuk chat tim dan sticky note.
+   Warna memakai token tema yang sudah ada (app.css / ui-refresh.css), sehingga
+   mengikuti light/dark dan brand theme tanpa blok warna baru. Kelas diawali
+   sk- agar tidak menimpa komponen lain.
 
-   Semua warna memakai token tema yang sudah ada (app.css / ui-refresh.css),
-   jadi mengikuti light/dark dan keempat brand theme tanpa blok warna baru.
-   Kelasnya sengaja diawali sk- agar tidak menimpa komponen lain.
-
-   Urutan lapisan: rail 38, sticky 35, panel/chat 45, sidebar 50, modal 60,
-   toast 80. Dengan begitu panel tidak ever menutup sidebar/modal existing.
-   ========================================================================== */
+   Urutan lapisan: rail 38, panel/chat 45, sidebar 50, modal 60, island 70,
+   toast 80. Island sengaja berada di atas topbar sesuai permintaan. */
 
 .sk-rail {
     position: fixed;
@@ -63,6 +60,7 @@
 .sk-textarea:focus-visible,
 .sk-select:focus-visible,
 .sk-chat-form textarea:focus-visible,
+.sk-edit-pesan textarea:focus-visible,
 .sk-gelembung:focus-visible {
     outline: 2px solid var(--accent-primary, var(--brand-accent-light));
     outline-offset: 2px;
@@ -365,33 +363,107 @@ aside.sk-panel a:hover {
 }
 .sk-state.sk-state-galat { color: var(--notif-danger, #93481A); font-weight: 600; }
 
-/* Sticky mengambang: hanya catatan yang dipin dan belum selesai. */
+/* Sticky: pil ringkas di atas topbar, melebar ke bawah saat diketuk.
+   Warna dan permukaan memakai token aplikasi; kartu di dalamnya tetap
+   dibaca seperti tiket cetak, bukan kartu bulat bermbayang. */
 .sk-sticky-float {
     position: fixed;
-    right: 16px;
-    bottom: 96px;
-    width: min(260px, calc(100vw - 32px));
-    max-height: 40vh;
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    left: 50%;
+    right: auto;
+    bottom: auto;
+    transform: translateX(-50%);
+    width: min(420px, calc(100vw - 110px));
+    max-height: calc(100dvh - 96px);
+    z-index: 70;
+    pointer-events: none;
+}
+.sk-sticky-float:empty,
+.sk-sticky-float[hidden] { display: none; }
+.sk-sticky-island {
+    pointer-events: auto;
+    width: 100%;
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border: 1px solid var(--border-primary, #E2EAE4);
+    border-radius: 999px !important;
+    background: var(--surface-primary, #fff);
+    color: var(--text-primary, #1B2B24);
+    box-shadow: 0 8px 24px rgb(15 30 62 / 18%);
+    cursor: pointer;
+    text-align: left;
+    touch-action: manipulation;
+}
+.sk-sticky-island-titik {
+    flex: 0 0 auto;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--sk-warna, var(--accent-primary, var(--brand-accent-light)));
+}
+.sk-sticky-island-teks {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.sk-sticky-island-label {
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent-primary, var(--brand-accent-light));
+}
+.sk-sticky-island-isi {
+    pointer-events: auto;
+    display: none;
+    max-height: calc(100dvh - 150px);
     overflow-y: auto;
     overscroll-behavior: contain;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    z-index: 35;
-    pointer-events: none;
+    margin-top: 6px;
+    padding: 10px 12px;
+    background: var(--surface-primary, #fff);
+    border: 1px solid var(--border-primary, #E2EAE4);
+    border-radius: 14px;
+    box-shadow: 0 14px 38px rgb(15 30 62 / 22%);
+    counter-reset: sk-tiket;
+    transform-origin: top center;
     scrollbar-width: thin;
 }
-.sk-sticky-float:empty { display: none; }
+.sk-sticky-float.sk-buka { width: min(420px, calc(100vw - 24px)); }
+.sk-sticky-float.sk-buka .sk-sticky-island-isi { display: block; animation: sk-islanda 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes sk-islanda { from { opacity: 0; transform: scaleY(0.86) translateY(-4px); } to { opacity: 1; transform: none; } }
 .sk-sticky-card {
-    pointer-events: auto;
-    background: var(--surface-primary, #fff);
-    color: var(--text-primary, #1A231F);
-    border: 1px solid var(--border-primary, #E2EAE4);
-    border-left: 4px solid #F2B565;
-    border-radius: 10px;
-    padding: 10px 12px;
-    box-shadow: 0 12px 32px rgb(15 30 62 / 18%);
+    position: relative;
+    border: 0;
+    border-left: 0 !important;
+    border-top: 3px solid var(--sk-warna, var(--accent-primary, var(--brand-accent-light)));
+    border-bottom: 1px dashed var(--border-secondary, #C9D6CE);
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--surface-secondary, #FAFBF9);
+    color: var(--text-primary, #1B2B24);
+    padding: 10px 10px 10px 38px;
     font-size: 12.5px;
+}
+.sk-sticky-card + .sk-sticky-card { margin-top: 8px; }
+.sk-sticky-card::before {
+    counter-increment: sk-tiket;
+    content: counter(sk-tiket, decimal-leading-zero);
+    position: absolute;
+    left: 0;
+    top: 10px;
+    width: 30px;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-tertiary, #5F7167);
 }
 .sk-sticky-judul { font-weight: 600; margin-bottom: 4px; line-height: 1.35; overflow-wrap: anywhere; }
 .sk-sticky-isi { color: var(--text-secondary, #4A5B53); margin-bottom: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -468,21 +540,49 @@ aside.sk-panel a:hover {
 .sk-waktu { font-size: 10px; color: var(--text-tertiary, #5F7167); margin-top: 3px; }
 .sk-msg.sk-mine .sk-waktu { text-align: right; }
 .sk-bubble img { display: block; max-width: 220px; max-height: 220px; border-radius: 10px; cursor: zoom-in; }
+.sk-aksi-pesan { display: flex; justify-content: flex-end; gap: 5px; margin-top: 3px; }
+.sk-msg:not(.sk-mine) .sk-aksi-pesan { justify-content: flex-start; }
+.sk-aksi-pesan .sk-mini { min-height: 24px; padding: 2px 8px; font-size: 10px; }
+.sk-edit-pesan { width: min(250px, 62vw); display: flex; flex-direction: column; gap: 5px; }
+.sk-edit-pesan textarea {
+    width: 100%;
+    min-height: 52px;
+    max-height: 112px;
+    resize: none;
+    border: 1px solid var(--border-primary, #E2EAE4);
+    border-radius: 8px;
+    padding: 7px 9px;
+    background: var(--surface-primary, #fff);
+    color: var(--text-primary, #1B2B24);
+    font: inherit;
+    line-height: 1.45;
+}
 
-.sk-chat-form { border-top: 1px solid var(--border-primary, #E2EAE4); padding: 9px 10px; display: flex; align-items: flex-end; gap: 7px; }
+.sk-chat-form {
+    border-top: 1px solid var(--border-primary, #E2EAE4);
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+.sk-chat-meta { display: flex; align-items: center; gap: 7px; }
+.sk-chat-meta .sk-select { flex: 1; max-width: none; min-width: 0; }
+.sk-chat-baris { display: flex; align-items: flex-end; gap: 7px; }
 .sk-chat-form textarea {
     flex: 1;
     min-width: 0;
+    min-height: 44px;
     resize: none;
     border: 1px solid var(--border-primary, #E2EAE4);
     border-radius: 10px;
-    padding: 8px 10px;
-    font-size: 13px;
-    max-height: 96px;
+    padding: 9px 11px;
+    font-size: 14px;
+    line-height: 1.45;
+    max-height: 112px;
+    overflow-y: hidden;
     background: var(--surface-secondary, #F1F5F1);
     color: var(--text-primary, #1A231F);
 }
-.sk-chat-form .sk-select { max-width: 148px; }
 .sk-lampiran {
     width: 36px;
     height: 36px;
@@ -550,7 +650,9 @@ aside.sk-panel a:hover {
 html.dark .sk-panel,
 html.dark .sk-chat,
 html.dark .sk-gelembung,
-html.dark .sk-sticky-card { background: var(--surface-primary); border-color: var(--border-primary); }
+html.dark .sk-sticky-card,
+html.dark .sk-sticky-island,
+html.dark .sk-sticky-island-isi { background: var(--surface-primary); border-color: var(--border-primary); }
 html.dark .sk-panel-head,
 html.dark .sk-chat-head,
 html.dark .sk-chat-list { background: var(--surface-secondary); }
@@ -589,17 +691,45 @@ html.dark .sk-chip.sk-wa { color: #8FD9C0; border-color: #0B6E58; background: rg
         border-radius: 14px;
     }
     .sk-gelembung { right: 10px; left: 10px; width: auto; bottom: calc(142px + env(safe-area-inset-bottom, 0px)); }
-    .sk-sticky-float {
-        right: 14px;
-        left: 14px;
-        width: auto;
-        bottom: calc(190px + env(safe-area-inset-bottom, 0px));
-        max-height: 26dvh;
-    }
+    .sk-sticky-float { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 92px); }
+    .sk-sticky-island { min-height: 44px; }
     .sk-bubble { max-width: min(70vw, 250px); }
-    .sk-rail-btn, .sk-icon-btn, .sk-btn, .sk-fab, .sk-mini, .sk-cek { min-width: 44px; min-height: 44px; }
+    .sk-rail-btn, .sk-icon-btn, .sk-btn, .sk-fab, .sk-mini, .sk-cek, .sk-lampiran { min-width: 44px; min-height: 44px; }
     .sk-cek { min-width: 24px; width: 24px; height: 24px; }
+    .sk-chat-meta .sk-select { min-height: 44px; }
+    .sk-chat-form textarea { min-height: 52px; }
+    .sk-aksi-pesan .sk-mini { min-width: 44px; min-height: 44px; padding: 6px 10px; font-size: 11px; }
     .sk-toast { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+
+    /* Catatan dipin dibaca seperti tiket kerja bercetak, bukan kartu
+       rounded-with-shadow: nomor urut di kiri, garis atas memakai warna
+       catatan, garis putus di bawah sebagai batas potongan. */
+    .sk-sticky-card {
+        position: relative;
+        border: 0;
+        border-left: 0 !important;
+        border-top: 3px solid var(--sk-warna, var(--accent-primary, var(--brand-accent-light)));
+        border-bottom: 1px dashed var(--border-secondary, #C9D6CE);
+        border-radius: 0;
+        box-shadow: none;
+        background: var(--surface-secondary, #FAFBF9);
+        padding: 10px 10px 10px 42px;
+    }
+    .sk-sticky-card::before {
+        counter-increment: sk-tiket;
+        content: counter(sk-tiket, decimal-leading-zero);
+        position: absolute;
+        left: 0;
+        top: 11px;
+        width: 34px;
+        text-align: center;
+        font-size: 11px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: var(--text-tertiary, #5F7167);
+    }
+    .sk-sticky-card .sk-chip { border-radius: var(--radius-sm, 4px); padding: 1px 5px; }
+    .sk-sticky-aksi .sk-mini { border-radius: 0; }
 }
 
 @media (pointer: coarse) {
