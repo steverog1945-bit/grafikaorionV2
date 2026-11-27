@@ -215,3 +215,13 @@ backup) **PASS** setelah perbaikan. Hasil suite penuh dicatat di bawah.
 Hasil suite penuh terakhir (meniru runner: tanpa `public/build`, `APP_LOCALE=en`,
 MariaDB 10.4 port 3307): **1567 test, 7082 assertion, 15 skipped, exit 0**.
 Sisa perbedaan runner hanya versi MySQL 8 yang sudah diakomodasi `BackupTest`.
+
+## Verifikasi GitHub Actions setelah push be2c141
+
+- Run #9 (`release/vps-20261125`): https://github.com/steverog1945-bit/grafikaorionV2/actions/runs/45934089325
+- Run #8 (`sync/xampp-hybrid-t4a-20261116`): https://github.com/steverog1945-bit/grafikaorionV2/actions/runs/45934085465
+
+Keduanya **completed successfully**. Lima job hijau: Unit PHP 8.2, Unit PHP 8.3,
+Frontend build, Dependency audit, dan Feature tests (MySQL 8). Satu-satunya
+annotation adalah peringatan Node.js 20 deprecated pada `actions/*`, bukan
+kegagalan. `continue-on-error` sudah dihapus, jadi ini benar-benar gate.
