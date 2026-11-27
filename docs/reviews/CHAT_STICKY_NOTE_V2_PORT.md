@@ -2,21 +2,21 @@
 
 ## Ringkasan
 
-Port fitur chat tim dan catatan/pengingat dari erpV3 ke V2 dengan perbaikan pada dua
-laporan terbaru:
+Port fitur chat tim dan catatan/pengingat dari erpV3 ke V2, dengan dua perbaikan yang
+diminta pengguna:
 
 1. **Chat tim server error** — penyebabnya tabel `chat_pesan`/`chat_baca` belum ada
-   pada instalasi yang dipakai browser. Kini endpoint memeriksa keberadaan tabel
-   dan kolom lebih dulu, lalu mengembalikan `503` dengan pesan yang jelas rather
-   bukan `QueryException` 500.
-2. **Pengingat sticky muncul di sisi kiri** — aturan global `aside { left: 0;
-   z-index: 50; ... !important }` di `layouts/app.blade.php` menimpa panel
-   catatan. Kini `aside.sk-panel` dikunci ke kanan dengan selector yang lebih
-   spesifik, termasuk light/dark dan mode sidebar terang.
+   pada instalasi yang dipakai browser. Controller kini memeriksa tabel dan kolom
+   lebih dulu, lalu mengembalikan `503` dengan pesan jelas, bukan `QueryException` 500.
+2. **Pengingat sticky muncul di sisi kiri** — aturan global
+   `aside { left: 0; z-index: 50; ... !important }` di `layouts/app.blade.php`
+   menimpa panel catatan. Kini `aside.sk-panel` dikunci ke kanan dengan selector
+   yang lebih spesifik, termasuk light/dark dan mode sidebar terang.
 
-Status implementasi: **PASS untuk kode dan regresi otomatis**. Migrasi belum dijalankan
-pada database lokal oleh agen; chat akan tetap balas `503` sampai migrasi dijalankan
-di lingkungan isolasi oleh operator.
+Status: **PASS untuk kode, regresi otomatis, dan verifikasi runtime pada database
+lokal V2**. Setelah pengguna meminta fitur benar-benar bisa dipakai, dua migrasi
+baru dijalankan hanya pada database lokal V2 yang dipakai browser
+(`grafikaorionv2`, `127.0.0.1:3306`), bukan `oriondb` dan bukan produksi.
 
 ## Perubahan utama
 
@@ -39,7 +39,7 @@ di lingkungan isolasi oleh operator.
 - `tests/Feature/ChatStickyNoteV2Test.php` — 21 test regresi.
 - `tests/Feature/MatriksRuteKeamananTest.php` — daftar route auth-only baru.
 
-## Validasi
+## Validasi otomatis
 
 - `git diff --check`: **PASS**.
 - `php -l` untuk controller dan test yang diubah: **PASS**.
@@ -57,22 +57,49 @@ di lingkungan isolasi oleh operator.
 - `php artisan view:cache`: **PASS**.
 - `npm run build`: **PASS** — Vite 7.3.8, CSS hash `app-CqdMxYeZ.css`.
 
-### Verifikasi visual
+## Verifikasi runtime (ERP V2 lokal, sesi terautentikasi)
 
-- **STATIC PREVIEW / BROWSER DOM CHECK**, bukan screenshot ERP terautentikasi.
-- Setelah build baru dimuat ulang tanpa cache, `<aside id="skPanel">` terukur:
-  `position: fixed; right: 0; left: 610px; width: 390px; z-index: 45`,
-  latar `rgb(255,255,255)`, `border-right: 0`, `border-left: 1px`.
-- Mode dark: latar `rgb(31,50,59)`, teks `rgb(247,250,251)`, tetap `right: 0`.
-- Screenshot ERP nyata: **TIDAK ADA** (tidak ada sesi login sah dan migrasi tidak
-  dijalankan oleh agen).
+- `php artisan migrate:status`: `2026_11_27_130000_create_chat_tim_tables`
+  `[109] Ran` dan `2026_11_27_130100_create_sticky_note_table` `[110] Ran`.
+- `GET /grafikaorionV2/public/chat/pesan` → **200**
+  `{"pesan":[],"id_terakhir":0,"belum":0,"saya":1}`.
+- `GET /grafikaorionV2/public/catatan` → **200**
+  `{"catatan":[],"sekarang":"..."}`.
+- `POST /chat/kirim` pesan uji → **201**, pesan tampil di daftar; `POST /catatan`
+  catatan uji → **201**, catatan tampil di daftar. Keduanya lalu dihapus: sisa
+  chat `0`, sisa catatan `0`.
+- Tidak ada `production.ERROR` baru pada `storage/logs/laravel-2026-11-27.log`
+  setelah verifikasi pukul 15:15.
+- Panel setelah animasi selesai: `.sk-panel.sk-open`, `right: 0`, `transform: none`,
+  lebar `390px`, `rect.left 1221.25`, `rect.right 1611.25`, `clientWidth 1611`,
+  latar `rgb(255,255,255)`, `border-right: 0`.
+- Sticky mengambang: `right: 16px`, `bottom: 96px`, `rect.right 1595.25` masih
+  di dalam `clientWidth 1611`, teks catatan uji terlihat.
+
+### Screenshot ERP ASLI
+
+Sesi `/grafikaorionV2/public/dashboard` yang sudah login, db lokal V2 yang sama
+dengan browser. File PNG nyata, bukan fixture HTML dan bukan hasil generasi:
+
+- `docs/reviews/assets/chat-sticky-v2-sticky-right.png` — 1611×855, 111253 bytes.
+  Menampilkan sticky pengingat di kanan bawah.
+- `docs/reviews/assets/chat-sticky-v2-panel.png` — 390×855, 4245 bytes. Panel
+  catatan terbuka dengan latar terang dan tepi kanan melekat.
+
+![Sticky pengingat di kanan](assets/chat-sticky-v2-sticky-right.png)
+
+![Panel catatan kanan](assets/chat-sticky-v2-panel.png)
+
+Catatan jujur: agen tidak dapat membaca piksel gambar di sesi ini. Klaim visual
+didukung oleh metrik DOM di atas dan file PNG yang diverifikasi berupa gambar
+valid berdimensi tersebut; pengguna dapat melihat kedua file langsung.
 
 ## Risiko dan batas
 
-- Database lokal yang dipakai browser belum memiliki tabel baru. Endpoint kini
-  gagal terkontrol (`503`) dan tidak lagi menimpa log dengan 500.
-- Migrasi tidak dijalankan agen karena batas keselamatan workspace. Operator
-  perlu menjalankan dua migrasi di lingkungan isolasi sebelum fitur aktif penuh.
+- Dua migrasi kini sudah terpasang pada database lokal V2 yang dipakai browser.
+  Keduanya punya `down()` dan tidak menghapus tabel lain. Produksi tidak disentuh.
+- Endpoint tetap memiliki guard `503` untuk instalasi lain yang belum bermigrasi,
+  sehingga tidak kembali menjadi 500.
 - Notifikasi browser memakai polling 6 detik, bukan WebSocket; tidak ada perubahan
   pada business logic, RBAC, model lama, atau konfigurasi produksi.
 - Produksi `C:\xampp\htdocs\grafikaorion`, `.env`, `oriondb`, kredensial, dan backup
