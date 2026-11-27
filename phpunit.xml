@@ -19,6 +19,11 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- Pin locale uji. Runner CI tidak punya .env, jadi tanpa ini Laravel
+             memakai default 'en' dan seluruh test pesan validasi Bahasa Indonesia
+             gagal walaupun kode aplikasi benar. force=true mencegah nilai
+             lingkungan lokal menimpa pin ini. -->
+        <env name="APP_LOCALE" value="id" force="true"/>
         <!-- Kunci UJI saja (bukan produksi). Diperlukan agar test yang memakai
              enkripsi/sesi dapat berjalan di CI tanpa menyalin .env kantor. -->
         <env name="APP_KEY" value="base64:VgrRka/n+5WvWHDozSPLc6bF2jEXYGYboOZ4pB0jEQ8="/>

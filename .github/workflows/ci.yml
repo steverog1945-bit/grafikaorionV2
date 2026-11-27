@@ -105,9 +105,8 @@ jobs:
     name: Feature tests (MySQL 8)
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # Baseline dulu: hasilnya dilaporkan tanpa memblokir branch. Setelah
-    # suite hijau, hapus baris continue-on-error agar menjadi gate rilis.
-    continue-on-error: true
+    # Setelah akar kegagalan locale/header dump diperbaiki, jadikan gate
+    # rilis yang benar-benar memblokir (bukan sekadar pelaporan).
     services:
       mysql:
         image: mysql:8.0

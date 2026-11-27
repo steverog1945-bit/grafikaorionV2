@@ -72,7 +72,14 @@ class BackupTest extends TestCase
         $this->assertNotNull($log->file_path);
         $this->assertFileExists($log->file_path);
         $this->assertGreaterThan(0, $log->ukuran_bytes);
-        $this->assertStringContainsString('-- MariaDB dump', file_get_contents($log->file_path));
+
+        // CI memakai klien mysqldump MySQL 8 (header "-- MySQL dump"), mesin
+        // lokal memakai MariaDB (header "-- MariaDB dump"). Keduanya valid.
+        $dump = file_get_contents($log->file_path);
+        $this->assertTrue(
+            str_contains($dump, '-- MySQL dump') || str_contains($dump, '-- MariaDB dump'),
+            'File dump harus berasal dari mysqldump MySQL atau MariaDB.'
+        );
     }
 
     public function test_retensi_menghapus_file_lama_melebihi_batas(): void

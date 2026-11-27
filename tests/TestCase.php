@@ -50,6 +50,14 @@ abstract class TestCase extends BaseTestCase
 
     public function createApplication()
     {
+        // Dotenv (ServerConstAdapter) membaca $_SERVER lebih dulu daripada $_ENV.
+        // phpunit.xml mengisi $_ENV, tetapi bila shell/CI punya APP_LOCALE=en,
+        // nilai $_SERVER itu yang menang. Suite ini menguji teks validasi
+        // Bahasa Indonesia, jadi locale harus dipatikan sebelum app boot.
+        $_SERVER['APP_LOCALE'] = 'id';
+        $_ENV['APP_LOCALE'] = 'id';
+        putenv('APP_LOCALE=id');
+
         $app = parent::createApplication();
 
         $config = $app['config'];

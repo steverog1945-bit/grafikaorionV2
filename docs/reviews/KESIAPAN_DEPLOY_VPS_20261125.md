@@ -186,3 +186,32 @@ Verifikasi yang sudah dijalankan:
 Sisa risiko: runner CI memakai MySQL 8 sedangkan verifikasi lokal memakai
 MariaDB 10.4 (port 3307). Perbedaan mode ketat MySQL 8 belum diuji di mesin
 ini; konfirmasi akhir tetap dari re-run GitHub Actions setelah push.
+
+## Re-run #6 (commit dd92b52) — dua akar masalah lagi
+
+Perbaikan `withoutVite()` dan `audit.abandoned` sudah bekerja: job Unit,
+Frontend build, dan Dependency audit hijau. Job Feature masih gagal dengan
+**58 failure**, terbagi dua penyebab yang sama-sama spesifik CI:
+
+1. **Locale uji tidak dipatikan.** Runner tidak punya `.env`, sehingga
+   `app.locale` jatuh ke default `en`. Akibatnya 57 test yang mengharapkan
+   pesan validasi Bahasa Indonesia gagal (`The nama supplier field is
+   required.` vs `Nama supplier wajib diisi.`), termasuk
+   `TerjemahanValidasiTest::test_locale_adalah_indonesia` yang melihat `en`.
+   `phpunit.xml` kini mematikan `APP_LOCALE=id`; `tests/TestCase.php` juga
+   menulis `id` ke `$_SERVER`, `$_ENV`, dan `putenv()` sebelum aplikasi boot,
+   karena `ServerConstAdapter` Dotenv memprioritaskan `$_SERVER` (jadi pin
+   XML saja bisa kalah bila lingkungan shell menetapkan `en`).
+2. **Header dump mysqldump berbeda mesin.** `BackupTest` mengharuskan
+   `-- MariaDB dump`, padahal CI memakai klien MySQL 8 yang menulis
+   `-- MySQL dump`. Test kini menerima salah satu dari keduanya; perilaku
+   backup tidak diubah.
+
+Job juga tidak lagi memakai `continue-on-error: true`, jadi kegagalan Feature
+benar-benar memblokir gate. Verifikasi lokal dengan `APP_LOCALE=en` sengaja
+diset untuk meniru kondisi runner: 126 test terkait (locale, umpan balik,
+backup) **PASS** setelah perbaikan. Hasil suite penuh dicatat di bawah.
+
+Hasil suite penuh terakhir (meniru runner: tanpa `public/build`, `APP_LOCALE=en`,
+MariaDB 10.4 port 3307): **1567 test, 7082 assertion, 15 skipped, exit 0**.
+Sisa perbedaan runner hanya versi MySQL 8 yang sudah diakomodasi `BackupTest`.
