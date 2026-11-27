@@ -6,33 +6,34 @@
     @include('partials.print-style')
     <style>
         /* Daftar kerja dibaca sambil dibagikan ke tim produksi, bukan
-           disimpan - jadi hurufnya dinaikkan dan jaraknya dirapatkan:
-           lebih mudah dibaca, tetapi tetap muat banyak item per lembar. */
-        .print-header { margin-bottom: {{ $format === 'thermal' ? '4px' : '6px' }}; }
-        .divider { margin: {{ $format === 'thermal' ? '2px' : '3px' }} 0; }
+           disimpan. Untuk thermal, jarak atas/bawah nol, line-height dan
+           ukuran huruf diturunkan mengikuti SPK satuan. Format A4 tidak
+           berubah. */
+        .print-header { margin-bottom: {{ $format === 'thermal' ? '0' : '6px' }}; }
+        .divider { margin: {{ $format === 'thermal' ? '0' : '3px' }} 0; }
         .table-compact th, .table-compact td { padding: 1.5px 4px; }
-        .item-daftar { margin-bottom: {{ $format === 'thermal' ? '2px' : '4px' }}; }
+        .item-daftar { margin-bottom: {{ $format === 'thermal' ? '0' : '4px' }}; }
         .item-daftar .nama {
-            font-size: 13px;
+            font-size: {{ $format === 'thermal' ? '12px' : '13px' }};
             font-weight: 500;
-            line-height: {{ $format === 'thermal' ? '1.25' : '1.5' }};
+            line-height: {{ $format === 'thermal' ? '1.15' : '1.5' }};
         }
         .item-daftar .meta {
-            font-size: 12px;
+            font-size: {{ $format === 'thermal' ? '11px' : '12px' }};
             color: var(--ink-600);
-            line-height: {{ $format === 'thermal' ? '1.25' : '1.5' }};
+            line-height: {{ $format === 'thermal' ? '1.15' : '1.5' }};
         }
         /* Qty dan status menempel pada nama file selama masih muat; bila
            tidak muat ia pindah utuh ke baris berikutnya, tidak terpotong
            di tengah. */
         .meta-inline {
-            font-size: {{ $format === 'thermal' ? '12px' : '11.5px' }};
+            font-size: {{ $format === 'thermal' ? '11px' : '11.5px' }};
             font-weight: 400;
             color: var(--ink-600);
             white-space: nowrap;
         }
-        .daftar-table th { font-size: 11.5px; }
-        .daftar-table td { font-size: 13px; }
+        .daftar-table th { font-size: {{ $format === 'thermal' ? '10.5px' : '11.5px' }}; }
+        .daftar-table td { font-size: {{ $format === 'thermal' ? '12px' : '13px' }}; }
         @if($format !== 'thermal')
         /* Daftar kerja A4 selebar kertas (bukan 480px milik struk, dan
            bukan selebar jendela browser - pratinjau harus sama dengan
@@ -52,10 +53,10 @@
 
         {{-- Satu barcode untuk seluruh nota: scan sekali, semua item nota
              langsung terbuka di Monitoring Kasir. --}}
-        <div class="center" style="margin: {{ $format === 'thermal' ? '4px 0 1px' : '6px 0 2px' }};">
+        <div class="center" style="margin: {{ $format === 'thermal' ? '0' : '6px 0 2px' }};">
             <div id="qr-spk-nota" style="display:inline-block"></div>
-            <div style="font-size:{{ $format === 'thermal' ? '11px' : '10px' }}; letter-spacing:0.5px; margin-top:{{ $format === 'thermal' ? '1px' : '2px' }};">TRX{{ $nota->id_transaksi }}</div>
-            <div style="font-size:{{ $format === 'thermal' ? '11px' : '9px' }}; color:var(--color-slate-500);">Scan: semua item nota</div>
+            <div style="font-size:10px; letter-spacing:0.5px; margin-top:{{ $format === 'thermal' ? '0' : '2px' }};">TRX{{ $nota->id_transaksi }}</div>
+            <div style="font-size:{{ $format === 'thermal' ? '10px' : '9px' }}; color:var(--color-slate-500);">Scan: semua item nota</div>
         </div>
 
         <div class="divider"></div>

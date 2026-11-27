@@ -68,7 +68,7 @@ jarak atas/bawah tulisan dirapatkan supaya lebih banyak item muat di kertas 80mm
   yang benar adalah **memperbesar**, bukan mempertebal. Bobot tetap 400/500, letter-spacing tetap normal,
   dan semua teks nota sudah dipaksa hitam pekat sejak sebelumnya.
 - 12px CSS ≈ 9 pt, di batas bawah keterbacaan struk. 13px ≈ 9,75 pt memberi tepi huruf lebih utuh.
-- Tidak ada teks di bawah 11px lagi di jalur thermal.
+- Tidak ada teks di bawah 11px lagi di jalur thermal (sampai permintaan perapatan 27 November 2026 di bawah).
 - 80mm ≈ 302px. Consolas 13px muat ≈39 karakter/baris; 14px cuma ≈36. Karena itu badan dibatasi 13px
   agar nama item (yang memakai ellipsis) tidak makin terpotong.
 
@@ -96,3 +96,41 @@ jarak atas/bawah tulisan dirapatkan supaya lebih banyak item muat di kertas 80mm
 - BLOCKED: akses DB produksi dilarang; tidak ada lingkungan sintetis aktif.
 
 Perlu uji cetak nyata di kertas 80mm oleh operator untuk memastikan panjang struk masih muat dan nama item tidak terlalu banyak terpotong.
+
+## Perapatan lanjutan SPK thermal (27 November 2026)
+
+Permintaan pemilik: line-height SPK thermal lebih mampat, margin atas/bawah dihilangkan,
+dan ukuran font diturunkan 1px. Hanya jalur `thermal` pada dokumen SPK yang berubah;
+nota kasir, ringkasan Jersey, dan format A4/`continuous` tetap seperti semula.
+
+| Bagian | Sebelum | Sesudah |
+|---|---:|---:|
+| Badan SPK thermal | 13px / 1.3 | **12px / 1.2** |
+| Isi tabel, `td` | 13px | **12px** |
+| Header tabel `th` | 11px | **10px** |
+| Nama toko `h1` | 15px | **14px** |
+| Alamat, judul dokumen, badge status, catatan | 11px | **10px** |
+| Daftar kerja — nama/meta/qty inline | 13 / 12 / 12px | **12 / 11 / 11px** |
+| Margin header, divider, paragraf, blok QR | 2–5px | **0** |
+| `line-height` daftar kerja | 1.25 | **1.15** |
+
+- `partials/print-style.blade.php` — blok scoped `body.spk-rapat` diperketat: line-height 1.2,
+  font 12px, semua margin vertikal nol, `print-header img` ikut tanpa margin bawah.
+- `spk/_spk-sheet.blade.php` — blok QR thermal margin `5px 0` → `0`, label TRX 11px → 10px
+  dan margin atasnya nol, caption 11px → 10px.
+- `spk/print-semua.blade.php` — margin header/divider/item/QR thermal nol, nama/meta/qty
+  dan tabel daftar turun 1px, line-height 1.15.
+
+Ukuran font thermal kini sengaja turun ke 12px bertentangan dengan catatan "Alasan" di atas.
+Ini keputusan pemilik, bukan perbaikan keterbacaan; risikonya perlu dicek pada cetakan kertas nyata.
+
+### Validasi perubahan 27 November 2026
+
+- PASS: `git diff --check` bersih; `php artisan view:cache` berhasil.
+- PASS: uji `AksesLengkapDanQrTest|SpkLengkapTest` — 10 test, 55 assertion.
+- PASS: render ERP asli `/spk/1088/print/thermal` — badan `12px/14.4px`, `td 12px`,
+  margin header/divider/paragraf `0`, `h1 14px`, label TRX 10px. Tinggi `.sheet` 476px,
+  turun 86px dari konfigurasi lama (562px) pada lebar 80mm.
+- PASS: render ERP asli `/spk/nota/882/print/thermal` — `.nama 12px/13.8px`,
+  `.meta 11px/12.65px`, margin item `0`; tinggi `.sheet` 360px, turun 40px dari lama (400px).
+- NOT TESTED: cetakan fisik 80mm dan keterbacaan pada printer 1-bit sungguhan.

@@ -187,16 +187,24 @@
 
     /* SPK thermal: baris lebih rapat. Kertas 80mm tiap milimeter berarti
        lebih banyak item yang muat. Sengaja discoped ke halaman yang
-       memasang class .spk-rapat, jadi nota dan Jersey tidak ikut berubah. */
-    body.spk-rapat { line-height: 1.3; }
+       memasang class .spk-rapat, jadi nota dan Jersey tidak ikut berubah.
+       Sesuai permintaan operator: jarak vertikal nol, line-height lebih
+       kecil, dan semua ukuran huruf turun 1px dari ukuran thermal biasa. */
+    body.spk-rapat { line-height: 1.2; font-size: 12px; }
     body.spk-rapat th,
     body.spk-rapat td { padding: 1.5px 4px; }
-    body.spk-rapat p { margin: 2px 0; }
-    body.spk-rapat .print-header { margin-bottom: 5px; }
-    body.spk-rapat .print-header .company-info { margin-top: 2px; line-height: 1.25; }
-    body.spk-rapat .print-header .doc-title { margin-top: 4px; }
-    body.spk-rapat .divider { margin: 2px 0; }
-    body.spk-rapat .catatan { padding-top: 4px; margin-top: 4px; line-height: 1.35; }
+    body.spk-rapat table,
+    body.spk-rapat td { font-size: 12px; }
+    body.spk-rapat th { font-size: 10px; }
+    body.spk-rapat p { margin: 0; }
+    body.spk-rapat .print-header { margin-bottom: 0; }
+    body.spk-rapat .print-header img { margin-bottom: 0; }
+    body.spk-rapat .print-header h1 { font-size: 14px; }
+    body.spk-rapat .print-header .company-info { margin-top: 0; line-height: 1.15; font-size: 10px; }
+    body.spk-rapat .print-header .doc-title { margin-top: 0; font-size: 10px; }
+    body.spk-rapat .status-badge { font-size: 10px; }
+    body.spk-rapat .divider { margin: 0; }
+    body.spk-rapat .catatan { padding-top: 4px; margin-top: 0; line-height: 1.2; font-size: 10px; }
     @endif
 
     /* Badge status. Sebelumnya pil berwarna; sekarang teks biasa

@@ -72,14 +72,14 @@
              tidak perlu endpoint pencarian baru). Dirender client-side
              (JsBarcode) supaya tidak perlu tambahan library PHP baru di
              composer. --}}
-        <div class="center" style="margin: {{ $format === 'thermal' ? '5px 0' : '8px 0' }}; text-align:center;">
+        <div class="center" style="margin: {{ $format === 'thermal' ? '0' : '8px 0' }}; text-align:center;">
             <div id="qr-spk-{{ $detail->id_detail }}" style="display:inline-block"></div>
             {{-- Kode ini dibaca scanner atau diketik ulang manual, jadi
              spacing-nya bukan dekorasi. Diturunkan dari 1px ke 0.5px:
              pada label sepanjang 10px, 1px sudah cukup untuk
              membuat huruf bersenggolan. --}}
-            <div style="font-size:{{ $format === 'thermal' ? '11px' : '10px' }}; letter-spacing:0.5px; margin-top:{{ $format === 'thermal' ? '1px' : '2px' }};">TRX{{ $detail->id_transaksi }}</div>
-            <div style="font-size:{{ $format === 'thermal' ? '11px' : '9px' }}; color:var(--color-slate-500);">Scan dengan kamera HP untuk membuka pembayaran</div>
+            <div style="font-size:10px; letter-spacing:0.5px; margin-top:{{ $format === 'thermal' ? '0' : '2px' }};">TRX{{ $detail->id_transaksi }}</div>
+            <div style="font-size:{{ $format === 'thermal' ? '10px' : '9px' }}; color:var(--color-slate-500);">Scan dengan kamera HP untuk membuka pembayaran</div>
         </div>
 
         @if(ket_ringkas($detail->catatan_produksi) !== '')
