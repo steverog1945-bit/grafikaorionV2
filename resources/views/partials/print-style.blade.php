@@ -58,6 +58,9 @@
     body, .sheet, .sheet table, .sheet td, .sheet th, .sheet p, .sheet div, .sheet span {
         font-family: Consolas, Verdana, "Courier New", monospace !important;
     }
+    {{-- Logo ratakan ke wadah. Tanpa ini, logo berbentuk banner lebar bisa
+         mendorong .sheet melebihi lebar kertas walaupun body sudah 80mm. --}}
+    .print-header img { max-width: 100%; }
     @endif
 
     {{-- Lebar kertas. 'continuous' (kertas sambung / dot-matrix) memakai
@@ -269,17 +272,30 @@
     @media print {
         .no-print { display: none !important; }
         body { padding: 0; }
-        {{-- THERMAL: halaman cetak = ukuran kertasnya sendiri (80mm), margin
-             nol. Tanpa aturan ini, browser mencetak di kertas default (A4)
-             dan nota thermal cuma occupying 80mm di pojok kiri atas - sisa
-             kertas jadi ruang kosong yang ikut ter-simpan ke PDF.
+        {{-- THERMAL: halaman cetak = ukuran kertasnya sendiri (80mm), margin nol.
 
-             "size: 80mm auto" = lebar 80mm, tinggi ikut isi (struk thermal
-             memang kertas kontinu, bukan kertas fixed). --}}
+             PENTING UNTUK FIREFOX: `size: 80mm auto` TIDAK valid menurut
+             grammar @page. Gecko hanya menerima `auto`, satu/<dua> <length>,
+             atau <page-size> + orientasi; mencampur <length> dengan `auto`
+             membuat seluruh deklarasi dibuang. Akibatnya Firefox mengirim
+             job cetak memakai kertas default printer (A4), dan kertas yang
+             keluar salah. Itu yang terjadi di PC kasir ORIONGRAFIKA03.
+
+             Karena itu deklarasi VALID ditulis lebih dulu sebagai fallback:
+             80mm lebar, 200mm tinggi (cukup untuk struk satu lembar). Lalu
+             `80mm auto` tetap dicoba untuk browser yang menerimanya, supaya
+             kertas kontinu tidak ikut ter-feed sampai 200mm. --}}
         @page {
-            size: {{ $format === 'thermal' ? '80mm auto' : 'auto' }};
+            size: {{ $format === 'thermal' ? '80mm 200mm' : 'auto' }};
             margin: 0;
         }
+        @if($format === 'thermal')
+        {{-- Progressive enhancement. Firefox mengabaikan aturan ini karena
+             tidak valid; fallback 80mm x 200mm di atas yang dipakai. --}}
+        @page {
+            size: 80mm auto;
+        }
+        @endif
     }
 </style>
 
