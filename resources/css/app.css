@@ -162,6 +162,12 @@
    ========================================================================== */
 @import "./mobile-ui.css";
 
+/* Chat tim & sticky note: lapisan komponen baru. Diimpor setelah
+   mobile-ui.css supaya aturan layar sempitnya tidak kalah oleh aturan
+   lintas modul; semua selector diawali sk- sehingga tidak mengubah halaman
+   lain. */
+@import "./chat-sticky.css";
+
 /* ==========================================================================
    FORM TYPOGRAPHY - diimpor SETELAH mobile-ui.css supaya aturan tipografi
    isian/label menata ulang nilai yang di-set lapisan mobile tanpa

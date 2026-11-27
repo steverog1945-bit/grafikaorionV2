@@ -1947,6 +1947,12 @@
     </nav>
 </main>
     </div>
+
+    {{-- Chat tim & sticky note: utilitas pribadi untuk semua pengguna yang
+         login. Partial ini memuat @auth sendiri dan menyembunyikan seluruh
+         UI di desktop; diawali sk- supaya tidak menimpa komponen lain. --}}
+    @include('layouts._chat-sticky')
+
     {{-- jQuery dan Select2 dilayani sendiri (lihat catatan aset di <head>).
          Keduanya tidak bisa dipindah ke <head> dengan sembarangan: Select2
          mencari jQuery di window saat dimuat, dan banyak initialization

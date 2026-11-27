@@ -134,6 +134,31 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('/profil/foto', [\App\Http\Controllers\UserController::class, 'hapusFoto'])->name('profil.foto.hapus');
 });
 
+/*
+| Chat tim & sticky note adalah utilitas pribadi untuk SEMUA pengguna yang
+| login. Sengaja ditempatkan di luar grup menu.access: kalau masuk grup itu,
+| path baru yang belum dipetakan akan ditolak fail-closed oleh CheckMenuAccess
+| dan seluruh halaman ERP bisa 403. GET memakai throttle:polling (120/menit,
+| sama seperti /sinyal); POST/PATCH/DELETE memakai throttle.write.
+*/
+Route::middleware(['auth', 'throttle:polling'])->group(function () {
+    Route::get('/chat/pesan', [\App\Http\Controllers\ChatController::class, 'index'])->name('chat.pesan');
+    Route::get('/chat/tujuan', [\App\Http\Controllers\ChatController::class, 'tujuan'])->name('chat.tujuan');
+    Route::get('/catatan', [\App\Http\Controllers\StickyNoteController::class, 'index'])->name('catatan.index');
+    Route::get('/catatan/konsumen', [\App\Http\Controllers\StickyNoteController::class, 'cariKonsumen'])->name('catatan.konsumen');
+    Route::get('/catatan/pesanan', [\App\Http\Controllers\StickyNoteController::class, 'cariPesanan'])->name('catatan.pesanan');
+});
+
+Route::middleware(['auth', 'throttle.write'])->group(function () {
+    Route::post('/chat/kirim', [\App\Http\Controllers\ChatController::class, 'kirim'])->name('chat.kirim');
+    Route::post('/chat/baca', [\App\Http\Controllers\ChatController::class, 'tandaiBaca'])->name('chat.baca');
+    Route::post('/catatan', [\App\Http\Controllers\StickyNoteController::class, 'store'])->name('catatan.store');
+    Route::patch('/catatan/{id}', [\App\Http\Controllers\StickyNoteController::class, 'update'])
+        ->whereNumber('id')->name('catatan.update');
+    Route::delete('/catatan/{id}', [\App\Http\Controllers\StickyNoteController::class, 'destroy'])
+        ->whereNumber('id')->name('catatan.destroy');
+});
+
 // throttle.write hanya menghitung POST/PUT/PATCH/DELETE (lihat
 // App\Http\Middleware\ThrottleWriteRequests), jadi aman dipasang di
 // sini tanpa menyentuh halaman yang memanggil endpoint baca berulang,

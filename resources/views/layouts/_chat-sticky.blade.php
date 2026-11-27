@@ -1,0 +1,1058 @@
+@auth
+@php
+    $skBisaGambar = function_exists('imagecreatefromstring');
+@endphp
+
+<div id="skRail" class="sk-rail" aria-label="Panel chat dan catatan">
+    <button type="button" id="skRailNote" class="sk-rail-btn" title="Catatan &amp; pengingat konsumen" aria-label="Buka catatan konsumen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v8.2L15.2 19.5H5A1.5 1.5 0 0 1 3.5 18V6A1.5 1.5 0 0 1 5 4.5z"/><path d="M14.5 19.5v-5.3h5.2"/><path d="M7.5 9h9M7.5 12.5h5.5"/></svg>
+        <span class="sk-dot" id="skNoteDot" hidden></span>
+    </button>
+    <button type="button" id="skRailChat" class="sk-rail-btn" title="Chat tim" aria-label="Buka chat tim">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 9 9 0 0 1-3.8-.8L4 20.5l1.6-4.2A8 8 0 0 1 4 11.5a8.4 8.4 0 0 1 17 0z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg>
+        <span class="sk-badge" id="skChatBadge" hidden>0</span>
+    </button>
+</div>
+
+<div class="sk-fab-group">
+    <button type="button" id="skFabChat" class="sk-fab" aria-label="Buka chat tim">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 9 9 0 0 1-3.8-.8L4 20.5l1.6-4.2A8 8 0 0 1 4 11.5a8.4 8.4 0 0 1 17 0z"/></svg>
+        <span class="sk-badge" id="skChatFabBadge" hidden>0</span>
+    </button>
+    <button type="button" id="skFabNote" class="sk-fab sk-fab-netral" aria-label="Buka catatan konsumen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v8.2L15.2 19.5H5A1.5 1.5 0 0 1 3.5 18V6A1.5 1.5 0 0 1 5 4.5z"/><path d="M14.5 19.5v-5.3h5.2"/></svg>
+        <span class="sk-dot" id="skNoteFabDot" hidden></span>
+    </button>
+</div>
+
+<aside id="skPanel" class="sk-panel" role="dialog" aria-label="Catatan dan pengingat konsumen" aria-hidden="true" inert>
+    <div class="sk-panel-head">
+        <div>
+            <strong>Catatan Konsumen</strong>
+            <small>Pengingat pribadi, tersimpan di server</small>
+        </div>
+        <div class="sk-aksi">
+            <button type="button" class="sk-icon-btn" id="skNoteBaru" title="Catatan baru" aria-label="Catatan baru">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+            <button type="button" class="sk-icon-btn" id="skPanelTutup" title="Tutup" aria-label="Tutup panel catatan">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+        </div>
+    </div>
+    <div class="sk-panel-body">
+        <form id="skNoteForm" class="sk-note-form" hidden autocomplete="off">
+            <div class="sk-field">
+                <label for="skJudul">Judul pengingat</label>
+                <input id="skJudul" class="sk-input" type="text" maxlength="120" placeholder="Contoh: Banner konsumen selesai jam 15" required>
+            </div>
+            <div class="sk-field">
+                <label for="skIsi">Catatan (opsional)</label>
+                <textarea id="skIsi" class="sk-textarea" maxlength="5000" placeholder="Detail desain, ukuran, hal yang harus dihubungi..."></textarea>
+            </div>
+            <div class="sk-field">
+                <label for="skKonsumen">Konsumen (opsional)</label>
+                <input id="skKonsumen" class="sk-input" type="text" list="skKonsumenList" placeholder="Ketik nama atau nomor HP" autocomplete="off">
+                <datalist id="skKonsumenList"></datalist>
+                <small id="skKonsumenBantu" class="sk-bantu" aria-live="polite"></small>
+            </div>
+            <div class="sk-field">
+                <label for="skPesanan">Pesanan (opsional)</label>
+                <input id="skPesanan" class="sk-input" type="text" list="skPesananList" placeholder="Ketik nomor nota" autocomplete="off">
+                <datalist id="skPesananList"></datalist>
+                <small id="skPesananBantu" class="sk-bantu" aria-live="polite"></small>
+            </div>
+            <div class="sk-form-row">
+                <div class="sk-field">
+                    <label for="skIngatkan">Pengingat</label>
+                    <input id="skIngatkan" class="sk-input" type="datetime-local">
+                </div>
+                <div class="sk-field">
+                    <label for="skWarna">Warna</label>
+                    <select id="skWarna" class="sk-select">
+                        <option value="kuning">Kuning</option>
+                        <option value="hijau">Hijau</option>
+                        <option value="biru">Biru</option>
+                        <option value="merah">Merah</option>
+                        <option value="ungu">Ungu</option>
+                    </select>
+                </div>
+            </div>
+            <label class="sk-centang" for="skSticky">
+                <input id="skSticky" type="checkbox">
+                <span>Sticky (selalu di atas)</span>
+            </label>
+            <div class="sk-baris-tombol">
+                <button type="submit" class="sk-btn" id="skNoteSimpan">Simpan catatan</button>
+                <button type="button" class="sk-btn sk-btn-soft" id="skNoteBatal">Batal</button>
+            </div>
+        </form>
+        <div id="skNoteList" aria-live="polite">
+            <div class="sk-state">Memuat catatan...</div>
+        </div>
+    </div>
+</aside>
+
+<div id="skStickyFloat" class="sk-sticky-float" aria-live="polite"></div>
+
+<div id="skChat" class="sk-chat" role="dialog" aria-label="Chat tim" aria-hidden="true" inert>
+    <div class="sk-chat-head">
+        <div>
+            <strong>Chat Tim</strong>
+            <small>Semua pengguna yang login</small>
+        </div>
+        <div class="sk-aksi">
+            <button type="button" class="sk-icon-btn" id="skChatNotif" title="Aktifkan notifikasi browser" aria-label="Aktifkan notifikasi browser" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 6-3 7-3 7h18s-3-1-3-7"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+            </button>
+            <button type="button" class="sk-icon-btn" id="skChatTutup" title="Tutup chat" aria-label="Tutup chat">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+        </div>
+    </div>
+    <div id="skChatList" class="sk-chat-list" aria-live="polite">
+        <div class="sk-state">Memuat pesan...</div>
+    </div>
+    <button type="button" class="sk-notif-mini" id="skChatNotifMini" hidden></button>
+    <div id="skChatPreview" class="sk-preview" hidden>
+        <img id="skChatPreviewImg" alt="Pratinjau gambar">
+        <button type="button" class="sk-mini" id="skChatPreviewBatal">Hapus gambar</button>
+    </div>
+    <form id="skChatForm" class="sk-chat-form">
+        <select id="skChatTujuan" class="sk-select" title="Tujuan pesan" aria-label="Tujuan pesan"></select>
+        @if($skBisaGambar)
+        <label class="sk-lampiran" title="Lampirkan gambar (JPG/PNG/WebP, maks. 4 MB)" aria-label="Lampirkan gambar">
+            <input type="file" id="skChatGambar" accept="image/jpeg,image/png,image/webp" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.5l-8.6 8.6a6 6 0 0 1-8.5-8.5l8.7-8.7a4 4 0 0 1 5.7 5.7l-8.7 8.7a2 2 0 0 1-2.8-2.8l8-8"/></svg>
+        </label>
+        @endif
+        <textarea id="skChatIsi" rows="1" maxlength="2000" placeholder="Tulis pesan..." aria-label="Isi pesan"></textarea>
+        <button type="submit" class="sk-btn" id="skChatKirim">Kirim</button>
+    </form>
+</div>
+
+<div id="skToast" class="sk-toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+    if (window.__orionChatStickyInit) return;
+    window.__orionChatStickyInit = true;
+
+    var SUMBER = {
+        chat: @json(route('chat.pesan')),
+        kirim: @json(route('chat.kirim')),
+        baca: @json(route('chat.baca')),
+        tujuan: @json(route('chat.tujuan')),
+        catatan: @json(route('catatan.index')),
+        tambahCatatan: @json(route('catatan.store')),
+        konsumen: @json(route('catatan.konsumen')),
+        pesanan: @json(route('catatan.pesanan'))
+    };
+
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    var CSRF = meta ? (meta.getAttribute('content') || '') : '';
+    var $ = function (id) { return document.getElementById(id); };
+
+    function pesanGalat(r, j) {
+        if (j && typeof j.message === 'string' && j.message !== '') return j.message;
+        var errors = j && j.errors;
+        if (errors && typeof errors === 'object') {
+            for (var k in errors) {
+                if (!Object.prototype.hasOwnProperty.call(errors, k)) continue;
+                var v = errors[k];
+                if (Array.isArray(v) && v.length && v[0]) return String(v[0]);
+                if (typeof v === 'string' && v !== '') return v;
+            }
+        }
+        return 'Gagal memuat (' + r.status + ')';
+    }
+
+    function api(url, opsi) {
+        opsi = opsi || {};
+        var method = (opsi.method || 'GET').toUpperCase();
+        if (method !== 'GET' && !CSRF) {
+            return Promise.reject(new Error('Sesi berakhir. Muat ulang halaman sebelum mengirim.'));
+        }
+
+        var kepala = Object.assign({
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest'
+        }, opsi.headers || {});
+        if (method !== 'GET') kepala['X-CSRF-TOKEN'] = CSRF;
+        opsi.headers = kepala;
+        opsi.credentials = 'same-origin';
+
+        return fetch(url, opsi).then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (j) {
+                if (!r.ok) throw new Error(pesanGalat(r, j));
+                return j;
+            });
+        });
+    }
+
+    function toast(teks) {
+        var t = $('skToast');
+        if (!t) return;
+        t.textContent = teks;
+        t.classList.add('sk-tampil');
+        clearTimeout(t.__timer);
+        t.__timer = setTimeout(function () { t.classList.remove('sk-tampil'); }, 4200);
+    }
+
+    function keadaan(wadah, teks, galat) {
+        if (!wadah) return;
+        wadah.textContent = '';
+        var el = document.createElement('div');
+        el.className = 'sk-state' + (galat ? ' sk-state-galat' : '');
+        el.textContent = teks;
+        wadah.appendChild(el);
+    }
+
+    function bersihkanKeadaan(wadah) {
+        if (!wadah) return;
+        var state = wadah.querySelector('.sk-state');
+        if (state) state.remove();
+    }
+
+    var audio = null;
+    function bip() {
+        try {
+            var Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            if (!audio) audio = new Ctx();
+            var os = audio.createOscillator();
+            var gain = audio.createGain();
+            os.connect(gain); gain.connect(audio.destination);
+            os.frequency.value = 880; gain.gain.value = 0.035;
+            os.start(); os.stop(audio.currentTime + 0.09);
+        } catch (e) { /* audio tidak wajib */ }
+    }
+
+    function kabari(judul, isi) {
+        if (!('Notification' in window) || Notification.permission !== 'granted') return;
+        if (document.visibilityState === 'visible') return;
+        try { new Notification(judul, { body: isi || '', tag: 'orion-chat-sticky' }); } catch (e) { /* abaikan */ }
+    }
+
+    /* ---------------- CHAT ---------------- */
+    var chatId = 0;
+    var chatSiap = false;
+    var chatBuka = false;
+    var chatBelum = 0;
+    var chatGagal = false;
+    var sudahRender = {};
+    var pemicuTerakhir = null;
+
+    function setBadge(n) {
+        chatBelum = n;
+        ['skChatBadge', 'skChatFabBadge'].forEach(function (id) {
+            var el = $(id);
+            if (!el) return;
+            el.textContent = n > 99 ? '99+' : String(n);
+            el.hidden = n <= 0;
+        });
+    }
+
+    function sampahPesan(p) {
+        var baris = document.createElement('div');
+        baris.className = 'sk-msg' + (p.saya ? ' sk-mine' : '');
+        baris.dataset.id = p.id;
+
+        var ava = document.createElement('div');
+        ava.className = 'sk-ava';
+        if (p.foto) {
+            var im = document.createElement('img');
+            im.src = p.foto; im.alt = '';
+            ava.appendChild(im);
+        } else {
+            ava.textContent = p.inisial || '?';
+        }
+
+        var wrap = document.createElement('div');
+        wrap.className = 'sk-bubble-wrap';
+
+        if (!p.saya) {
+            var nama = document.createElement('div');
+            nama.className = 'sk-nama';
+            nama.textContent = p.nama || 'Pengguna';
+            wrap.appendChild(nama);
+        }
+        if (p.tujuan && p.tujuan !== 'Semua tim') {
+            var target = document.createElement('div');
+            target.className = 'sk-waktu';
+            target.textContent = '→ ' + p.tujuan;
+            wrap.appendChild(target);
+        }
+
+        var bubble = document.createElement('div');
+        bubble.className = 'sk-bubble';
+        if (p.isi) {
+            var teks = document.createElement('span');
+            teks.textContent = p.isi;
+            bubble.appendChild(teks);
+        }
+        if (p.gambar) {
+            var g = document.createElement('img');
+            g.src = p.gambar;
+            g.alt = 'Gambar dari ' + (p.nama || 'pengguna');
+            g.loading = 'lazy';
+            g.addEventListener('click', function () { window.open(p.gambar, '_blank', 'noopener'); });
+            bubble.appendChild(g);
+        }
+
+        var waktu = document.createElement('div');
+        waktu.className = 'sk-waktu';
+        try {
+            waktu.textContent = new Date(p.waktu).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        } catch (e) { waktu.textContent = ''; }
+
+        wrap.appendChild(bubble);
+        wrap.appendChild(waktu);
+        baris.appendChild(ava);
+        baris.appendChild(wrap);
+
+        return baris;
+    }
+
+    function dekatBawah(el) {
+        return (el.scrollHeight - el.scrollTop - el.clientHeight) < 80;
+    }
+
+    function renderPesan(p, diam) {
+        if (sudahRender[p.id]) return false;
+        sudahRender[p.id] = true;
+        var list = $('skChatList');
+        if (!list) return false;
+        var dekat = dekatBawah(list);
+        bersihkanKeadaan(list);
+        list.appendChild(sampahPesan(p));
+        if (dekat || !diam) list.scrollTop = list.scrollHeight;
+        return true;
+    }
+
+    function muatChat() {
+        if (document.visibilityState !== 'visible') return;
+        var url = SUMBER.chat + (chatId > 0 ? ('?setelah=' + encodeURIComponent(chatId)) : '');
+        api(url).then(function (j) {
+            var daftar = j.pesan || [];
+            var idLama = chatId;
+            chatGagal = false;
+            if (!chatSiap) {
+                chatSiap = true;
+                if (!daftar.length) keadaan($('skChatList'), 'Belum ada pesan. Tulis pesan pertama untuk tim.');
+                if (typeof j.belum === 'number' && j.belum > 0 && !chatBuka) setBadge(j.belum);
+            }
+            daftar.forEach(function (p) {
+                var baru = renderPesan(p, true);
+                chatId = Math.max(chatId, Number(p.id) || 0);
+                if (baru && chatSiap && !p.saya && Number(p.id) > idLama) {
+                    if (!chatBuka) {
+                        setBadge(chatBelum + 1);
+                        tampilGelembung(p);
+                        kabari('Pesan dari ' + (p.nama || 'Tim'), p.isi || 'Mengirim gambar');
+                        bip();
+                    }
+                }
+            });
+            if (chatBuka && chatId > 0) tandaiBaca();
+            if (chatBuka) {
+                var list = $('skChatList');
+                if (list) list.scrollTop = list.scrollHeight;
+            }
+        }).catch(function (e) {
+            if (!chatSiap) {
+                keadaan($('skChatList'), 'Pesan gagal dimuat: ' + e.message + '. Coba muat ulang halaman.', true);
+            } else if (!chatGagal) {
+                chatGagal = true;
+                toast('Chat tidak dapat memuat pesan: ' + e.message);
+            }
+        });
+    }
+
+    var bacaTimer = null;
+    function tandaiBaca() {
+        clearTimeout(bacaTimer);
+        bacaTimer = setTimeout(function () {
+            if (!chatId) return;
+            api(SUMBER.baca, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id_terakhir: chatId })
+            }).catch(function () { /* penandaan gagal tidak mengganggu chat */ });
+        }, 400);
+    }
+
+    var gelembungAktif = null;
+    function tutupGelembung() {
+        if (gelembungAktif) gelembungAktif.remove();
+        gelembungAktif = null;
+    }
+
+    function tampilGelembung(p) {
+        tutupGelembung();
+        var g = document.createElement('button');
+        g.type = 'button';
+        g.className = 'sk-gelembung';
+        var kuat = document.createElement('strong');
+        kuat.textContent = p.nama || 'Pesan baru';
+        var isi = document.createElement('span');
+        isi.textContent = p.isi || 'Mengirim gambar';
+        g.appendChild(kuat); g.appendChild(isi);
+        g.addEventListener('click', function () { tutupGelembung(); bukaChat(); });
+        document.body.appendChild(g);
+        gelembungAktif = g;
+        setTimeout(function () { if (gelembungAktif === g) tutupGelembung(); }, 7000);
+    }
+
+    function bukaChat() {
+        var c = $('skChat');
+        if (!c) return;
+        pemicuTerakhir = document.activeElement;
+        tutupGelembung();
+        c.inert = false;
+        c.classList.add('sk-open');
+        c.setAttribute('aria-hidden', 'false');
+        chatBuka = true;
+        setBadge(0);
+        tandaiBaca();
+        var list = $('skChatList');
+        if (list) list.scrollTop = list.scrollHeight;
+        setTimeout(function () { var i = $('skChatIsi'); if (i) i.focus(); }, 80);
+    }
+
+    function tutupChat() {
+        var c = $('skChat');
+        if (!c) return;
+        c.classList.remove('sk-open');
+        c.setAttribute('aria-hidden', 'true');
+        c.inert = true;
+        chatBuka = false;
+        if (pemicuTerakhir && typeof pemicuTerakhir.focus === 'function') pemicuTerakhir.focus();
+    }
+
+    /* ---------------- CATATAN ---------------- */
+    var catatanData = [];
+    var petaKonsumen = {};
+    var petaPesanan = {};
+    var konsumenId = null;
+    var pesananId = null;
+    var cariTimer = null;
+    var cariPesananTimer = null;
+
+    function kosongkanKonsumen() {
+        konsumenId = null;
+        var input = $('skKonsumen');
+        if (input) input.value = '';
+        var bantu = $('skKonsumenBantu');
+        if (bantu) bantu.textContent = '';
+        var list = $('skKonsumenList');
+        if (list) list.textContent = '';
+        petaKonsumen = {};
+    }
+
+    function kosongkanPesanan() {
+        pesananId = null;
+        var input = $('skPesanan');
+        if (input) input.value = '';
+        var bantu = $('skPesananBantu');
+        if (bantu) bantu.textContent = '';
+        var list = $('skPesananList');
+        if (list) list.textContent = '';
+        petaPesanan = {};
+    }
+
+    function terapkanPesanan(teks) {
+        var p = petaPesanan[teks] || null;
+        pesananId = p ? p.id : null;
+        var bantu = $('skPesananBantu');
+        if (bantu) bantu.textContent = p ? ('Terpilih: ' + p.label) : '';
+        if (p && p.id_konsumen && !konsumenId) {
+            konsumenId = p.id_konsumen;
+            var ki = $('skKonsumen');
+            if (ki) ki.value = p.konsumen || '';
+            var kb = $('skKonsumenBantu');
+            if (kb) kb.textContent = p.konsumen ? ('Dari pesanan: ' + p.konsumen) : '';
+        }
+    }
+
+    function terapkanKonsumen(teks) {
+        var p = petaKonsumen[teks] || null;
+        konsumenId = p ? p.id : null;
+        var bantu = $('skKonsumenBantu');
+        if (bantu) bantu.textContent = p ? ('Terpilih: ' + p.label) : '';
+    }
+
+    function isiDatalist(list, rows, peta, kunci, label) {
+        if (!list) return;
+        list.textContent = '';
+        peta = {};
+        rows.forEach(function (row) {
+            var k = kunci(row);
+            var opt = document.createElement('option');
+            opt.value = k;
+            opt.label = label(row);
+            list.appendChild(opt);
+            peta[k] = row;
+        });
+        return peta;
+    }
+
+    function cariKonsumen(teks) {
+        clearTimeout(cariTimer);
+        var list = $('skKonsumenList');
+        if (!list) return;
+        if (teks.trim().length < 2) { list.textContent = ''; return; }
+        cariTimer = setTimeout(function () {
+            api(SUMBER.konsumen + '?q=' + encodeURIComponent(teks.trim())).then(function (j) {
+                petaKonsumen = isiDatalist(
+                    list,
+                    j.hasil || [],
+                    {},
+                    function (k) { return k.label || (k.nama + ' — ' + (k.telepon || '')); },
+                    function (k) { return k.nama; }
+                );
+            }).catch(function (e) {
+                var bantu = $('skKonsumenBantu');
+                if (bantu) bantu.textContent = 'Pencarian gagal: ' + e.message;
+            });
+        }, 320);
+    }
+
+    function cariPesanan(teks) {
+        clearTimeout(cariPesananTimer);
+        var list = $('skPesananList');
+        if (!list) return;
+        if (teks.trim().length < 2) { list.textContent = ''; return; }
+        cariPesananTimer = setTimeout(function () {
+            api(SUMBER.pesanan + '?q=' + encodeURIComponent(teks.trim())).then(function (j) {
+                petaPesanan = isiDatalist(
+                    list,
+                    j.hasil || [],
+                    {},
+                    function (k) { return k.label || (k.nota + ' — ' + (k.konsumen || '')); },
+                    function (k) { return k.nota; }
+                );
+            }).catch(function (e) {
+                var bantu = $('skPesananBantu');
+                if (bantu) bantu.textContent = 'Pencarian nota gagal: ' + e.message;
+            });
+        }, 320);
+    }
+
+    function terlambat(n) {
+        return !n.selesai && n.ingatkan_pada && new Date(n.ingatkan_pada).getTime() <= Date.now();
+    }
+
+    function waktuRingkas(iso) {
+        if (!iso) return '';
+        try {
+            return new Date(iso).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+        } catch (e) { return ''; }
+    }
+
+    function bukaWa(tautan) {
+        if (!tautan) return;
+        // Dipanggil di dalam user gesture agar popup blocker tidak menolak.
+        var a = document.createElement('a');
+        a.href = tautan;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    }
+
+    function kartuCatatan(n) {
+        var kartu = document.createElement('div');
+        kartu.className = 'sk-card' + (n.selesai ? ' sk-selesai' : '') + (terlambat(n) ? ' sk-terlambat' : '');
+        kartu.dataset.warna = n.warna || 'kuning';
+        kartu.dataset.id = n.id;
+
+        var atas = document.createElement('div');
+        atas.className = 'sk-card-top';
+
+        var cek = document.createElement('button');
+        cek.type = 'button';
+        cek.className = 'sk-cek' + (n.selesai ? ' sk-on' : '');
+        cek.title = n.selesai ? 'Tandai belum selesai' : 'Tandai selesai';
+        cek.setAttribute('aria-label', cek.title);
+        if (n.selesai) {
+            cek.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+        }
+        cek.addEventListener('click', function () { ubahCatatan(n.id, { selesai: !n.selesai }).catch(function () {}); });
+
+        var judul = document.createElement('div');
+        judul.className = 'sk-card-judul';
+        judul.textContent = n.judul || '(tanpa judul)';
+
+        atas.appendChild(cek);
+        atas.appendChild(judul);
+        kartu.appendChild(atas);
+
+        if (n.isi) {
+            var isi = document.createElement('div');
+            isi.className = 'sk-card-isi';
+            isi.textContent = n.isi;
+            kartu.appendChild(isi);
+        }
+
+        var meta = document.createElement('div');
+        meta.className = 'sk-card-meta';
+        if (n.konsumen) {
+            var chip = document.createElement('span');
+            chip.className = 'sk-chip';
+            chip.textContent = n.konsumen;
+            meta.appendChild(chip);
+        }
+        if (n.telepon) {
+            var tel = document.createElement('span');
+            tel.className = 'sk-chip';
+            tel.textContent = n.telepon;
+            meta.appendChild(tel);
+        }
+        if (n.nota) {
+            var notaChip = document.createElement('span');
+            notaChip.className = 'sk-chip';
+            notaChip.textContent = n.nota;
+            meta.appendChild(notaChip);
+        }
+        if (n.ingatkan_pada) {
+            var waktu = document.createElement('span');
+            waktu.className = 'sk-chip' + (terlambat(n) ? ' sk-lewat' : '');
+            waktu.textContent = (terlambat(n) ? 'Terlambat · ' : 'Ingat · ') + waktuRingkas(n.ingatkan_pada);
+            meta.appendChild(waktu);
+        }
+        if (n.sticky) {
+            var pin = document.createElement('span');
+            pin.className = 'sk-chip';
+            pin.textContent = 'Sticky';
+            meta.appendChild(pin);
+        }
+        if (meta.childNodes.length) kartu.appendChild(meta);
+
+        var aksi = document.createElement('div');
+        aksi.className = 'sk-card-aksi';
+        if (n.wa) {
+            var wa = document.createElement('a');
+            wa.className = 'sk-mini sk-utama';
+            wa.href = n.wa;
+            wa.target = '_blank';
+            wa.rel = 'noopener';
+            wa.textContent = 'WhatsApp';
+            aksi.appendChild(wa);
+        }
+        if (n.wa_selesai && !n.selesai) {
+            var cepat = document.createElement('button');
+            cepat.type = 'button';
+            cepat.className = 'sk-mini sk-utama';
+            cepat.textContent = 'Selesai & WA';
+            cepat.title = 'Tandai selesai lalu buka WhatsApp dengan pesan siap kirim';
+            cepat.addEventListener('click', function () {
+                bukaWa(n.wa_selesai);
+                ubahCatatan(n.id, { selesai: true }).catch(function () {});
+            });
+            aksi.appendChild(cepat);
+        }
+        var pinBtn = document.createElement('button');
+        pinBtn.type = 'button';
+        pinBtn.className = 'sk-mini' + (n.sticky ? ' sk-utama' : '');
+        pinBtn.textContent = n.sticky ? 'Lepas Sticky' : 'Jadikan Sticky';
+        pinBtn.addEventListener('click', function () { ubahCatatan(n.id, { is_sticky: !n.sticky }).catch(function () {}); });
+        aksi.appendChild(pinBtn);
+
+        var hapus = document.createElement('button');
+        hapus.type = 'button';
+        hapus.className = 'sk-mini sk-hapus';
+        hapus.textContent = 'Hapus';
+        hapus.addEventListener('click', function () {
+            if (!window.confirm('Hapus catatan "' + (n.judul || '') + '"?')) return;
+            hapusCatatan(n.id);
+        });
+        aksi.appendChild(hapus);
+        kartu.appendChild(aksi);
+
+        return kartu;
+    }
+
+    var WARNA_STICKY = { kuning: '#F2B565', hijau: '#0B7A5F', biru: '#04727E', merah: '#A5501D', ungu: '#3F4F47' };
+
+    function renderStickyFloat() {
+        var wadah = $('skStickyFloat');
+        if (!wadah) return;
+        wadah.textContent = '';
+        var sticky = catatanData.filter(function (n) { return !!n.sticky && !n.selesai; });
+        sticky.forEach(function (n) {
+            var card = document.createElement('div');
+            card.className = 'sk-sticky-card';
+            card.dataset.id = n.id;
+            card.style.borderLeftColor = WARNA_STICKY[n.warna] || WARNA_STICKY.kuning;
+
+            var judul = document.createElement('div');
+            judul.className = 'sk-sticky-judul';
+            judul.textContent = n.judul || '(tanpa judul)';
+            card.appendChild(judul);
+
+            if (n.terlambat) {
+                var telat = document.createElement('span');
+                telat.className = 'sk-chip sk-lewat';
+                telat.textContent = 'Terlambat';
+                card.appendChild(telat);
+            }
+            if (n.isi) {
+                var isi = document.createElement('div');
+                isi.className = 'sk-sticky-isi';
+                isi.textContent = n.isi;
+                card.appendChild(isi);
+            }
+            if (n.nota) {
+                var nota = document.createElement('div');
+                nota.className = 'sk-sticky-isi';
+                nota.textContent = 'Nota: ' + n.nota;
+                card.appendChild(nota);
+            }
+            if (n.konsumen || n.telepon) {
+                var meta = document.createElement('div');
+                meta.className = 'sk-sticky-isi';
+                meta.textContent = [n.konsumen, n.telepon].filter(Boolean).join(' · ');
+                card.appendChild(meta);
+            }
+
+            var aksi = document.createElement('div');
+            aksi.className = 'sk-sticky-aksi';
+            if (n.wa_selesai) {
+                var wa = document.createElement('button');
+                wa.type = 'button';
+                wa.className = 'sk-mini sk-utama';
+                wa.textContent = 'Selesai & WA';
+                wa.addEventListener('click', function () {
+                    bukaWa(n.wa_selesai);
+                    ubahCatatan(n.id, { selesai: true }).catch(function () {});
+                });
+                aksi.appendChild(wa);
+            }
+            var lepas = document.createElement('button');
+            lepas.type = 'button';
+            lepas.className = 'sk-mini';
+            lepas.textContent = 'Lepas Sticky';
+            lepas.addEventListener('click', function () { ubahCatatan(n.id, { is_sticky: false }).catch(function () {}); });
+            aksi.appendChild(lepas);
+
+            var selesai = document.createElement('button');
+            selesai.type = 'button';
+            selesai.className = 'sk-mini';
+            selesai.textContent = 'Tandai selesai';
+            selesai.addEventListener('click', function () { ubahCatatan(n.id, { selesai: true }).catch(function () {}); });
+            aksi.appendChild(selesai);
+            card.appendChild(aksi);
+            wadah.appendChild(card);
+        });
+    }
+
+    function renderCatatan() {
+        var wadah = $('skNoteList');
+        if (!wadah) return;
+        wadah.textContent = '';
+        renderStickyFloat();
+        if (!catatanData.length) {
+            keadaan(wadah, 'Belum ada catatan. Tekan + untuk menambah pengingat konsumen.');
+            return;
+        }
+        catatanData.forEach(function (n) { wadah.appendChild(kartuCatatan(n)); });
+    }
+
+    function muatCatatan() {
+        if (document.visibilityState !== 'visible') return;
+        api(SUMBER.catatan).then(function (j) {
+            catatanData = j.catatan || [];
+            renderCatatan();
+            cekPengingat();
+        }).catch(function (e) {
+            keadaan($('skNoteList'), 'Catatan gagal dimuat: ' + e.message + '. Coba muat ulang halaman.', true);
+        });
+    }
+
+    function cekPengingat() {
+        var kunci = 'orion_sk_ingat';
+        var sudah = [];
+        try { sudah = JSON.parse(localStorage.getItem(kunci) || '[]'); } catch (e) { sudah = []; }
+        if (!Array.isArray(sudah)) sudah = [];
+        var berubah = false;
+
+        catatanData.forEach(function (n) {
+            if (!terlambat(n)) return;
+            if (sudah.indexOf(n.id) >= 0) return;
+            sudah.push(n.id);
+            berubah = true;
+            var konsumenTeks = n.konsumen
+                ? ('Konsumen: ' + n.konsumen + (n.telepon ? ' · ' + n.telepon : ''))
+                : (n.isi || '');
+            toast('Pengingat: ' + (n.judul || 'Catatan') + (n.telepon ? ' · ' + n.telepon : ''));
+            kabari('Pengingat: ' + (n.judul || 'Catatan'), konsumenTeks);
+            bip();
+        });
+
+        if (berubah) {
+            try { localStorage.setItem(kunci, JSON.stringify(sudah.slice(-200))); } catch (e) {}
+        }
+
+        var ada = catatanData.some(terlambat);
+        ['skNoteDot', 'skNoteFabDot'].forEach(function (id) {
+            var el = $(id);
+            if (el) el.hidden = !ada;
+        });
+    }
+
+    function gantiCatatanDiData(n) {
+        for (var i = 0; i < catatanData.length; i++) {
+            if (catatanData[i].id === n.id) { catatanData[i] = n; return; }
+        }
+        catatanData.unshift(n);
+    }
+
+    function ubahCatatan(id, data) {
+        return api(SUMBER.catatan + '/' + id, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        }).then(function (j) {
+            gantiCatatanDiData(j.catatan);
+            renderCatatan();
+            cekPengingat();
+            return j;
+        }).catch(function (e) {
+            toast('Gagal memperbarui catatan: ' + e.message);
+            throw e;
+        });
+    }
+
+    function hapusCatatan(id) {
+        api(SUMBER.catatan + '/' + id, { method: 'DELETE' }).then(function () {
+            catatanData = catatanData.filter(function (n) { return n.id !== id; });
+            renderCatatan();
+            cekPengingat();
+        }).catch(function (e) { toast('Gagal menghapus catatan: ' + e.message); });
+    }
+
+    function bukaCatatan() {
+        var p = $('skPanel');
+        if (!p) return;
+        pemicuTerakhir = document.activeElement;
+        p.inert = false;
+        p.classList.add('sk-open');
+        p.setAttribute('aria-hidden', 'false');
+        muatCatatan();
+        setTimeout(function () { var j = $('skJudul'); if (j && !$('skNoteForm').hidden) j.focus(); }, 80);
+    }
+
+    function tutupCatatan() {
+        var p = $('skPanel');
+        if (!p) return;
+        p.classList.remove('sk-open');
+        p.setAttribute('aria-hidden', 'true');
+        p.inert = true;
+        if (pemicuTerakhir && typeof pemicuTerakhir.focus === 'function') pemicuTerakhir.focus();
+    }
+
+    /* ---------------- INISIALISASI ---------------- */
+    function siapkan() {
+        var pasang = function (id, fn) { var el = $(id); if (el) el.addEventListener('click', fn); };
+        pasang('skRailNote', bukaCatatan);
+        pasang('skFabNote', bukaCatatan);
+        pasang('skRailChat', bukaChat);
+        pasang('skFabChat', bukaChat);
+        pasang('skPanelTutup', tutupCatatan);
+        pasang('skChatTutup', tutupChat);
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape') return;
+            if (chatBuka) { tutupChat(); return; }
+            var p = $('skPanel');
+            if (p && p.classList.contains('sk-open')) tutupCatatan();
+        });
+
+        var form = $('skNoteForm');
+        var baru = $('skNoteBaru');
+        var batal = $('skNoteBatal');
+        if (baru && form) baru.addEventListener('click', function () {
+            form.hidden = !form.hidden;
+            if (!form.hidden) { var j = $('skJudul'); if (j) j.focus(); }
+        });
+        if (batal && form) batal.addEventListener('click', function () {
+            form.hidden = true;
+            form.reset();
+            kosongkanKonsumen();
+            kosongkanPesanan();
+        });
+
+        var inputKonsumen = $('skKonsumen');
+        if (inputKonsumen) {
+            inputKonsumen.addEventListener('input', function () {
+                terapkanKonsumen(inputKonsumen.value);
+                cariKonsumen(inputKonsumen.value);
+            });
+            inputKonsumen.addEventListener('change', function () { terapkanKonsumen(inputKonsumen.value); });
+        }
+
+        var inputPesanan = $('skPesanan');
+        if (inputPesanan) {
+            inputPesanan.addEventListener('input', function () {
+                terapkanPesanan(inputPesanan.value);
+                cariPesanan(inputPesanan.value);
+            });
+            inputPesanan.addEventListener('change', function () { terapkanPesanan(inputPesanan.value); });
+        }
+
+        if (form) form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var judulEl = $('skJudul');
+            var tombol = $('skNoteSimpan');
+            if (!judulEl || !tombol) return;
+            var judul = (judulEl.value || '').trim();
+            if (!judul) { judulEl.focus(); return; }
+
+            var ingat = (($('skIngatkan') && $('skIngatkan').value) || '').trim();
+            if (ingat) ingat = ingat.replace('T', ' ');
+            if (ingat && ingat.length === 16) ingat += ':00';
+
+            tombol.disabled = true;
+            api(SUMBER.tambahCatatan, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    judul: judul,
+                    isi: (($('skIsi') && $('skIsi').value) || '').trim() || null,
+                    warna: ($('skWarna') && $('skWarna').value) || 'kuning',
+                    id_konsumen: konsumenId,
+                    id_transaksi: pesananId,
+                    ingatkan_pada: ingat || null,
+                    is_sticky: !!($('skSticky') && $('skSticky').checked)
+                })
+            }).then(function (j) {
+                catatanData.unshift(j.catatan);
+                renderCatatan();
+                cekPengingat();
+                form.reset();
+                kosongkanKonsumen();
+                kosongkanPesanan();
+                form.hidden = true;
+                toast('Catatan disimpan.');
+            }).catch(function (err) { toast('Gagal menyimpan catatan: ' + err.message); })
+              .then(function () { tombol.disabled = false; });
+        });
+
+        var chatForm = $('skChatForm');
+        var chatIsi = $('skChatIsi');
+        var chatGambar = $('skChatGambar'); // null bila GD tidak aktif
+        var preview = $('skChatPreview');
+        var previewImg = $('skChatPreviewImg');
+
+        if (chatGambar && previewImg) chatGambar.addEventListener('change', function () {
+            var f = chatGambar.files && chatGambar.files[0];
+            if (!f) { preview.hidden = true; return; }
+            try { previewImg.src = URL.createObjectURL(f); } catch (e) {}
+            preview.hidden = false;
+        });
+
+        var previewBatal = $('skChatPreviewBatal');
+        if (previewBatal) previewBatal.addEventListener('click', function () {
+            if (chatGambar) chatGambar.value = '';
+            if (previewImg) previewImg.src = '';
+            if (preview) preview.hidden = true;
+        });
+
+        if (chatIsi) chatIsi.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (chatForm) chatForm.requestSubmit(); }
+        });
+
+        if (chatForm && chatIsi) chatForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var isi = (chatIsi.value || '').trim();
+            var f = chatGambar && chatGambar.files ? chatGambar.files[0] : null;
+            if (!isi && !f) return;
+
+            var fd = new FormData();
+            if (isi) fd.append('isi', isi);
+            if (f) fd.append('gambar', f);
+            var tujuanSelect = $('skChatTujuan');
+            var tujuan = (tujuanSelect && tujuanSelect.value) || 'all';
+            if (tujuan.indexOf('role:') === 0) fd.append('id_role_target', tujuan.slice(5));
+            else if (tujuan.indexOf('user:') === 0) fd.append('id_penerima', tujuan.slice(5));
+
+            var tombol = $('skChatKirim');
+            tombol.disabled = true;
+            api(SUMBER.kirim, { method: 'POST', body: fd }).then(function (j) {
+                renderPesan(j.pesan, false);
+                chatId = Math.max(chatId, Number(j.pesan.id) || 0);
+                chatIsi.value = '';
+                chatIsi.style.height = '';
+                if (chatGambar) chatGambar.value = '';
+                if (previewImg) previewImg.src = '';
+                if (preview) preview.hidden = true;
+                setBadge(0);
+                tandaiBaca();
+            }).catch(function (err) { toast('Gagal mengirim pesan: ' + err.message); })
+              .then(function () { tombol.disabled = false; });
+        });
+
+        var notifBtn = $('skChatNotif');
+        if (notifBtn) {
+            if (!('Notification' in window)) {
+                notifBtn.hidden = true;
+            } else if (Notification.permission === 'default') {
+                notifBtn.hidden = false;
+                notifBtn.addEventListener('click', function () {
+                    try {
+                        Notification.requestPermission().then(function (p) {
+                            if (p === 'granted') { notifBtn.hidden = true; toast('Notifikasi browser aktif.'); }
+                            else { toast('Izin notifikasi ditolak.'); }
+                        });
+                    } catch (e) { toast('Browser ini tidak mendukung notifikasi.'); }
+                });
+            } else {
+                notifBtn.hidden = true;
+            }
+        }
+
+        var notifMini = $('skChatNotifMini');
+        if (notifMini) notifMini.addEventListener('click', function () {
+            notifMini.hidden = true;
+            bukaChat();
+        });
+
+        var selTujuan = $('skChatTujuan');
+        if (selTujuan) {
+            api(SUMBER.tujuan).then(function (j) {
+                selTujuan.textContent = '';
+                (j.tujuan || []).forEach(function (t) {
+                    var o = document.createElement('option');
+                    o.value = t.tipe === 'role' ? ('role:' + t.id) : (t.tipe === 'user' ? ('user:' + t.id) : 'all');
+                    o.textContent = t.label;
+                    selTujuan.appendChild(o);
+                });
+            }).catch(function (e) {
+                var o = document.createElement('option');
+                o.value = 'all';
+                o.textContent = 'Semua tim (daftar tujuan gagal dimuat)';
+                selTujuan.appendChild(o);
+                toast('Daftar tujuan chat gagal dimuat: ' + e.message);
+            });
+        }
+
+        muatChat();
+        muatCatatan();
+        setInterval(muatChat, 6000);
+        setInterval(muatCatatan, 30000);
+
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'visible') { muatChat(); muatCatatan(); }
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', siapkan);
+    } else {
+        siapkan();
+    }
+})();
+</script>
+@endauth

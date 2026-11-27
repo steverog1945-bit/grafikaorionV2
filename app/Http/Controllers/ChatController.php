@@ -1,0 +1,349 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ChatBaca;
+use App\Models\ChatPesan;
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+/**
+ * Chat internal antar pengguna yang login.
+ *
+ * Real-time memakai polling ringan (bukan WebSocket): klien memanggil
+ * GET /chat/pesan?setelah={id} setiap beberapa detik. Endpoint baca tidak
+ * dihitung throttle tulis.
+ *
+ * Keamanan gambar: berkas tidak pernah disimpan apa adanya. Isinya didekode
+ * dengan GD, dibatasi dimensi/jumlah piksel, lalu ditulis ulang sebagai JPEG.
+ * Bila GD tidak aktif, klien menyembunyikan tombol lampiran dan server
+ * mengembalikan 422 yang jelas - bukan fatal error 500.
+ */
+class ChatController extends Controller
+{
+    private const MAKS_PESAN = 2000;
+
+    private const MAKS_DIMENSI = 6000;
+
+    /** 6000x6000 = 36 juta piksel dan sering membuat PHP kehabisan memori. */
+    private const MAKS_PIKSEL = 12_000_000;
+
+    private const LEBAR_SIMPAN = 1280;
+
+    public function index(Request $request): JsonResponse
+    {
+        if (! $this->siap()) {
+            return $this->belumSiap('chat');
+        }
+
+        $userId = (int) $request->user()->id_user;
+        $setelah = max(0, (int) $request->query('setelah', 0));
+
+        $dasar = ChatPesan::with(['pengirim.karyawan', 'penerima.karyawan', 'roleTarget']);
+        $this->batasiUntukUser($dasar, $request->user());
+
+        if ($setelah > 0) {
+            $pesan = (clone $dasar)->where('id_pesan', '>', $setelah)
+                ->orderBy('id_pesan')
+                ->limit(50)
+                ->get();
+        } else {
+            $pesan = (clone $dasar)->orderByDesc('id_pesan')
+                ->limit(50)
+                ->get()
+                ->sortBy('id_pesan')
+                ->values();
+        }
+
+        $balasan = [
+            'pesan' => $pesan->map(fn (ChatPesan $p) => $this->bentuk($p, $userId))->values(),
+            'id_terakhir' => (int) (optional($pesan->last())->id_pesan ?? $setelah),
+        ];
+
+        if ($setelah === 0) {
+            $terakhirBaca = (int) (ChatBaca::where('id_user', $userId)->value('id_pesan_terakhir') ?? 0);
+
+            // Hitungan "belum" memakai filter yang SAMA dengan daftar pesan.
+            // Tanpa ini badge bisa menghitung pesan pribadi/role yang bahkan
+            // tidak boleh dilihat pengguna bersangkutan.
+            $belum = ChatPesan::query()
+                ->where('id_pesan', '>', $terakhirBaca)
+                ->where('id_pengirim', '!=', $userId);
+            $this->batasiUntukUser($belum, $request->user());
+
+            $balasan['belum'] = (int) $belum->count();
+            $balasan['saya'] = $userId;
+        }
+
+        return response()->json($balasan);
+    }
+
+    public function kirim(Request $request): JsonResponse
+    {
+        if (! $this->siap()) {
+            return $this->belumSiap('chat');
+        }
+
+        $data = $request->validate([
+            'isi' => ['nullable', 'string', 'max:' . self::MAKS_PESAN],
+            'gambar' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:4096'],
+            'id_penerima' => ['nullable', 'integer', 'exists:users,id_user'],
+            'id_role_target' => ['nullable', 'integer', 'exists:roles,id_role'],
+        ]);
+
+        $isi = trim((string) ($data['isi'] ?? ''));
+        if ($isi !== '') {
+            // Buang karakter kendali yang tidak terlihat; newline/tab tetap.
+            $isi = trim((string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $isi));
+        }
+
+        if ($isi === '' && ! $request->hasFile('gambar')) {
+            return response()->json(['message' => 'Tulis pesan atau lampirkan gambar.'], 422);
+        }
+
+        if (! empty($data['id_penerima']) && ! empty($data['id_role_target'])) {
+            return response()->json(['message' => 'Pilih salah satu tujuan: akun atau role.'], 422);
+        }
+
+        if (! empty($data['id_penerima']) && (int) $data['id_penerima'] === (int) $request->user()->id_user) {
+            return response()->json(['message' => 'Tidak bisa mengirim pesan ke diri sendiri.'], 422);
+        }
+
+        $gambar = null;
+        if ($request->hasFile('gambar')) {
+            if (! function_exists('imagecreatefromstring')) {
+                return response()->json([
+                    'message' => 'Lampiran gambar belum aktif di server ini (ekstensi GD tidak tersedia). Kirim pesan teks saja.',
+                ], 422);
+            }
+
+            $gambar = $this->simpanGambar($request->file('gambar'));
+            if ($gambar === null) {
+                return response()->json([
+                    'message' => 'Gambar tidak bisa dibaca. Simpan ulang sebagai JPG/PNG/WebP lalu coba lagi.',
+                ], 422);
+            }
+        }
+
+        try {
+            $pesan = ChatPesan::create([
+                'id_pengirim' => (int) $request->user()->id_user,
+                'id_penerima' => $data['id_penerima'] ?? null,
+                'id_role_target' => $data['id_role_target'] ?? null,
+                'isi' => $isi !== '' ? $isi : null,
+                'gambar' => $gambar,
+            ]);
+        } catch (\Throwable $e) {
+            // Berkas sudah tersimpan lebih dulu; jangan tinggalkan orphan.
+            if ($gambar !== null) {
+                Storage::disk('public')->delete($gambar);
+            }
+
+            return response()->json(['message' => 'Pesan gagal disimpan. Coba lagi.'], 500);
+        }
+
+        ChatBaca::updateOrCreate(
+            ['id_user' => (int) $request->user()->id_user],
+            ['id_pesan_terakhir' => (int) $pesan->id_pesan, 'diperbarui_pada' => now()],
+        );
+
+        $pesan->refresh()->load('pengirim.karyawan');
+
+        return response()->json(['pesan' => $this->bentuk($pesan, (int) $request->user()->id_user)], 201);
+    }
+
+    public function tandaiBaca(Request $request): JsonResponse
+    {
+        if (! $this->siap()) {
+            return $this->belumSiap('chat');
+        }
+
+        $data = $request->validate([
+            'id_terakhir' => ['required', 'integer', 'min:0'],
+        ]);
+
+        $id = min((int) $data['id_terakhir'], (int) (ChatPesan::max('id_pesan') ?? 0));
+
+        ChatBaca::updateOrCreate(
+            ['id_user' => (int) $request->user()->id_user],
+            ['id_pesan_terakhir' => $id, 'diperbarui_pada' => now()],
+        );
+
+        return response()->json(['id_terakhir' => $id]);
+    }
+
+    public function tujuan(Request $request): JsonResponse
+    {
+        $roles = Role::orderBy('nama_role')->get(['id_role', 'nama_role'])
+            ->map(fn (Role $r) => ['tipe' => 'role', 'id' => (int) $r->id_role, 'label' => 'Role: ' . $r->nama_role]);
+
+        $users = User::with('karyawan')
+            ->where('id_user', '!=', (int) $request->user()->id_user)
+            ->orderBy('id_user')
+            ->get()
+            ->map(function (User $u) {
+                $nama = optional($u->karyawan)->nama_karyawan ?? $u->username ?? 'Pengguna';
+
+                return ['tipe' => 'user', 'id' => (int) $u->id_user, 'label' => 'Akun: ' . $nama];
+            });
+
+        return response()->json([
+            'tujuan' => collect([['tipe' => 'all', 'id' => 0, 'label' => 'Semua tim']])
+                ->concat($roles)
+                ->concat($users)
+                ->values(),
+        ]);
+    }
+
+    /**
+     * Instalasi yang belum menjalankan migrasi tidak boleh menghasilkan 500.
+     * Cek tabel dan kolom yang dipakai endpoint, termasuk instalasi sebagian.
+     */
+    private function siap(): bool
+    {
+        return Schema::hasTable('chat_pesan')
+            && Schema::hasTable('chat_baca')
+            && Schema::hasColumn('chat_pesan', 'id_pengirim')
+            && Schema::hasColumn('chat_pesan', 'id_penerima')
+            && Schema::hasColumn('chat_pesan', 'id_role_target')
+            && Schema::hasColumn('chat_pesan', 'isi')
+            && Schema::hasColumn('chat_pesan', 'gambar')
+            && Schema::hasColumn('chat_pesan', 'dibuat_pada')
+            && Schema::hasColumn('chat_baca', 'id_user')
+            && Schema::hasColumn('chat_baca', 'id_pesan_terakhir')
+            && Schema::hasColumn('chat_baca', 'diperbarui_pada');
+    }
+
+    private function belumSiap(string $fitur): JsonResponse
+    {
+        return response()->json([
+            'message' => 'Fitur ' . $fitur . ' belum aktif pada instalasi ini. Hubungi administrator untuk menjalankan migrasi di lingkungan isolasi.',
+        ], 503);
+    }
+
+    /** @return array<string,mixed> */
+    private function bentuk(ChatPesan $pesan, int $userId): array
+    {
+        $nama = optional(optional($pesan->pengirim)->karyawan)->nama_karyawan
+            ?? optional($pesan->pengirim)->username
+            ?? 'Pengguna';
+
+        $tujuanLabel = 'Semua tim';
+        if ($pesan->id_penerima) {
+            $tujuanLabel = 'Akun: ' . (optional(optional($pesan->penerima)->karyawan)->nama_karyawan
+                ?? optional($pesan->penerima)->username ?? 'Pengguna');
+        } elseif ($pesan->id_role_target) {
+            $tujuanLabel = 'Role: ' . (optional($pesan->roleTarget)->nama_role ?? 'Role');
+        }
+
+        return [
+            'id' => (int) $pesan->id_pesan,
+            'id_user' => (int) $pesan->id_pengirim,
+            'nama' => $nama,
+            'tujuan' => $tujuanLabel,
+            'foto' => optional($pesan->pengirim)->foto_profil
+                ? asset('storage/profil/' . $pesan->pengirim->foto_profil)
+                : null,
+            'inisial' => mb_strtoupper(mb_substr($nama, 0, 1)),
+            'isi' => $pesan->isi,
+            'gambar' => $pesan->gambar ? asset('storage/' . $pesan->gambar) : null,
+            'waktu' => optional($pesan->dibuat_pada)->toIso8601String(),
+            'saya' => (int) $pesan->id_pengirim === $userId,
+        ];
+    }
+
+    /** Admin melihat semua pesan; pengguna lain hanya broadcast/DM/role-nya. */
+    private function batasiUntukUser(Builder $query, $user): void
+    {
+        if (optional($user->role)->nama_role === 'Administrator') {
+            return;
+        }
+
+        $me = (int) $user->id_user;
+        $role = (int) $user->id_role;
+
+        $query->where(function ($q) use ($me, $role) {
+            $q->where(function ($q2) {
+                $q2->whereNull('id_penerima')->whereNull('id_role_target');
+            })->orWhere('id_penerima', $me)->orWhere('id_role_target', $role);
+        });
+    }
+
+    private function simpanGambar(UploadedFile $file): ?string
+    {
+        if (! function_exists('imagecreatefromstring')) {
+            return null;
+        }
+
+        $lama = @getimagesize($file->getRealPath());
+        if (! $lama) {
+            return null;
+        }
+
+        $tipe = (int) ($lama[2] ?? 0);
+        if (! in_array($tipe, [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
+            return null;
+        }
+
+        [$lebar, $tinggi] = [(int) $lama[0], (int) $lama[1]];
+        if ($lebar < 1 || $tinggi < 1
+            || $lebar > self::MAKS_DIMENSI || $tinggi > self::MAKS_DIMENSI
+            || ($lebar * $tinggi) > self::MAKS_PIKSEL) {
+            return null;
+        }
+
+        $mentah = @file_get_contents($file->getRealPath());
+        if ($mentah === false) {
+            return null;
+        }
+
+        try {
+            $sumber = @imagecreatefromstring($mentah);
+            if (! $sumber) {
+                return null;
+            }
+
+            $skala = min(1, self::LEBAR_SIMPAN / max($lebar, $tinggi));
+            $baruLebar = max(1, (int) round($lebar * $skala));
+            $baruTinggi = max(1, (int) round($tinggi * $skala));
+
+            $tujuan = imagecreatetruecolor($baruLebar, $baruTinggi);
+            if (! $tujuan) {
+                imagedestroy($sumber);
+
+                return null;
+            }
+
+            // Latar putih supaya PNG transparan tidak menjadi hitam saat jadi JPEG.
+            imagefilledrectangle($tujuan, 0, 0, $baruLebar, $baruTinggi, imagecolorallocate($tujuan, 255, 255, 255));
+            imagecopyresampled($tujuan, $sumber, 0, 0, 0, 0, $baruLebar, $baruTinggi, $lebar, $tinggi);
+            imagedestroy($sumber);
+
+            ob_start();
+            $jadi = imagejpeg($tujuan, null, 82);
+            $biner = ob_get_clean();
+            imagedestroy($tujuan);
+
+            if (! $jadi || ! is_string($biner) || strlen($biner) < 100) {
+                return null;
+            }
+
+            $path = 'chat/' . Str::random(40) . '.jpg';
+
+            return Storage::disk('public')->put($path, $biner) ? $path : null;
+        } catch (\Throwable $e) {
+            if (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+
+            return null;
+        }
+    }
+}

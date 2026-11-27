@@ -134,6 +134,19 @@ class MatriksRuteKeamananTest extends TestCase
             // Foto profil sendiri (milik akun pengguna, tidak perlu izin menu).
             'POST /profil/foto',
             'DELETE /profil/foto',
+            // Chat tim & sticky note: utilitas pribadi untuk semua akun login.
+            // Tetap di luar menu.access supaya tidak ada 403 fail-closed;
+            // semua endpoint memakai middleware auth + throttle.
+            'GET /chat/pesan',
+            'GET /chat/tujuan',
+            'GET /catatan',
+            'GET /catatan/konsumen',
+            'GET /catatan/pesanan',
+            'POST /chat/kirim',
+            'POST /chat/baca',
+            'POST /catatan',
+            'PATCH /catatan/{id}',
+            'DELETE /catatan/{id}',
         ];
         $ditemukan = array_map(fn ($b) => preg_replace('/ \[.*\]$/', '', $b), $terbuka);
         $asing = array_values(array_filter($ditemukan, fn ($b) => !in_array($b, $harapan, true) && !str_starts_with($b, 'GET /storage') && $b !== 'PUT /storage/{path}' && !str_starts_with($b, 'GET /api/') && !str_starts_with($b, 'POST /api/')));
