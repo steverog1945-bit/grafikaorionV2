@@ -235,3 +235,11 @@ yang sama, jadi langkah `composer audit` kini diulang maksimal 3 kali **hanya**
 bila keluarannya mengandung pola jaringan sementara (`could not be downloaded`,
 502/503/504, timeout, reset). Advisory sungguhan tetap exit nonzero dan
 menggagalkan job.
+
+## Verifikasi akhir HEAD 53ee523
+
+- Run #12 (`sync/xampp-hybrid-t4a-20261116`): https://github.com/steverog1945-bit/grafikaorionV2/actions/runs/45936303727
+- Run #13 (`release/vps-20261125`): https://github.com/steverog1945-bit/grafikaorionV2/actions/runs/45936302123
+
+Keduanya **completed successfully** dengan lima job hijau. Retry audit tidak
+terpakai secara berlebihan (hanya menangani 502 sesaat); tidak ada annotation error.
