@@ -156,3 +156,33 @@ Indonesia) sehingga `selisihDariCatatan()` membaca `"0,7"` sebagai `7.0`, dan `F
 - Branch rilis dibuat dari HEAD yang sama; `main` V2 tetap 155 commit di belakang dan tidak diubah.
 - `release/vps-20261125` adalah titik deploy yang dapat diulang; perbarui dengan push fast-forward
   setelah perbaikan berikutnya.
+
+## Perbaikan kegagalan GitHub Actions (run #5, commit e09b90c)
+
+Dua job gagal dan penyebabnya sudah teridentifikasi dari log run:
+
+1. **Dependency audit - exit 1.** `composer audit` melaporkan dua paket
+   *abandoned* (`dragon-code/contracts`, `dragon-code/support`) yang dibawa
+   `laravel-lang/locales`. Keduanya bukan kerentanan keamanan, hanya status
+   paket. `composer.json` kini memakai `config.audit.abandoned = "report"`
+   sehingga status tetap terlihat di log tanpa menggagalkan gate.
+   Verifikasi lokal: `composer audit` -> exit 0, `composer validate` -> valid.
+2. **Feature tests (MySQL 8) - exit 2.** Ratusan error (catatan log berhenti
+   di nomor #198) berakar pada satu hal:
+   `public/build/manifest.json` tidak ada karena job Feature tidak menjalankan
+   `npm run build`, sehingga setiap view ber-`@vite` melempar
+   `ViteManifestNotFoundException` dan respons 200 berubah 500.
+   `tests/TestCase.php` kini memanggil `$this->withoutVite()` di `setUp()`,
+   jadi suite tidak lagi bergantung pada artefak build. Kelengkapan manifest
+   tetap dijaga job **Frontend build** (`test -s public/build/manifest.json`).
+
+Verifikasi yang sudah dijalankan:
+
+- Seluruh Feature suite **tanpa** folder `public/build` (meniru runner CI):
+  **1567 test, 7082 assertion, 15 skipped, PASS** (`feature-ci-sim.log`).
+- `LandingPageLoginAccessTest` + `PwaTest` tanpa `public/build`: 37 test PASS.
+- Unit suite dan `npm run build` tetap hijau.
+
+Sisa risiko: runner CI memakai MySQL 8 sedangkan verifikasi lokal memakai
+MariaDB 10.4 (port 3307). Perbedaan mode ketat MySQL 8 belum diuji di mesin
+ini; konfirmasi akhir tetap dari re-run GitHub Actions setelah push.

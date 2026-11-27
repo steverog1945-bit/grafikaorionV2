@@ -35,6 +35,19 @@ abstract class TestCase extends BaseTestCase
      */
     private const FORBIDDEN_DB_FRAGMENTS = ['oriondb'];
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // public/build tidak di-commit (hasil `npm run build`), jadi runner
+        // yang hanya menjalankan PHPUnit - termasuk CI - tidak punya
+        // manifest Vite. Tanpa ini setiap view ber-@vite melempar
+        // ViteManifestNotFoundException dan test status 200 berubah 500.
+        // Yang diuji adalah perilaku aplikasi, bukan hasil kompilasi aset;
+        // kelengkapan manifest tetap dijaga job "Frontend build" di CI.
+        $this->withoutVite();
+    }
+
     public function createApplication()
     {
         $app = parent::createApplication();
