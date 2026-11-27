@@ -25,16 +25,26 @@
 
         <div class="divider"></div>
 
-        <table class="info-titik">
-            @if($format === 'thermal')
-            <tr><td class="l">Nama File</td><td class="t">:</td><td>{{ $detail->nama_file }}</td></tr>
-            <tr><td class="l">Produk</td><td class="t">:</td><td>{{ $detail->nama_produk }}</td></tr>
+        @if($format === 'thermal')
+        {{-- Ukuran yang ditampilkan adalah luas hasil hitung (m2), bukan
+             panjang x lebar mentah yang diketik operator. Baris lama belum
+             punya qty_hitung, jadi dihitung ulang dari ukuran tersimpan. --}}
+        @php
+            $luasCetak = (float) ($detail->qty_hitung ?? 0);
+            if ($luasCetak <= 0) {
+                $luasCetak = ((float) $detail->p_ukuran * (float) $detail->l_ukuran / 10000) * (float) $detail->qty;
+            }
+        @endphp
+        <div class="identitas-kerja">
+            <div class="judul">{{ $detail->nama_file }}</div>
+            <div class="baris"><span class="label">Produk</span><span class="nilai">{{ $detail->nama_produk }}</span></div>
             @if($detail->metode_hitung === 'ukuran')
-            <tr><td class="l">Ukuran</td><td class="t">:</td><td>{{ angka($detail->p_ukuran, 4) }} x {{ angka($detail->l_ukuran, 4) }} cm</td></tr>
+            <div class="baris"><span class="label">Luas hitung</span><span class="nilai">{{ angka($luasCetak, 2) }} m&sup2;</span></div>
             @endif
-            <tr><td class="l">Qty Order</td><td class="t">:</td><td>{{ angka($detail->qty, 4) }}</td></tr>
-            <tr><td class="l">Qty Cetak</td><td class="t">:</td><td>{{ $detail->qty_cetak ?? '-' }}</td></tr>
-            @else
+            <div class="baris"><span class="label">Qty order / cetak</span><span class="nilai">{{ angka($detail->qty, 4) }} / {{ $detail->qty_cetak ?? '-' }}</span></div>
+        </div>
+        @else
+        <table class="info-titik">
             <tr><td>Nama File</td><td class="right">{{ $detail->nama_file }}</td></tr>
             <tr><td>Produk</td><td class="right">{{ $detail->nama_produk }}</td></tr>
             @if($detail->metode_hitung === 'ukuran')
@@ -42,7 +52,10 @@
             @endif
             <tr><td>Qty Order</td><td class="right">{{ angka($detail->qty, 4) }}</td></tr>
             <tr><td>Qty Cetak</td><td class="right">{{ $detail->qty_cetak ?? '-' }}</td></tr>
-            @endif
+        </table>
+        @endif
+
+        <table class="info-titik">
             @foreach($finishingItems as $fin)
             <tr><td colspan="{{ $format === 'thermal' ? 3 : 2 }}" style="font-weight:500; padding-top:6px;">Finishing: {{ $fin->nama_finishing }} ({{ $fin->status_finishing }}){{ $fin->metode_hitung === 'quantity' && $fin->qty_pakai ? ' x ' . angka((float) $fin->qty_pakai, 2) : '' }}{{ $fin->catatan ? ' - ' . $fin->catatan : '' }}</td></tr>
             @endforeach

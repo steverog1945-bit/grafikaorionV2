@@ -205,6 +205,32 @@
     body.spk-rapat .status-badge { font-size: 10px; }
     body.spk-rapat .divider { margin: 0; }
     body.spk-rapat .catatan { padding-top: 4px; margin-top: 0; line-height: 1.2; font-size: 10px; }
+
+    /* Identitas kerja SPK thermal. Nama file berdiri sebagai judul, produk dan
+       luas hasil hitung mengikuti sebagai baris pendek. Ukuran p x l yang
+       diketik operator sengaja tidak dipakai di sini. */
+    body.spk-rapat .identitas-kerja {
+        border-left: 2px solid currentColor;
+        padding-left: 6px;
+        margin: 0 0 2px;
+        line-height: 1.2;
+    }
+    body.spk-rapat .identitas-kerja .judul {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--ink-900);
+        word-break: break-word;
+    }
+    body.spk-rapat .identitas-kerja .baris {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 6px;
+        font-size: 10px;
+        line-height: 1.15;
+    }
+    body.spk-rapat .identitas-kerja .label { color: var(--ink-600); white-space: nowrap; }
+    body.spk-rapat .identitas-kerja .nilai { color: var(--ink-900); text-align: right; word-break: break-word; }
     @endif
 
     /* Badge status. Sebelumnya pil berwarna; sekarang teks biasa
