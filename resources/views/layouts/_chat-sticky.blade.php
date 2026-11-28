@@ -105,6 +105,10 @@
             <small>Anggota tim aktif</small>
         </div>
         <div class="sk-aksi">
+            <button type="button" class="sk-icon-btn" id="skChatSuara" title="Matikan suara notifikasi" aria-label="Matikan suara notifikasi" aria-pressed="true">
+                <svg class="sk-suara-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+                <svg class="sk-suara-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M16 9l5 6M21 9l-5 6"/></svg>
+            </button>
             <button type="button" class="sk-icon-btn" id="skChatNotif" title="Aktifkan notifikasi browser" aria-label="Aktifkan notifikasi browser" hidden>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 6-3 7-3 7h18s-3-1-3-7"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
             </button>
@@ -236,18 +240,67 @@
     }
 
     var audio = null;
-    function bip() {
+    var suaraAktif = true;
+    var suaraTerakhir = 0;
+    try { suaraAktif = localStorage.getItem('sk_suara_notifikasi') !== '0'; } catch (e) {}
+
+    function siapkanAudio() {
         try {
             var Ctx = window.AudioContext || window.webkitAudioContext;
-            if (!Ctx) return;
+            if (!Ctx) return null;
             if (!audio) audio = new Ctx();
-            var os = audio.createOscillator();
-            var gain = audio.createGain();
-            os.connect(gain); gain.connect(audio.destination);
-            os.frequency.value = 880; gain.gain.value = 0.035;
-            os.start(); os.stop(audio.currentTime + 0.09);
-        } catch (e) { /* audio tidak wajib */ }
+            if (audio.state === 'suspended' && audio.resume) audio.resume();
+            return audio;
+        } catch (e) { return null; }
     }
+
+    // Autoplay diblokir sampai ada interaksi. Buka AudioContext pada interaksi pertama.
+    ['pointerdown', 'keydown'].forEach(function (ev) {
+        document.addEventListener(ev, function sekali() {
+            siapkanAudio();
+            document.removeEventListener(ev, sekali);
+        }, { passive: true });
+    });
+
+    function bunyiNotifikasi(jenis) {
+        if (!suaraAktif) return;
+        var ctx = siapkanAudio();
+        if (!ctx) return;
+        var sekarang = Date.now();
+        if (sekarang - suaraTerakhir < 700) return;
+        suaraTerakhir = sekarang;
+        var nada = jenis === 'catatan' ? [523, 659] : [659, 880];
+        var mulai = ctx.currentTime;
+        nada.forEach(function (freq, i) {
+            try {
+                var os = ctx.createOscillator();
+                var gain = ctx.createGain();
+                var t = mulai + i * 0.13;
+                os.type = 'sine';
+                os.frequency.value = freq;
+                gain.gain.setValueAtTime(0.0001, t);
+                gain.gain.exponentialRampToValueAtTime(0.09, t + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+                os.connect(gain); gain.connect(ctx.destination);
+                os.start(t); os.stop(t + 0.18);
+            } catch (e) { /* audio tidak wajib */ }
+        });
+    }
+
+    function bip() { bunyiNotifikasi('chat'); }
+
+    function perbaruiTombolSuara() {
+        var b = $('skChatSuara');
+        if (!b) return;
+        b.setAttribute('aria-pressed', suaraAktif ? 'true' : 'false');
+        b.title = suaraAktif ? 'Matikan suara notifikasi' : 'Aktifkan suara notifikasi';
+        b.setAttribute('aria-label', b.title);
+        var on = b.querySelector('.sk-suara-on');
+        var off = b.querySelector('.sk-suara-off');
+        if (on) on.style.display = suaraAktif ? '' : 'none';
+        if (off) off.style.display = suaraAktif ? 'none' : '';
+    }
+    perbaruiTombolSuara();
 
     function kabari(judul, isi) {
         if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -1038,7 +1091,7 @@
                 : (n.isi || '');
             toast('Pengingat: ' + (n.judul || 'Catatan') + (n.telepon ? ' · ' + n.telepon : ''));
             kabari('Pengingat: ' + (n.judul || 'Catatan'), konsumenTeks);
-            bip();
+            bunyiNotifikasi('catatan');
         });
 
         if (berubah) {
@@ -1201,6 +1254,61 @@
         var previewBerkasNama = $('skChatPreviewBerkasNama');
         var previewBerkasUkuran = $('skChatPreviewBerkasUkuran');
         var BERKAS_SAH = /\.(pdf|docx|xlsx|pptx|txt)$/i;
+        var GAMBAR_SAH = /^image\/(jpeg|png|webp)$/i;
+        var BATAS_GAMBAR = 4 * 1024 * 1024;
+        var chatPanel = $('skChat');
+
+        function terapkanGambarTempel(file) {
+            if (!chatGambar || !previewImg) {
+                toast('Lampiran gambar tidak aktif di server ini.');
+                return;
+            }
+            if (!GAMBAR_SAH.test(file.type || '')) {
+                toast('Gambar yang ditempel harus JPG, PNG, atau WebP.');
+                return;
+            }
+            if (file.size > BATAS_GAMBAR) {
+                toast('Ukuran gambar maksimal 4 MB.');
+                return;
+            }
+            var ekstensi = file.type === 'image/png' ? 'png' : (file.type === 'image/webp' ? 'webp' : 'jpg');
+            var nama = 'tempelan-' + Date.now() + '.' + ekstensi;
+            var gambar = file;
+            try {
+                gambar = new File([file], nama, { type: file.type, lastModified: Date.now() });
+                var dt = new DataTransfer();
+                dt.items.add(gambar);
+                chatGambar.files = dt.files;
+            } catch (e) {
+                toast('Browser ini belum mendukung tempel gambar ke lampiran. Simpan gambar lalu pilih berkasnya.');
+                return;
+            }
+            kosongkanBerkas();
+            try { previewImg.src = URL.createObjectURL(gambar); } catch (e) {}
+            preview.hidden = false;
+            toast('Gambar ditempel. Klik Kirim untuk mengirim.');
+        }
+
+        if (chatPanel) chatPanel.addEventListener('paste', function (e) {
+            var dt = e.clipboardData || (e.originalEvent && e.originalEvent.clipboardData);
+            if (!dt) return;
+            var items = dt.items || [];
+            for (var i = 0; i < items.length; i++) {
+                var item = items[i];
+                if (item.kind === 'file' && /^image\//i.test(item.type || '')) {
+                    var file = item.getAsFile ? item.getAsFile() : null;
+                    if (!file) continue;
+                    e.preventDefault();
+                    terapkanGambarTempel(file);
+                    return;
+                }
+            }
+            var files = dt.files || [];
+            if (files.length && /^image\//i.test(files[0].type || '')) {
+                e.preventDefault();
+                terapkanGambarTempel(files[0]);
+            }
+        });
 
         function kosongkanGambar() {
             if (chatGambar) chatGambar.value = '';
@@ -1314,6 +1422,15 @@
                 notifBtn.hidden = true;
             }
         }
+
+        var suaraBtn = $('skChatSuara');
+        if (suaraBtn) suaraBtn.addEventListener('click', function () {
+            suaraAktif = !suaraAktif;
+            try { localStorage.setItem('sk_suara_notifikasi', suaraAktif ? '1' : '0'); } catch (e) {}
+            perbaruiTombolSuara();
+            if (suaraAktif) bunyiNotifikasi('chat');
+            toast(suaraAktif ? 'Suara notifikasi aktif.' : 'Suara notifikasi dimatikan.');
+        });
 
         var notifMini = $('skChatNotifMini');
         if (notifMini) notifMini.addEventListener('click', function () {
