@@ -1,6 +1,9 @@
 @auth
 @php
     $skBisaGambar = function_exists('imagecreatefromstring');
+    // Kompatibilitas: view cache lama masih mereferensikan variabel ini.
+    // Lampiran kini selalu tersedia di komposer, jadi nilainya selalu true.
+    $skBisaBerkas = true;
 @endphp
 
 <div id="skRail" class="sk-rail" aria-label="Panel chat dan catatan">

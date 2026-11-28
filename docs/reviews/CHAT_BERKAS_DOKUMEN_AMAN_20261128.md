@@ -78,6 +78,15 @@ Controller tetap menjaga kompatibilitas: bila kolom belum ada, unggah dokumen
 mendapat 503 dengan pesan jelas, sementara pesan teks tetap terkirim. Ikon juga
 diubah ke simbol dokumen dengan tanda `+` agar mudah dibedakan dari ikon gambar.
 
+**Insiden view cache (28 November 2026, 11.02):** setelah variabel dihapus,
+permintaan yang masih memakai Blade terkompilasi lama menimbulkan
+`Undefined variable $skBisaBerkas`. Kompilasi ulang
+(`php artisan view:clear && php artisan view:cache`) menghilangkan referensi
+tersebut. Sebagai pengaman saat deploy, variabel `$skBisaBerkas = true`
+didefinisikan kembali di komposer supaya view cache lama pun tidak error; nilai
+true membuat ikon tetap tampil. Log aplikasi tidak mencatat error ini lagi
+setelah perbaikan.
+
 ### Skenario yang diuji
 
 1. PDF sah tersimpan di disk privat (bukan `public`), nama file acak, dan diunduh sebagai attachment dengan `nosniff`.
