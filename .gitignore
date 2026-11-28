@@ -48,6 +48,8 @@ ib_logfile*
 *.7z
 *.rar
 # Alat lokal (paket skill pihak ketiga, skrip pribadi) bukan bagian aplikasi.
+/.graphify/
+/*/.graphify/
 /.agents/
 /.claude/skills/
 /anti-slop-main/

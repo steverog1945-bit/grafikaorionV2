@@ -1,0 +1,25 @@
+# Rahasia dan artefak lokal: jangan pernah masuk graf
+.env
+.env.*
+*.key
+*.pem
+*.crt
+*.pfx
+id_rsa*
+*.sql
+*.gz
+*.zip
+
+# Dependensi, hasil build, dan data uji
+vendor/
+node_modules/
+public/build/
+public/grafikaorionV2/
+storage/
+bootstrap/cache/
+docs/reviews/assets/
+tools/monitoring-agent/
+
+# Metadata VCS dan log
+.git/
+*.log
