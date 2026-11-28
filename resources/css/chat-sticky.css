@@ -540,6 +540,16 @@ aside.sk-panel a:hover {
 .sk-waktu { font-size: 10px; color: var(--text-tertiary, #5F7167); margin-top: 3px; }
 .sk-msg.sk-mine .sk-waktu { text-align: right; }
 .sk-bubble img { display: block; max-width: 220px; max-height: 220px; border-radius: 10px; cursor: zoom-in; }
+.sk-bubble .sk-file {
+    display: block;
+    margin-top: 4px;
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    overflow-wrap: anywhere;
+}
+.sk-file-ukuran { display: block; margin-top: 2px; font-size: 10px; opacity: 0.75; }
 .sk-aksi-pesan { display: flex; justify-content: flex-end; gap: 5px; margin-top: 3px; }
 .sk-msg:not(.sk-mine) .sk-aksi-pesan { justify-content: flex-start; }
 .sk-aksi-pesan .sk-mini { min-height: 24px; padding: 2px 8px; font-size: 10px; }
@@ -597,6 +607,10 @@ aside.sk-panel a:hover {
 .sk-preview { display: flex; align-items: center; gap: 8px; padding: 0 10px 8px; }
 .sk-preview[hidden] { display: none; }
 .sk-preview img { width: 46px; height: 46px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-primary, #E2EAE4); }
+.sk-file-chip { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+.sk-file-chip svg { width: 22px; height: 22px; flex: 0 0 auto; }
+.sk-file-nama { min-width: 0; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-file-chip .sk-file-ukuran { margin: 0; white-space: nowrap; }
 .sk-notif-mini {
     margin: 0 10px 8px;
     padding: 8px 10px;

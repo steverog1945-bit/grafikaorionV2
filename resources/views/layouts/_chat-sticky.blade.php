@@ -1,6 +1,10 @@
 @auth
 @php
     $skBisaGambar = function_exists('imagecreatefromstring');
+    $skBisaBerkas = \Illuminate\Support\Facades\Schema::hasTable('chat_pesan')
+        && \Illuminate\Support\Facades\Schema::hasColumns('chat_pesan', [
+            'berkas', 'berkas_nama', 'berkas_mime', 'berkas_ukuran', 'berkas_hash',
+        ]);
 @endphp
 
 <div id="skRail" class="sk-rail" aria-label="Panel chat dan catatan">
@@ -118,6 +122,16 @@
         <img id="skChatPreviewImg" alt="Pratinjau gambar">
         <button type="button" class="sk-mini" id="skChatPreviewBatal">Hapus gambar</button>
     </div>
+    @if($skBisaBerkas)
+    <div id="skChatPreviewBerkas" class="sk-preview" hidden>
+        <div class="sk-file-chip">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/><path d="M9 12h6M9 15.5h4"/></svg>
+            <span class="sk-file-nama" id="skChatPreviewBerkasNama"></span>
+            <small class="sk-file-ukuran" id="skChatPreviewBerkasUkuran"></small>
+        </div>
+        <button type="button" class="sk-mini" id="skChatPreviewBerkasBatal">Hapus file</button>
+    </div>
+    @endif
     <form id="skChatForm" class="sk-chat-form">
         <div class="sk-chat-meta">
             <select id="skChatTujuan" class="sk-select" data-typography-preserve title="Tujuan pesan" aria-label="Tujuan pesan"></select>
@@ -125,6 +139,12 @@
             <label class="sk-lampiran" title="Lampirkan gambar (JPG/PNG/WebP, maks. 4 MB)" aria-label="Lampirkan gambar">
                 <input type="file" id="skChatGambar" accept="image/jpeg,image/png,image/webp" hidden>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.5l-8.6 8.6a6 6 0 0 1-8.5-8.5l8.7-8.7a4 4 0 0 1 5.7 5.7l-8.7 8.7a2 2 0 0 1-2.8-2.8l8-8"/></svg>
+            </label>
+            @endif
+            @if($skBisaBerkas)
+            <label class="sk-lampiran" title="Lampirkan file dokumen (PDF, DOCX, XLSX, PPTX, TXT; maks. 10 MB)" aria-label="Lampirkan file dokumen">
+                <input type="file" id="skChatBerkas" accept=".pdf,.docx,.xlsx,.pptx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/><path d="M9 12h6M9 15.5h4"/></svg>
             </label>
             @endif
         </div>
@@ -251,6 +271,13 @@
     var stickyBuka = false;
     var pemicuTerakhir = null;
 
+    function formatUkuran(n) {
+        n = Number(n) || 0;
+        if (n >= 1048576) return (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
+        if (n >= 1024) return Math.round(n / 1024) + ' KB';
+        return n + ' B';
+    }
+
     function setBadge(n) {
         chatBelum = n;
         ['skChatBadge', 'skChatFabBadge'].forEach(function (id) {
@@ -348,6 +375,20 @@
             g.loading = 'lazy';
             g.addEventListener('click', function () { window.open(p.gambar, '_blank', 'noopener'); });
             bubble.appendChild(g);
+        }
+        if (p.berkas) {
+            var tautan = document.createElement('a');
+            tautan.className = 'sk-file';
+            tautan.href = p.berkas.url;
+            tautan.rel = 'noopener';
+            tautan.setAttribute('download', '');
+            tautan.title = 'Unduh ' + p.berkas.nama;
+            tautan.textContent = p.berkas.nama;
+            var ukuran = document.createElement('span');
+            ukuran.className = 'sk-file-ukuran';
+            ukuran.textContent = formatUkuran(p.berkas.ukuran);
+            bubble.appendChild(tautan);
+            bubble.appendChild(ukuran);
         }
 
         var waktu = document.createElement('div');
@@ -503,7 +544,7 @@
                         if (!chatBuka) {
                             setBadge(chatBelum + 1);
                             tampilGelembung(p);
-                            kabari('Pesan dari ' + (p.nama || 'Tim'), p.isi || 'Mengirim gambar');
+                            kabari('Pesan dari ' + (p.nama || 'Tim'), p.isi || (p.berkas ? 'Mengirim file' : 'Mengirim gambar'));
                             bip();
                         }
                     }
@@ -567,7 +608,7 @@
         var kuat = document.createElement('strong');
         kuat.textContent = p.nama || 'Pesan baru';
         var isi = document.createElement('span');
-        isi.textContent = p.isi || 'Mengirim gambar';
+        isi.textContent = p.isi || (p.berkas ? 'Mengirim file' : 'Mengirim gambar');
         g.appendChild(kuat); g.appendChild(isi);
         g.addEventListener('click', function () { tutupGelembung(); bukaChat(); });
         document.body.appendChild(g);
@@ -1160,20 +1201,57 @@
         var chatGambar = $('skChatGambar'); // null bila GD tidak aktif
         var preview = $('skChatPreview');
         var previewImg = $('skChatPreviewImg');
+        var chatBerkas = $('skChatBerkas');
+        var previewBerkas = $('skChatPreviewBerkas');
+        var previewBerkasNama = $('skChatPreviewBerkasNama');
+        var previewBerkasUkuran = $('skChatPreviewBerkasUkuran');
+        var BERKAS_SAH = /\.(pdf|docx|xlsx|pptx|txt)$/i;
+
+        function kosongkanGambar() {
+            if (chatGambar) chatGambar.value = '';
+            if (previewImg) previewImg.src = '';
+            if (preview) preview.hidden = true;
+        }
+
+        function kosongkanBerkas() {
+            if (chatBerkas) chatBerkas.value = '';
+            if (previewBerkasNama) previewBerkasNama.textContent = '';
+            if (previewBerkasUkuran) previewBerkasUkuran.textContent = '';
+            if (previewBerkas) previewBerkas.hidden = true;
+        }
 
         if (chatGambar && previewImg) chatGambar.addEventListener('change', function () {
             var f = chatGambar.files && chatGambar.files[0];
-            if (!f) { preview.hidden = true; return; }
+            if (!f) { if (preview) preview.hidden = true; return; }
+            kosongkanBerkas();
             try { previewImg.src = URL.createObjectURL(f); } catch (e) {}
             preview.hidden = false;
         });
 
-        var previewBatal = $('skChatPreviewBatal');
-        if (previewBatal) previewBatal.addEventListener('click', function () {
-            if (chatGambar) chatGambar.value = '';
-            if (previewImg) previewImg.src = '';
-            if (preview) preview.hidden = true;
+        if (chatBerkas) chatBerkas.addEventListener('change', function () {
+            var f = chatBerkas.files && chatBerkas.files[0];
+            if (!f) { if (previewBerkas) previewBerkas.hidden = true; return; }
+            if (!BERKAS_SAH.test(f.name || '')) {
+                kosongkanBerkas();
+                toast('Jenis berkas tidak diizinkan. Gunakan PDF, DOCX, XLSX, PPTX, atau TXT.');
+                return;
+            }
+            if (f.size > 10 * 1024 * 1024) {
+                kosongkanBerkas();
+                toast('Ukuran berkas maksimal 10 MB.');
+                return;
+            }
+            kosongkanGambar();
+            if (previewBerkasNama) previewBerkasNama.textContent = f.name;
+            if (previewBerkasUkuran) previewBerkasUkuran.textContent = formatUkuran(f.size);
+            if (previewBerkas) previewBerkas.hidden = false;
         });
+
+        var previewBatal = $('skChatPreviewBatal');
+        if (previewBatal) previewBatal.addEventListener('click', kosongkanGambar);
+
+        var previewBerkasBatal = $('skChatPreviewBerkasBatal');
+        if (previewBerkasBatal) previewBerkasBatal.addEventListener('click', kosongkanBerkas);
 
         var BATAS_TINGGI_CHAT = 112;
         function ukurChat() {
@@ -1196,11 +1274,13 @@
             e.preventDefault();
             var isi = (chatIsi.value || '').trim();
             var f = chatGambar && chatGambar.files ? chatGambar.files[0] : null;
-            if (!isi && !f) return;
+            var bf = chatBerkas && chatBerkas.files ? chatBerkas.files[0] : null;
+            if (!isi && !f && !bf) return;
 
             var fd = new FormData();
             if (isi) fd.append('isi', isi);
             if (f) fd.append('gambar', f);
+            if (bf) fd.append('berkas', bf);
             var tujuanSelect = $('skChatTujuan');
             var tujuan = (tujuanSelect && tujuanSelect.value) || 'all';
             if (tujuan.indexOf('role:') === 0) fd.append('id_role_target', tujuan.slice(5));
@@ -1213,9 +1293,8 @@
                 chatId = Math.max(chatId, Number(j.pesan.id) || 0);
                 chatIsi.value = '';
                 ukurChat();
-                if (chatGambar) chatGambar.value = '';
-                if (previewImg) previewImg.src = '';
-                if (preview) preview.hidden = true;
+                kosongkanGambar();
+                kosongkanBerkas();
                 setBadge(0);
                 tandaiBaca();
             }).catch(function (err) { toast('Gagal mengirim pesan: ' + err.message); })

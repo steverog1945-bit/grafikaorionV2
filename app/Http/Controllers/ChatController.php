@@ -6,6 +6,7 @@ use App\Models\ChatBaca;
 use App\Models\ChatPesan;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\ChatBerkas;
 use App\Support\Izin;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -103,6 +104,7 @@ class ChatController extends Controller
         $data = $request->validate([
             'isi' => ['nullable', 'string', 'max:' . self::MAKS_PESAN],
             'gambar' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:4096'],
+            'berkas' => ['nullable', 'file', 'max:' . ChatBerkas::MAKS_KB],
             'id_penerima' => $penerimaRule,
             'id_role_target' => ['nullable', 'integer', 'exists:roles,id_role'],
         ]);
@@ -113,8 +115,12 @@ class ChatController extends Controller
             $isi = trim((string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $isi));
         }
 
-        if ($isi === '' && ! $request->hasFile('gambar')) {
-            return response()->json(['message' => 'Tulis pesan atau lampirkan gambar.'], 422);
+        if ($isi === '' && ! $request->hasFile('gambar') && ! $request->hasFile('berkas')) {
+            return response()->json(['message' => 'Tulis pesan atau lampirkan berkas.'], 422);
+        }
+
+        if ($request->hasFile('gambar') && $request->hasFile('berkas')) {
+            return response()->json(['message' => 'Pilih satu lampiran: gambar atau berkas dokumen.'], 422);
         }
 
         if (! empty($data['id_penerima']) && ! empty($data['id_role_target'])) {
@@ -141,18 +147,54 @@ class ChatController extends Controller
             }
         }
 
+        $berkas = null;
+        if ($request->hasFile('berkas')) {
+            if (! $this->bisaBerkas()) {
+                return response()->json([
+                    'message' => 'Lampiran dokumen belum aktif pada instalasi ini. Hubungi administrator untuk menjalankan migrasi di lingkungan isolasi.',
+                ], 503);
+            }
+
+            $galat = ChatBerkas::periksa($request->file('berkas'));
+            if ($galat !== null) {
+                return response()->json(['message' => $galat], 422);
+            }
+
+            $berkas = ChatBerkas::simpan($request->file('berkas'));
+            if ($berkas === null) {
+                return response()->json([
+                    'message' => 'Berkas gagal disimpan. Coba pilih ulang berkasnya.',
+                ], 422);
+            }
+        }
+
         try {
-            $pesan = ChatPesan::create([
+            $atribut = [
                 'id_pengirim' => (int) $request->user()->id_user,
                 'id_penerima' => $data['id_penerima'] ?? null,
                 'id_role_target' => $data['id_role_target'] ?? null,
                 'isi' => $isi !== '' ? $isi : null,
                 'gambar' => $gambar,
-            ]);
+            ];
+
+            // Instalasi lama tanpa migrasi lampiran tetap bisa mengirim pesan
+            // teks: kolom berkas hanya ikut bila benar-benar ada.
+            if ($this->bisaBerkas()) {
+                $atribut['berkas'] = $berkas['path'] ?? null;
+                $atribut['berkas_nama'] = $berkas['nama'] ?? null;
+                $atribut['berkas_mime'] = $berkas['mime'] ?? null;
+                $atribut['berkas_ukuran'] = $berkas['ukuran'] ?? null;
+                $atribut['berkas_hash'] = $berkas['hash'] ?? null;
+            }
+
+            $pesan = ChatPesan::create($atribut);
         } catch (\Throwable $e) {
             // Berkas sudah tersimpan lebih dulu; jangan tinggalkan orphan.
             if ($gambar !== null) {
                 Storage::disk('public')->delete($gambar);
+            }
+            if ($berkas !== null) {
+                Storage::disk('local')->delete($berkas['path']);
             }
 
             return response()->json(['message' => 'Pesan gagal disimpan. Coba lagi.'], 500);
@@ -212,6 +254,14 @@ class ChatController extends Controller
             }
         }
 
+        if ($pesan->berkas && str_starts_with((string) $pesan->berkas, 'chat-berkas/')) {
+            try {
+                Storage::disk('local')->delete((string) $pesan->berkas);
+            } catch (\Throwable $e) {
+                // Berkas sisa boleh dibersihkan belakangan; pesan tetap harus terhapus.
+            }
+        }
+
         try {
             $pesan->delete();
         } catch (\Throwable $e) {
@@ -264,6 +314,39 @@ class ChatController extends Controller
         }
 
         return $respons;
+    }
+
+    public function unduhBerkas(Request $request, int $id)
+    {
+        if (! $this->siap()) {
+            abort(503, 'Fitur chat belum aktif pada instalasi ini.');
+        }
+
+        abort_unless($this->bisaBerkas(), 404);
+
+        $pesan = $this->pesanUntuk($id, $request);
+        $path = (string) ($pesan->berkas ?? '');
+        abort_unless(
+            $path !== ''
+                && str_starts_with($path, 'chat-berkas/')
+                && ! str_contains($path, '..'),
+            404
+        );
+
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($path), 404);
+
+        $nama = (string) ($pesan->berkas_nama ?: basename($path));
+        $mime = ChatBerkas::mime((string) pathinfo($path, PATHINFO_EXTENSION));
+
+        return response()->download($disk->path($path), $nama, [
+            'Content-Type' => $mime,
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Download-Options' => 'noopen',
+            'X-Frame-Options' => 'DENY',
+            'Content-Security-Policy' => "default-src 'none'; sandbox",
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     public function tandaiBaca(Request $request): JsonResponse
@@ -370,11 +453,35 @@ class ChatController extends Controller
             'inisial' => mb_strtoupper(mb_substr($nama, 0, 1)),
             'isi' => $pesan->isi,
             'gambar' => $pesan->gambar ? asset('storage/' . $pesan->gambar) : null,
+            'berkas' => $this->bentukBerkas($pesan),
             'waktu' => optional($pesan->dibuat_pada)->toIso8601String(),
             'saya' => $saya,
             'bisa_ubah' => $saya,
             'bisa_hapus' => $saya || Izin::adalahAdmin($user),
         ];
+    }
+
+    /** @return array<string,mixed>|null */
+    private function bentukBerkas(ChatPesan $pesan): ?array
+    {
+        if (! $pesan->berkas) {
+            return null;
+        }
+
+        return [
+            'nama' => (string) ($pesan->berkas_nama ?: basename((string) $pesan->berkas)),
+            'ukuran' => (int) ($pesan->berkas_ukuran ?? 0),
+            'mime' => (string) ($pesan->berkas_mime ?: ChatBerkas::mime((string) pathinfo((string) $pesan->berkas, PATHINFO_EXTENSION))),
+            'url' => route('chat.berkas', ['id' => (int) $pesan->id_pesan]),
+        ];
+    }
+
+    private function bisaBerkas(): bool
+    {
+        return Schema::hasTable('chat_pesan')
+            && Schema::hasColumns('chat_pesan', [
+                'berkas', 'berkas_nama', 'berkas_mime', 'berkas_ukuran', 'berkas_hash',
+            ]);
     }
 
     private function pesanUntuk(int $id, Request $request): ChatPesan

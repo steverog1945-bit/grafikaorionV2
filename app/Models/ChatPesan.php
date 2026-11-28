@@ -18,6 +18,7 @@ class ChatPesan extends Model
 
     protected $fillable = [
         'id_pengirim', 'id_penerima', 'id_role_target', 'isi', 'gambar',
+        'berkas', 'berkas_nama', 'berkas_mime', 'berkas_ukuran', 'berkas_hash',
     ];
 
     protected $casts = [

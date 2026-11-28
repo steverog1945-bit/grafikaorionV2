@@ -146,6 +146,8 @@ Route::middleware(['auth', 'throttle:polling'])->group(function () {
     Route::get('/chat/tujuan', [\App\Http\Controllers\ChatController::class, 'tujuan'])->name('chat.tujuan');
     Route::get('/chat/avatar/{id_user}', [\App\Http\Controllers\ChatController::class, 'avatar'])
         ->whereNumber('id_user')->name('chat.avatar');
+    Route::get('/chat/berkas/{id}', [\App\Http\Controllers\ChatController::class, 'unduhBerkas'])
+        ->whereNumber('id')->name('chat.berkas');
     Route::get('/catatan', [\App\Http\Controllers\StickyNoteController::class, 'index'])->name('catatan.index');
     Route::get('/catatan/konsumen', [\App\Http\Controllers\StickyNoteController::class, 'cariKonsumen'])->name('catatan.konsumen');
     Route::get('/catatan/pesanan', [\App\Http\Controllers\StickyNoteController::class, 'cariPesanan'])->name('catatan.pesanan');

@@ -140,6 +140,7 @@ class MatriksRuteKeamananTest extends TestCase
             'GET /chat/pesan',
             'GET /chat/tujuan',
             'GET /chat/avatar/{id_user}',
+            'GET /chat/berkas/{id}', // unduhan lampiran dokumen; wajib login + cek visibilitas pesan
             'GET /catatan',
             'GET /catatan/konsumen',
             'GET /catatan/pesanan',

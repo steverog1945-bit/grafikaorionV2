@@ -156,13 +156,13 @@ class ChatStickyNoteV2Test extends TestCase
             ->assertJsonPath('belum', 0);
     }
 
-    public function test_pesan_kosong_tanpa_gambar_ditolak_dengan_422(): void
+    public function test_pesan_kosong_tanpa_lampiran_ditolak_dengan_422(): void
     {
         $user = $this->user('Kasir');
 
         $this->actingAs($user)->postJson(route('chat.kirim'), [
             'isi' => '   ',
-        ])->assertStatus(422)->assertJsonPath('message', 'Tulis pesan atau lampirkan gambar.');
+        ])->assertStatus(422)->assertJsonPath('message', 'Tulis pesan atau lampirkan berkas.');
     }
 
     public function test_satu_pesan_tidak_boleh_menargetkan_akun_dan_role_sekaligus(): void
