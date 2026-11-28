@@ -7,18 +7,18 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
- * Lampiran dokumen chat tim.
+ * Lampiran berkas chat tim (dokumen dan gambar).
  *
- * Hanya format dokumen yang tidak dapat dijalankan yang diterima. Berkas
- * disimpan di disk privat dengan nama acak, lalu diunduh lewat endpoint
- * ber-otorisasi sebagai attachment. Pemeriksaan isi mencegah berkas HTML/PHP
- * yang menyamar sebagai PDF atau dokumen Office.
+ * Hanya format yang tidak dapat dijalankan yang diterima. Berkas disimpan di
+ * disk privat dengan nama acak, lalu diunduh lewat endpoint ber-otorisasi sebagai
+ * attachment. Pemeriksaan isi mencegah berkas HTML/PHP yang menyamar sebagai
+ * PDF, dokumen Office, atau gambar.
  */
 class ChatBerkas
 {
     public const MAKS_KB = 10240;
 
-    public const DAFTAR_PUTIH = ['pdf', 'docx', 'xlsx', 'pptx', 'txt'];
+    public const DAFTAR_PUTIH = ['pdf', 'docx', 'xlsx', 'pptx', 'txt', 'jpg', 'jpeg', 'png', 'webp'];
 
     private const MIME = [
         'pdf' => 'application/pdf',
@@ -26,6 +26,17 @@ class ChatBerkas
         'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
         'txt' => 'text/plain',
+        'jpg' => 'image/jpeg',
+        'jpeg' => 'image/jpeg',
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+    ];
+
+    private const GAMBAR = [
+        'jpg' => IMAGETYPE_JPEG,
+        'jpeg' => IMAGETYPE_JPEG,
+        'png' => IMAGETYPE_PNG,
+        'webp' => IMAGETYPE_WEBP,
     ];
 
     private const OOXML = [
@@ -39,7 +50,7 @@ class ChatBerkas
     {
         $ekstensi = strtolower((string) $file->getClientOriginalExtension());
         if (! in_array($ekstensi, self::DAFTAR_PUTIH, true)) {
-            return 'Jenis berkas tidak diizinkan. Gunakan PDF, DOCX, XLSX, PPTX, atau TXT.';
+            return 'Jenis berkas tidak diizinkan. Gunakan PDF, DOCX, XLSX, PPTX, TXT, JPG, PNG, atau WebP.';
         }
 
         if (! $file->isValid()) {
@@ -59,6 +70,21 @@ class ChatBerkas
         $mentah = @file_get_contents($path);
         if ($mentah === false) {
             return 'Berkas tidak bisa dibaca.';
+        }
+
+        if (isset(self::GAMBAR[$ekstensi])) {
+            $info = @getimagesize($path);
+            if (! $info || (int) ($info[2] ?? 0) !== self::GAMBAR[$ekstensi]) {
+                return 'Isi berkas bukan gambar JPG, PNG, atau WebP yang sah.';
+            }
+
+            $lebar = (int) ($info[0] ?? 0);
+            $tinggi = (int) ($info[1] ?? 0);
+            if ($lebar < 1 || $tinggi < 1 || $lebar > 6000 || $tinggi > 6000 || ($lebar * $tinggi) > 12000000) {
+                return 'Dimensi gambar terlalu besar.';
+            }
+
+            return null;
         }
 
         if ($ekstensi === 'txt') {

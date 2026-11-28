@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ChatPesan;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,6 +33,42 @@ class ChatTempelGambarDanSuaraTest extends TestCase
         $this->assertStringContainsString('new DataTransfer()', $html);
         $this->assertStringContainsString('GAMBAR_SAH', $html);
         $this->assertStringContainsString('Lampiran gambar tidak aktif di server ini.', $html);
+    }
+
+    public function test_gambar_dikompresi_maksimal_seratus_kb(): void
+    {
+        if (! function_exists('imagecreatefromstring')) {
+            $this->markTestSkipped('GD tidak tersedia di lingkungan ini.');
+        }
+
+        Storage::fake('public');
+        $user = $this->user();
+
+        $gambar = imagecreatetruecolor(900, 900);
+        for ($y = 0; $y < 900; $y += 3) {
+            for ($x = 0; $x < 900; $x += 3) {
+                imagesetpixel($gambar, $x, $y, imagecolorallocate(
+                    $gambar,
+                    random_int(0, 255),
+                    random_int(0, 255),
+                    random_int(0, 255)
+                ));
+            }
+        }
+        ob_start();
+        imagepng($gambar);
+        $png = ob_get_clean();
+        imagedestroy($gambar);
+
+        $path = tempnam(sys_get_temp_dir(), 'skompres');
+        file_put_contents($path, $png);
+        $berkas = new UploadedFile($path, 'bising.png', 'image/png', null, true);
+
+        $this->actingAs($user)->post(route('chat.kirim'), ['gambar' => $berkas])->assertCreated();
+
+        $tersimpan = (string) ChatPesan::query()->value('gambar');
+        Storage::disk('public')->assertExists($tersimpan);
+        $this->assertLessThanOrEqual(102400, Storage::disk('public')->size($tersimpan));
     }
 
     public function test_gambar_bernama_tempelan_diterima_tanpa_error_server(): void

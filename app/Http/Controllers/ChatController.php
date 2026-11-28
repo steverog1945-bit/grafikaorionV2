@@ -25,9 +25,9 @@ use Illuminate\Validation\Rule;
  * dihitung throttle tulis.
  *
  * Keamanan gambar: berkas tidak pernah disimpan apa adanya. Isinya didekode
- * dengan GD, dibatasi dimensi/jumlah piksel, lalu ditulis ulang sebagai JPEG.
- * Bila GD tidak aktif, klien menyembunyikan tombol lampiran dan server
- * mengembalikan 422 yang jelas - bukan fatal error 500.
+ * dengan GD, dibatasi dimensi/jumlah piksel, lalu ditulis ulang sebagai JPEG
+ * dengan target maksimal ~100 KB. Bila GD tidak aktif, server mengembalikan
+ * 422 yang jelas - bukan fatal error 500.
  */
 class ChatController extends Controller
 {
@@ -39,6 +39,9 @@ class ChatController extends Controller
     private const MAKS_PIKSEL = 12_000_000;
 
     private const LEBAR_SIMPAN = 1280;
+
+    /** target unggah gambar chat: maksimal ~100 KB setelah dikompresi. */
+    private const MAKS_BYTE_GAMBAR = 102400;
 
     public function index(Request $request): JsonResponse
     {
@@ -547,28 +550,10 @@ class ChatController extends Controller
                 return null;
             }
 
-            $skala = min(1, self::LEBAR_SIMPAN / max($lebar, $tinggi));
-            $baruLebar = max(1, (int) round($lebar * $skala));
-            $baruTinggi = max(1, (int) round($tinggi * $skala));
-
-            $tujuan = imagecreatetruecolor($baruLebar, $baruTinggi);
-            if (! $tujuan) {
-                imagedestroy($sumber);
-
-                return null;
-            }
-
-            // Latar putih supaya PNG transparan tidak menjadi hitam saat jadi JPEG.
-            imagefilledrectangle($tujuan, 0, 0, $baruLebar, $baruTinggi, imagecolorallocate($tujuan, 255, 255, 255));
-            imagecopyresampled($tujuan, $sumber, 0, 0, 0, 0, $baruLebar, $baruTinggi, $lebar, $tinggi);
+            $biner = $this->kompresJpeg($sumber, $lebar, $tinggi);
             imagedestroy($sumber);
 
-            ob_start();
-            $jadi = imagejpeg($tujuan, null, 82);
-            $biner = ob_get_clean();
-            imagedestroy($tujuan);
-
-            if (! $jadi || ! is_string($biner) || strlen($biner) < 100) {
+            if ($biner === null) {
                 return null;
             }
 
@@ -582,5 +567,55 @@ class ChatController extends Controller
 
             return null;
         }
+    }
+
+    /**
+     * Kecilkan gambar sampai ~100 KB. Quality diturunkan bertahap, lalu
+     * dimensi ikut dikecilkan bila quality saja tidak cukup.
+     */
+    private function kompresJpeg($sumber, int $lebar, int $tinggi): ?string
+    {
+        $skala = min(1, self::LEBAR_SIMPAN / max($lebar, $tinggi));
+        $kualitas = [82, 74, 66, 58, 50, 42];
+        $terbaik = null;
+
+        for ($putaran = 0; $putaran < 8; $putaran++) {
+            $baruLebar = max(1, (int) round($lebar * $skala));
+            $baruTinggi = max(1, (int) round($tinggi * $skala));
+
+            $tujuan = @imagecreatetruecolor($baruLebar, $baruTinggi);
+            if (! $tujuan) {
+                return $terbaik;
+            }
+
+            // Latar putih supaya PNG transparan tidak menjadi hitam saat jadi JPEG.
+            imagefilledrectangle($tujuan, 0, 0, $baruLebar, $baruTinggi, imagecolorallocate($tujuan, 255, 255, 255));
+            imagecopyresampled($tujuan, $sumber, 0, 0, 0, 0, $baruLebar, $baruTinggi, $lebar, $tinggi);
+
+            foreach ($kualitas as $q) {
+                ob_start();
+                $jadi = imagejpeg($tujuan, null, $q);
+                $biner = ob_get_clean();
+
+                if (! $jadi || ! is_string($biner) || strlen($biner) < 100) {
+                    continue;
+                }
+
+                $terbaik = $biner;
+                if (strlen($biner) <= self::MAKS_BYTE_GAMBAR) {
+                    imagedestroy($tujuan);
+
+                    return $biner;
+                }
+            }
+
+            imagedestroy($tujuan);
+            if ($baruLebar <= 64 || $baruTinggi <= 64) {
+                break;
+            }
+            $skala *= 0.82;
+        }
+
+        return $terbaik;
     }
 }

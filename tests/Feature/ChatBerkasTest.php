@@ -190,7 +190,7 @@ class ChatBerkasTest extends TestCase
 
         $this->assertStringContainsString('id="skChatBerkas"', $html);
         $this->assertStringContainsString('id="skChatPreviewBerkas"', $html);
-        $this->assertStringContainsString('PDF, DOCX, XLSX, PPTX, TXT', $html);
+        $this->assertStringContainsString('PDF, DOCX, XLSX, PPTX, TXT, JPG, PNG, WebP', $html);
         $this->assertStringContainsString('fd.append(\'berkas\', bf)', $html);
     }
 
@@ -232,5 +232,36 @@ class ChatBerkasTest extends TestCase
             ->assertJsonPath('pesan.berkas', null);
 
         $this->assertNull(ChatPesan::query()->firstOrFail()->berkas);
+    }
+
+    public function test_gambar_bisa_dijadikan_lampiran_privat(): void
+    {
+        Storage::fake('local');
+        $user = $this->user();
+
+        $png = base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+            true
+        );
+
+        $res = $this->actingAs($user)->post(route('chat.kirim'), [
+            'berkas' => $this->unggah('foto.png', $png),
+        ])->assertCreated()->assertJsonPath('pesan.berkas.mime', 'image/png');
+
+        $path = (string) ChatPesan::query()->value('berkas');
+        Storage::disk('local')->assertExists($path);
+        $this->assertStringStartsWith('chat-berkas/', $path);
+        $res->assertJsonPath('pesan.berkas.nama', 'foto.png');
+    }
+
+    public function test_gambar_palsu_ditolak_sebagai_lampiran(): void
+    {
+        Storage::fake('local');
+
+        $this->actingAs($this->user())->post(route('chat.kirim'), [
+            'berkas' => $this->unggah('foto.png', 'ini bukan gambar'),
+        ])->assertStatus(422);
+
+        $this->assertSame(0, ChatPesan::query()->count());
     }
 }

@@ -52,7 +52,7 @@ Catatan: 15 *skipped* dan 231 *deprecations* sudah ada sebelumnya, bukan kegagal
 ## 5. Keterbatasan dan status NOT TESTED
 
 - **Screenshot/execusi browser nyata: TIDAK ADA.** Validasi UI berupa render Blade pada tes fitur dan inspeksi kode, bukan klaim visual. Tempel gambar dan suara perlu diuji manual di browser sungguhan (Chrome/Edge) pada lingkungan isolasi.
-- **GD tidak aktif di lingkungan uji**, sehingga jalur re-encode gambar di controller tidak dijalankan. Tes memastikan tidak ada 500 dan pesan 422 yang jelas bila GD absen.
+- **GD awalnya tidak aktif** sehingga tombol gambar disembunyikan dan muncul pesan "Lampiran gambar tidak aktif di server ini". Ekstensi GD lokal (`C:\xampp\php\php.ini`) kemudian diaktifkan dan Apache di-restart; lihat laporan tindak lanjut untuk kompresi dan lampiran gambar.
 - **Autoplay audio** tetap bergantung pada kebijakan browser; gesture pertama dipakai untuk membuka `AudioContext`, tetapi belum diuji pada perangkat seluler sungguhan.
 - Migrasi lampiran dokumen belum dijalankan di staging/produksi; tidak ada perubahan pada jalur dokumen pada sesi ini.
 
