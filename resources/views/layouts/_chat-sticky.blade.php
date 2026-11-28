@@ -1,10 +1,6 @@
 @auth
 @php
     $skBisaGambar = function_exists('imagecreatefromstring');
-    $skBisaBerkas = \Illuminate\Support\Facades\Schema::hasTable('chat_pesan')
-        && \Illuminate\Support\Facades\Schema::hasColumns('chat_pesan', [
-            'berkas', 'berkas_nama', 'berkas_mime', 'berkas_ukuran', 'berkas_hash',
-        ]);
 @endphp
 
 <div id="skRail" class="sk-rail" aria-label="Panel chat dan catatan">
@@ -122,7 +118,6 @@
         <img id="skChatPreviewImg" alt="Pratinjau gambar">
         <button type="button" class="sk-mini" id="skChatPreviewBatal">Hapus gambar</button>
     </div>
-    @if($skBisaBerkas)
     <div id="skChatPreviewBerkas" class="sk-preview" hidden>
         <div class="sk-file-chip">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/><path d="M9 12h6M9 15.5h4"/></svg>
@@ -131,7 +126,6 @@
         </div>
         <button type="button" class="sk-mini" id="skChatPreviewBerkasBatal">Hapus file</button>
     </div>
-    @endif
     <form id="skChatForm" class="sk-chat-form">
         <div class="sk-chat-meta">
             <select id="skChatTujuan" class="sk-select" data-typography-preserve title="Tujuan pesan" aria-label="Tujuan pesan"></select>
@@ -141,12 +135,10 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.5l-8.6 8.6a6 6 0 0 1-8.5-8.5l8.7-8.7a4 4 0 0 1 5.7 5.7l-8.7 8.7a2 2 0 0 1-2.8-2.8l8-8"/></svg>
             </label>
             @endif
-            @if($skBisaBerkas)
             <label class="sk-lampiran" title="Lampirkan file dokumen (PDF, DOCX, XLSX, PPTX, TXT; maks. 10 MB)" aria-label="Lampirkan file dokumen">
                 <input type="file" id="skChatBerkas" accept=".pdf,.docx,.xlsx,.pptx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain" hidden>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/><path d="M9 12h6M9 15.5h4"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/><path d="M12 11.5v5M9.5 14h5"/></svg>
             </label>
-            @endif
         </div>
         <div class="sk-chat-baris">
             <textarea id="skChatIsi" rows="2" maxlength="2000" data-typography-preserve placeholder="Tulis pesan..." title="Enter untuk kirim, Shift+Enter untuk baris baru" aria-label="Isi pesan"></textarea>

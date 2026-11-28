@@ -44,7 +44,7 @@ sebagai arsip (tanpa mengekstrak), lalu berkas disajikan sebagai attachment.
 | `app/Models/ChatPesan.php` | Kolom berkas masuk `$fillable`. |
 | `app/Http/Controllers/ChatController.php` | Validasi `berkas`, tolak gambar+dokumen sekaligus, simpan/hapus berkas, endpoint `unduhBerkas`, bentuk JSON `berkas`, penjaga `bisaBerkas()`, payload insert kondisional. |
 | `routes/web.php` | `GET /chat/berkas/{id}` di grup `auth` + `throttle:polling`. |
-| `resources/views/layouts/_chat-sticky.blade.php` | Tombol lampiran dokumen, pratinjau nama+ukuran, kirim `FormData` berkas, tautan unduh di gelembung, teks notifikasi "Mengirim file", tombol hanya tampil bila kolom migrasi ada. |
+| `resources/views/layouts/_chat-sticky.blade.php` | Tombol lampiran dokumen (selalu tampil di komposer), pratinjau nama+ukuran, kirim `FormData` berkas, tautan unduh di gelembung, teks notifikasi "Mengirim file". |
 | `resources/css/chat-sticky.css` | Gaya chip pratinjau dan tautan berkas di gelembung. |
 | `tests/Feature/ChatBerkasTest.php` | Baru. 11 skenario keamanan/izin/kompatibilitas. |
 | `tests/Feature/ChatStickyNoteV2Test.php` | Pesan kosong kini menyebut "lampirkan berkas" (gambar bukan satu-satunya lampiran). |
@@ -67,6 +67,16 @@ business logic transaksi, stok, jurnal, RBAC, atau service worker.
 Catatan: 231 *PHPUnit Deprecations* berasal dari konfigurasi/tes lama, bukan kegagalan.
 PowerShell menandai baris stderr (`Brand theme settings file ...`, `The system cannot find the path specified.`)
 sebagai *NativeCommandError*; keluaran PHPUnit sendiri berakhir `OK`. Tidak ada tes gagal.
+
+### Perbaikan ikon lampiran (tindak lanjut)
+
+Ikon lampiran dokumen awalnya dibungkus `@if($skBisaBerkas)` yang memeriksa
+keberadaan kolom migrasi lewat `Schema::hasColumns`. Pada instalasi yang belum
+migrasi, ikon tidak tampil sama sekali. Gate ini dihapus: ikon dan pratinjau
+sekarang selalu dirender di komposer, sehingga pengguna bisa memilih berkas.
+Controller tetap menjaga kompatibilitas: bila kolom belum ada, unggah dokumen
+mendapat 503 dengan pesan jelas, sementara pesan teks tetap terkirim. Ikon juga
+diubah ke simbol dokumen dengan tanda `+` agar mudah dibedakan dari ikon gambar.
 
 ### Skenario yang diuji
 
