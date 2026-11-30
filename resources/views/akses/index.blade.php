@@ -23,17 +23,17 @@
         <input type="hidden" name="role_id" value="{{ $role->id_role }}">
         <input type="hidden" name="_versi" value="{{ $versi }}">
 
-        <div class="mb-5 rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100">
-            <div class="px-4 py-3 flex items-start gap-3">
+        <div class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div class="p-3 rounded-xl border border-slate-200 bg-white flex items-start gap-3">
                 <input type="checkbox" name="boleh_lihat_harga" value="1" id="cek-harga" {{ $role->boleh_lihat_harga ? 'checked' : '' }} class="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
-                <label for="cek-harga" class="flex-1 cursor-pointer">
+                <label for="cek-harga" class="flex-1 min-w-0 cursor-pointer">
                     <span class="block text-sm font-medium text-slate-800">Boleh melihat &amp; mengubah harga</span>
                     <span class="mt-1 block"><x-hint tip="Kosongkan untuk role yang hanya input nota & produksi: harga hanya tampil (tidak bisa diubah) di Input Nota; halaman/kolom harga lain (Finishing, Quotation, detail nota, jersey, waste & QC) ditutup." icon="coins" tone="indigo" /></span>
                 </label>
             </div>
-            <div class="px-4 py-3 flex items-start gap-3">
+            <div class="p-3 rounded-xl border border-slate-200 bg-white flex items-start gap-3">
                 <input type="checkbox" name="boleh_input_biaya_desain" value="1" id="cek-desain" {{ $role->boleh_input_biaya_desain ? 'checked' : '' }} class="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
-                <label for="cek-desain" class="flex-1 cursor-pointer">
+                <label for="cek-desain" class="flex-1 min-w-0 cursor-pointer">
                     <span class="block text-sm font-medium text-slate-800">Boleh menambah Biaya Desain</span>
                     <span class="mt-1 block"><x-hint tip="Hanya mengaktifkan field Biaya Desain di Input Order. Tidak membuka harga produk, biaya cetak, biaya finishing, maupun halaman harga mana pun. Beri centang ini ke Operator Desain - pekerjaannya designing, tapi tetap tidak boleh melihat harga. Kosongkan bila role ini tidak pernah mengisi Biaya Desain." icon="pencil" tone="amber" /></span>
                 </label>
