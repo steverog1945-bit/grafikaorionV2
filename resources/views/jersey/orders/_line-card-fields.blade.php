@@ -208,7 +208,10 @@ html.dark .jersey-mobile-form-page .jersey-line-head button:hover { background-c
             </tr></thead>
             <tbody class="tbody-pemain divide-y divide-slate-50">
                 @if($line)
-                    @foreach($line->items as $itemIdx => $item)
+                    {{-- Diurutkan menurut sort_order Master Ukuran (fallback
+                         urutan nama untuk data lama). Kunci asli tetap dipakai
+                         supaya name="lines[x][items][y]" tidak bentrok. --}}
+                    @foreach($line->items->sortBy([['sort_size_order', 'asc'], ['player_name', 'asc']]) as $itemIdx => $item)
                         @include('jersey.orders._player-row-fields', ['prefix' => "lines[{$idx}]", 'itemIdx' => $itemIdx, 'item' => $item, 'sizes' => $sizes, 'sleeveTypes' => $sleeveTypes, 'collarTypes' => $collarTypes])
                     @endforeach
                 @endif

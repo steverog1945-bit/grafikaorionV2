@@ -1,7 +1,8 @@
-{{-- Tool import CSV Daftar Pemain: parser + validasi master ukuran/lengan/kerah
+{{-- Tool CSV Daftar Pemain: parser + validasi master ukuran/lengan/kerah
      lewat option dropdown template baris pemain, isi baris pemain form, unduh
-     template CSV, dan panel hasil per baris. Satu include per halaman; tombol
-     per kartu ada di _line-card-fields.blade.php. JANGAN di-double include --}}
+     template CSV, dan panel hasil per baris. Export CSV & urutan ukuran ada di
+     _urut-ekspor-pemain.blade.php. Satu include per halaman; tombol per kartu
+     ada di _line-card-fields.blade.php. JANGAN di-double include --}}
 
 {{-- Blok data template CSV (rendered server, dibaca JS lewat textContent). --}}
 <script type="text/plain" id="csv-pemain-template-data">nama;nomor;ukuran;gender;lengan;kerah</script>
@@ -218,22 +219,29 @@ function csvPemainTerapkan(btn, rows) {
         selKerah.value = r.kerah;
     });
     perbaruiVisibilitasLenganKerah(card);
+    // CSV = daftar kerja produksi, jadi pemain langsung tersaji terurut
+    // menurut Master Ukuran (bukan urutan baris di file).
+    if (typeof urutkanPemainPerUkuran === 'function') urutkanPemainPerUkuran(btn);
     if (typeof jadwalkanPreviewHarga === 'function') jadwalkanPreviewHarga();
     if (typeof jadwalkanPreviewHargaSusulan === 'function') jadwalkanPreviewHargaSusulan();
 }
 
-function csvPemainTampilkanHasil(card, pesan, adaGagal) {
+function csvPemainTampilkanHasil(card, pesan, adaGagal, tipe) {
     const panel = card.querySelector('.csv-pemain-hasil');
     if (!panel) return;
+    ['bg-rose-50', 'text-rose-600', 'border-rose-100', 'bg-emerald-50', 'text-emerald-700', 'border-emerald-100', 'bg-amber-50', 'text-amber-700', 'border-amber-100']
+        .forEach(kelas => panel.classList.remove(kelas));
     if (!pesan) { panel.classList.add('hidden'); panel.innerHTML = ''; return; }
+
+    const status = tipe || (adaGagal ? 'error' : 'success');
+    const gaya = status === 'error'
+        ? ['bg-rose-50', 'text-rose-600', 'border-rose-100']
+        : status === 'warn'
+            ? ['bg-amber-50', 'text-amber-700', 'border-amber-100']
+            : ['bg-emerald-50', 'text-emerald-700', 'border-emerald-100'];
     panel.classList.remove('hidden');
+    panel.classList.add(...gaya);
     panel.innerHTML = pesan.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>');
-    panel.classList.toggle('bg-rose-50', !!adaGagal);
-    panel.classList.toggle('text-rose-600', !!adaGagal);
-    panel.classList.toggle('border-rose-100', !!adaGagal);
-    panel.classList.toggle('bg-emerald-50', !adaGagal);
-    panel.classList.toggle('text-emerald-700', !adaGagal);
-    panel.classList.toggle('border-emerald-100', !adaGagal);
 }
 
 // Entry point tombol "Import CSV" per kartu barang.

@@ -380,6 +380,72 @@ class JerseyOrderController extends Controller
         }
     }
 
+    /**
+     * Validasi Lengan/Kerah per TIPE PRODUK (dipanggil store/updateLines/
+     * storeLineSusulan). Rule `required` sudah dilepas dari validate() karena
+     * Celana/tipe tanpa lengan-kerah tidak punya field itu - jadi kewajibannya
+     * ditentukan di sini, bukan oleh nama barang.
+     *
+     * Tipe dengan has_sleeve_collar = 1: wajib ada lengan & kerah di baris
+     * (kecuali mode Daftar Pemain, yang memakai pilihan tiap pemain), dan
+     * wajib di setiap pemain. Tipe tanpa lengan-kerah: nullable, tidak ada
+     * error walau field tidak dikirim (browser memang menonaktifkannya).
+     */
+    private function validasiSleeveCollar(Request $request): void
+    {
+        $lines = $request->input('lines', []);
+        if (!is_array($lines)) {
+            return;
+        }
+
+        $perluSleeveCollar = [];
+        $errors = [];
+        $label = [
+            'jersey_sleeve_type_id' => 'Lengan',
+            'jersey_collar_type_id' => 'Kerah',
+        ];
+
+        foreach ($lines as $i => $line) {
+            if (!is_array($line)) {
+                continue;
+            }
+            $idTipe = $line['jersey_product_type_id'] ?? null;
+            if (!$idTipe) {
+                continue; // sudah ditolak rule required di validate()
+            }
+            if (!array_key_exists($idTipe, $perluSleeveCollar)) {
+                $perluSleeveCollar[$idTipe] = (bool) JerseyProductType::whereKey($idTipe)->value('has_sleeve_collar');
+            }
+            if (!$perluSleeveCollar[$idTipe]) {
+                continue;
+            }
+
+            $mode = (string) ($line['order_type'] ?? 'quantity_only');
+            if ($mode !== 'player_list') {
+                foreach ($label as $field => $nama) {
+                    if (empty($line[$field])) {
+                        $errors["lines.{$i}.{$field}"] = 'Baris ' . ($i + 1) . ": {$nama} wajib dipilih untuk tipe produk ini.";
+                    }
+                }
+            }
+
+            foreach ((array) ($line['items'] ?? []) as $j => $item) {
+                if (!is_array($item) || trim((string) ($item['player_name'] ?? '')) === '') {
+                    continue;
+                }
+                foreach ($label as $field => $nama) {
+                    if (empty($item[$field])) {
+                        $errors["lines.{$i}.items.{$j}.{$field}"] = 'Barang ' . ($i + 1) . ', pemain ' . ($j + 1) . ": {$nama} wajib dipilih.";
+                    }
+                }
+            }
+        }
+
+        if ($errors !== []) {
+            throw \Illuminate\Validation\ValidationException::withMessages($errors);
+        }
+    }
+
     public function store(Request $request)
     {
         $data = $request->validate([
@@ -1159,7 +1225,7 @@ class JerseyOrderController extends Controller
      */
     public function editLines(JerseyOrder $order)
     {
-        $order->load(['lines.items', 'lines.sizeQuantities']);
+        $order->load(['lines.items.jerseySize', 'lines.sizeQuantities']);
         return view('jersey.orders.edit-lines', $this->formData() + compact('order'));
     }
 

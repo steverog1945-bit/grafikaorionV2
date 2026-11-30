@@ -259,4 +259,81 @@ class JerseyOrderHttpTest extends TestCase
         // Order baru tetap tidak boleh memakai ukuran nonaktif.
         $this->actingAs($this->admin)->post('/jersey/store', $this->payload([$this->pemain(1, 'XL')]))->assertSessionHasErrors('lines.0.items.0.size');
     }
+
+    // ---- Audit input pesanan jersey: validasi lengan/kerah kondisional ----
+
+    public function test_order_lengan_kerah_lengkap_tersimpan_tanpa_error_validasi(): void
+    {
+        $this->actingAs($this->admin)->post('/jersey/store', $this->payload([$this->pemain(1, 'M')]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(1, DB::table('jersey_orders')->count());
+    }
+
+    public function test_lengan_kerah_wajib_hanya_untuk_tipe_produk_yang_memakainya(): void
+    {
+        $tanpaLengan = $this->pemain(1, 'M');
+        unset($tanpaLengan['jersey_sleeve_type_id']);
+
+        $this->actingAs($this->admin)->post('/jersey/store', $this->payload([$tanpaLengan]))
+            ->assertSessionHasErrors('lines.0.items.0.jersey_sleeve_type_id');
+        $this->assertSame(0, DB::table('jersey_orders')->count(), 'validasi gagal tidak boleh menyimpan sebagian');
+
+        $celana = DB::table('jersey_product_types')->insertGetId([
+            'name' => 'Celana Uji', 'has_sleeve_collar' => 0, 'is_active' => 1,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $payload = $this->payload([$tanpaLengan]);
+        $payload['lines'][0]['jersey_product_type_id'] = $celana;
+        unset($payload['lines'][0]['jersey_sleeve_type_id'], $payload['lines'][0]['jersey_collar_type_id']);
+
+        $this->actingAs($this->admin)->post('/jersey/store', $payload)->assertSessionHasNoErrors();
+        $this->assertSame(1, DB::table('jersey_orders')->count());
+    }
+
+    // ---- Audit urutan ukuran: master jadi sumber kebenaran ----
+
+    public function test_urutan_ukuran_memakai_sort_order_master_dan_fallback_nama(): void
+    {
+        $peta = ['XS' => 2, 'S' => 3, 'M' => 4, 'L' => 5, 'XL' => 6];
+        foreach ($peta as $nama => $urutan) {
+            DB::table('jersey_sizes')->where('name', $nama)->update(['sort_order' => $urutan]);
+        }
+        $item = new \App\Models\JerseyOrderItem(['size' => 'M']);
+        $master = \App\Models\JerseySize::where('name', 'M')->first();
+        $item->setRelation('jerseySize', $master);
+
+        $this->assertSame(4, $item->sort_size_order);
+        $this->assertLessThan(
+            (new \App\Models\JerseyOrderItem(['size' => 'XL']))->sort_size_order,
+            (new \App\Models\JerseyOrderItem(['size' => 'S']))->sort_size_order,
+            'data lama tanpa master tetap terurut menurut nama ukuran'
+        );
+    }
+
+    public function test_spk_dan_form_edit_menampilkan_pemain_terurut_menurut_ukuran(): void
+    {
+        // Sengaja dibalik dari urutan master agar urutan input != urutan ukuran.
+        DB::table('jersey_sizes')->where('name', 'L')->update(['sort_order' => 1]);
+        DB::table('jersey_sizes')->where('name', 'M')->update(['sort_order' => 9]);
+
+        $this->actingAs($this->admin)->post('/jersey/store', $this->payload([
+            $this->pemain(1, 'M'), $this->pemain(2, 'L'), $this->pemain(3, 'M'),
+        ]))->assertSessionHasNoErrors();
+
+        $order = DB::table('jersey_orders')->latest('id')->first();
+        $line = DB::table('jersey_order_lines')->where('jersey_order_id', $order->id)->first();
+
+        $spk = $this->actingAs($this->admin)->get("/jersey/{$order->id}/lines/{$line->id}/spk");
+        $spk->assertOk();
+        $htmlSpk = $spk->getContent();
+        // assertLessThan(expected, actual): posisi Pemain 2 (L) harus lebih kecil.
+        $this->assertLessThan(strpos($htmlSpk, 'Pemain 1'), strpos($htmlSpk, 'Pemain 2'), 'L harus tampil sebelum M di SPK');
+        $this->assertLessThan(strpos($htmlSpk, 'Pemain 3'), strpos($htmlSpk, 'Pemain 2'), 'L harus tampil sebelum pemain M berikutnya di SPK');
+
+        $edit = $this->actingAs($this->admin)->get("/jersey/{$order->id}/edit-lines");
+        $edit->assertOk();
+        $htmlEdit = $edit->getContent();
+        $this->assertLessThan(strpos($htmlEdit, 'value="Pemain 1"'), strpos($htmlEdit, 'value="Pemain 2"'), 'form edit harus terurut ukuran juga');
+    }
 }

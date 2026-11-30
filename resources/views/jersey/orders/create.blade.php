@@ -212,6 +212,8 @@
 @include('jersey.orders._csv-pemain-tools')
 {{-- Nama barang terstruktur: isi otomatis dari pilihan yang sudah dipilih. --}}
 @include('partials.nama-barang-jersey-script')
+{{-- Urut ukuran + export CSV daftar pemain. --}}
+@include('jersey.orders._urut-ekspor-pemain')
 <script>
     let jerseyLineIndex = 0;
 
@@ -315,7 +317,12 @@
     function tambahBarisPemain(btn) {
         const card = btn.closest('.jersey-line-card');
         const tbody = card.querySelector('.tbody-pemain');
-        const itemIdx = tbody.querySelectorAll('.baris-pemain').length;
+        // Jangan pakai jumlah baris: setelah baris tengah dihapus, jumlah
+        // bisa sama dengan indeks yang masih dipakai -> name[] ganda dan
+        // pemain terakhir menimpa pemain sebelumnya saat disimpan.
+        const indeks = [...tbody.querySelectorAll('input[name*="[items]"][name$="[player_name]"]')]
+            .map(i => { const m = (i.name || '').match(/\[items\]\[(\d+)\]\[player_name\]$/); return m ? Number(m[1]) : -1; });
+        const itemIdx = indeks.length ? Math.max(...indeks) + 1 : 0;
         const html = document.getElementById('template_baris_pemain_jersey').innerHTML
             .replaceAll('__PREFIX__', card.dataset.prefix)
             .replaceAll('__ITEM__', itemIdx);
