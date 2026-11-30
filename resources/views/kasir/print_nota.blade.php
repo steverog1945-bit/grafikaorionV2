@@ -116,7 +116,7 @@
                     <tr>
                         <td></td>
                         <td class="rinci">
-                            @if($item->harga_tier)
+                            @if(!empty($item->harga_tier))
                                 {{ number_format($item->harga_tier, 0, ',', '.') }} / {{ ($item->metode_hitung_produk ?? null) === 'ukuran' ? 'm2' : 'pcs' }}
                             @endif
                         </td>

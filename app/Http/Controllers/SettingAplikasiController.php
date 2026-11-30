@@ -61,7 +61,6 @@ class SettingAplikasiController extends Controller
             'batasi_jam_kerja' => $request->boolean('batasi_jam_kerja'),
             'approval_edit_nota' => $request->boolean('approval_edit_nota'),
             'format_nota' => $data['format_nota'] ?? 'a4',
-            'font_size_nota' => (int) ($data['font_size_nota'] ?? $setting->font_size_nota ?? 13),
             'nomor_nota_prefix' => $data['nomor_nota_prefix'] ?? 'INV',
             'nota_footer_text' => $this->sanitizeFooterHtml($data['nota_footer_text'] ?? null),
             'pembulatan_nota' => $data['pembulatan_nota'] ?? 'tidak',
@@ -69,6 +68,12 @@ class SettingAplikasiController extends Controller
             'logo_gaya' => $data['logo_gaya'] ?? $setting->logo_gaya ?? 'polos',
             'logo_ringkas' => $data['logo_ringkas'] ?? $setting->logo_ringkas ?? 'potong',
         ];
+
+        // Kolom font_size_nota baru (migrasi 2026_11_30). Simpan hanya bila
+        // tersedia supaya pengaturan lama tetap bisa disimpan sebelum migrasi.
+        if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'font_size_nota')) {
+            $updateData['font_size_nota'] = (int) ($data['font_size_nota'] ?? $setting->font_size_nota ?? 12);
+        }
 
         if ($request->hasFile('logo')) {
             if ($setting->logo_path && Storage::disk('public')->exists($setting->logo_path)) {

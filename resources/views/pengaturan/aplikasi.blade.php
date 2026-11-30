@@ -293,7 +293,7 @@
                      merender view kasir.print_nota YANG SAMA PERSIS dengan
                      cetak sungguhan (WYSIWYG asli, bukan mockup manual yang
                      bisa nyimpang dari tampilan asli seiring waktu). Lebar
-                     iframe diset ke UKURAN NYATA kertas (58mm/480px/190mm,
+                     iframe diset ke UKURAN NYATA kertas (58mm/480px/240mm,
                      sama seperti partials/print-style.blade.php), lalu
                      di-scale-down lewat CSS transform supaya proporsi antar
                      format ikut terlihat akurat, bukan cuma "kira-kira mirip". --}}
