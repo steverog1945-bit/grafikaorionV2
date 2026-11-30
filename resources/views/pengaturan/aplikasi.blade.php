@@ -418,7 +418,7 @@
     // Lebar NYATA per format (mm dikonversi ke px 96dpi) - HARUS sama persis
     // dengan partials/print-style.blade.php (.sheet max-width) supaya
     // preview benar-benar WYSIWYG, bukan kira-kira.
-    const LEBAR_MM_KE_PX = { thermal: 58 * 3.7795, a4: 480, continuous: 190 * 3.7795 };
+    const LEBAR_MM_KE_PX = { thermal: 58 * 3.7795, a4: 480, continuous: 240 * 3.7795 };
     const LEBAR_PANEL_MAKS = 340; // px - lebar visual panel preview di sisi kanan
 
     let timerPreviewNota = null;

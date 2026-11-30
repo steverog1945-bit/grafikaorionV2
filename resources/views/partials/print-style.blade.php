@@ -67,7 +67,7 @@
          ukuran font yang SAMA dengan A4 di seluruh style ini - dua-duanya
          "bukan thermal", hanya lebar kertasnya berbeda. --}}
     .sheet {
-        max-width: {{ $format === 'thermal' ? '80mm' : ($format === 'continuous' ? '190mm' : '480px') }};
+        max-width: {{ $format === 'thermal' ? '80mm' : ($format === 'continuous' ? '240mm' : '480px') }};
         /* THERMAL: blok nota ditarik ke KIRI, bukan dipusatkan di halaman.
 
            Alasan (permintaan pemilik): printer thermal kadang kena error
@@ -320,7 +320,7 @@
              `80mm auto` tetap dicoba untuk browser yang menerimanya, supaya
              kertas kontinu tidak ikut ter-feed sampai 200mm. --}}
         @page {
-            size: {{ $format === 'thermal' ? '80mm 200mm' : 'auto' }};
+            size: {{ $format === 'thermal' ? '80mm 200mm' : ($format === 'continuous' ? '240mm 140mm' : 'auto') }};
             margin: 0;
         }
         @if($format === 'thermal')

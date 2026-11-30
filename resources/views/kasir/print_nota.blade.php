@@ -31,6 +31,11 @@
         .nota .item td.nama { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 1px; }
         .nota .item td.rinci { padding-bottom: 3px; }
         .nota .item { table-layout: fixed; }
+        @if($format === 'continuous')
+        .nota .item th, .nota .item td { padding: 4px 8px; }
+        .nota.nota--single .item th, .nota.nota--single .item td { padding: 6px 10px; }
+        .nota.nota--single .rinci { padding-bottom: 8px; }
+        @endif
 
         /* Ringkasan: label rata kanan, titik dua, nilai rata kanan */
         .nota .ringkas td.l { text-align: right; width: 62%; }
@@ -52,7 +57,7 @@
     </style>
 </head>
 <body>
-    <div class="sheet nota">
+    <div class="sheet nota {{ $format === 'continuous' && count($items) === 1 ? 'nota--single' : '' }}">
         @include('partials.print-header', ['docTitle' => 'Nota Penjualan'])
 
         <div class="garis"></div>
