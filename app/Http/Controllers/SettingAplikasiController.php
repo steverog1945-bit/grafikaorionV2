@@ -145,7 +145,7 @@ class SettingAplikasiController extends Controller
         $format = in_array($format, ['thermal', 'a4', 'continuous'], true) ? $format : ($setting->format_nota ?? 'a4');
 
         $fontSize = (int) $request->query('fontsize');
-        $fontSize = in_array($fontSize, [11, 12, 13, 14, 15], true) ? $fontSize : (int) ($setting->font_size_nota ?? 13);
+        $fontSize = in_array($fontSize, [11, 12, 13, 14, 15], true) ? $fontSize : (int) ($setting->font_size_nota ?? 12);
 
         $prefix = $request->query('prefix');
         $prefix = ($prefix && preg_match('/^[A-Za-z0-9\-]+$/', $prefix)) ? $prefix : ($setting->nomor_nota_prefix ?? 'INV');

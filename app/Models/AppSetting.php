@@ -56,22 +56,21 @@ class AppSetting extends Model
     public static function current(): self
     {
         return Cache::rememberForever('app_settings_current', function () {
-            try {
-                return self::first() ?? self::create(['nama_aplikasi' => 'PRINT-ERP']);
-            } catch (\Illuminate\Database\QueryException $e) {
-                if (str_contains($e->getMessage(), 'qris_path')) {
-                    return self::query()
-                        ->select([
-                            'id', 'nama_aplikasi', 'alamat', 'telepon', 'fax', 'email', 'website', 'url_akses',
-                            'logo_path', 'logo_ukuran', 'logo_gaya', 'logo_ringkas', 'logo_ikon_path',
-                            'libur_kas_minggu', 'batasi_jam_kerja', 'approval_edit_nota',
-                            'format_nota', 'font_size_nota', 'nomor_nota_prefix', 'nota_footer_text', 'pembulatan_nota',
-                            'created_at', 'updated_at',
-                        ])
-                        ->first() ?? self::create(['nama_aplikasi' => 'PRINT-ERP']);
-                }
-                throw $e;
+            $kolom = [
+                'id', 'nama_aplikasi', 'alamat', 'telepon', 'fax', 'email', 'website', 'url_akses',
+                'logo_path', 'logo_ukuran', 'logo_gaya', 'logo_ringkas', 'logo_ikon_path',
+                'libur_kas_minggu', 'batasi_jam_kerja', 'approval_edit_nota',
+                'format_nota', 'nomor_nota_prefix', 'nota_footer_text', 'pembulatan_nota',
+                'created_at', 'updated_at',
+            ];
+            if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'qris_path')) {
+                $kolom[] = 'qris_path';
             }
+            if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'font_size_nota')) {
+                $kolom[] = 'font_size_nota';
+            }
+
+            return self::query()->select($kolom)->first() ?? self::create(['nama_aplikasi' => 'PRINT-ERP']);
         });
     }
 

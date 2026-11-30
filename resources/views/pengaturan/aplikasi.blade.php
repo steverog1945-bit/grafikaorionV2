@@ -232,7 +232,7 @@
                         <x-form.group label="Ukuran Font Nota" name="font_size_nota" help="Berlaku untuk semua format nota. Semua teks nota memakai ukuran yang sama agar tidak pecah di printer thermal." dalam>
                             <select name="font_size_nota" onchange="perbaruiPreviewNota()" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20">
                                 @foreach([11, 12, 13, 14, 15] as $fs)
-                                    <option value="{{ $fs }}" @selected((int) old('font_size_nota', $setting->font_size_nota ?? 13) === $fs)>{{ $fs }} px</option>
+                                    <option value="{{ $fs }}" @selected((int) old('font_size_nota', $setting->font_size_nota ?? 12) === $fs)>{{ $fs }} px</option>
                                 @endforeach
                             </select>
                         </x-form.group>
@@ -435,7 +435,7 @@
         var _pb = document.querySelector('input[name="pembulatan_nota"]:checked');
         const pembulatan = (_pb ? _pb.value : null) || 'tidak';
         var _fs = document.querySelector('select[name="font_size_nota"]');
-        const fontsize = (_fs ? _fs.value : null) || '13';
+        const fontsize = (_fs ? _fs.value : null) || '12';
         var _ef = document.getElementById('editor-footer-nota');
         const footerHtml = (_ef && _ef.innerHTML ? _ef.innerHTML.trim() : '') || '';
 

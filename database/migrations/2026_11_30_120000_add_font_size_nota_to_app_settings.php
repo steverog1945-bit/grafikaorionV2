@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::table('app_settings', function (Blueprint $table) {
             if (!Schema::hasColumn('app_settings', 'font_size_nota')) {
-                $table->unsignedTinyInteger('font_size_nota')->default(13)->after('format_nota');
+                $table->unsignedTinyInteger('font_size_nota')->default(12)->after('format_nota');
             }
         });
     }

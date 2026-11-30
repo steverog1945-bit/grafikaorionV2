@@ -14,7 +14,7 @@
            garis pemisah hitam solid (bukan putus-putus), isi thermal 13px (≈9,75 pt), nama toko 15px,
            dan tidak ada teks di bawah 11px supaya tidak pecah jadi titik-titik. */
         .nota, .nota * { color: var(--color-black) !important; }
-        .nota { font-size: {{ (int) ($fontSizeNota ?? 13) }}px; line-height: 1.4; }
+        .nota { font-size: {{ (int) ($fontSizeNota ?? 12) }}px; line-height: 1.3; }
         .nota .print-header .company-info, .nota .print-header .doc-title { font-size: inherit; }
         .nota .garis { border-top: 1px solid var(--color-black); margin: {{ $format === 'thermal' ? '5px' : '7px' }} 0; }
         .nota table { width: 100%; border-collapse: collapse; font-size: inherit; }
