@@ -6,7 +6,11 @@
 ])
 {{-- Ikon petunjuk/keterangan kontekstual - menggantikan kalimat hint
      panjang di bawah label atau di dalam kartu. Tip muncul sebagai tooltip
-     saat hover/fokus (title sebagai fallback tanpa CSS). tone: slate|indigo|emerald|amber|rose.
+     saat hover/fokus.
+
+     JANGAN memakai atribut title di sini: browser menampilkan tooltip native
+     di atas tooltip custom, jadi pengguna melihat dua tooltip bertumpukan.
+     aria-label tetap dipakai sebagai nama aksesibel. tone: slate|indigo|emerald|amber|rose.
      align: start|end - posisi tooltip agar tidak terpotong di tepi kartu. --}}
 @php
     $tones = [
@@ -22,7 +26,6 @@
 <span class="group/hint relative inline-flex items-center align-middle">
     <button type="button" tabindex="0"
             aria-label="{{ $tip }}"
-            title="{{ $tip }}"
             class="w-5 h-5 rounded-full inline-flex items-center justify-center transition-colors duration-200 {{ $tones[$tone] ?? $tones['slate'] }} focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
         <i class="fas fa-{{ $icon }} text-[11px]"></i>
     </button>

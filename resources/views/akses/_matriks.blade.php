@@ -38,11 +38,11 @@
                     @foreach($aksi as $k => $label)
                     <td class="p-4 text-center">
                         <input type="checkbox" name="izin[{{ $menu->id_menu }}][{{ $k }}]" value="1" data-aksi="{{ $k }}" {{ $ada($menu->id_menu, $k) ? 'checked' : '' }}
-                               class="cek-izin w-6 h-6 rounded-lg border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                               class="cek-izin w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
                     </td>
                     @endforeach
                     <td class="p-4 text-center">
-                        <input type="checkbox" class="cek-baris w-5 h-5 rounded border-slate-300 text-emerald-600 cursor-pointer" title="Beri semua aksi pada modul ini">
+                        <input type="checkbox" class="cek-baris w-4 h-4 rounded border-slate-300 text-emerald-600 cursor-pointer" title="Beri semua aksi pada modul ini">
                     </td>
                 </tr>
                 @endforeach
