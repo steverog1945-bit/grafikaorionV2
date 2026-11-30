@@ -93,8 +93,8 @@
             @forelse($produksi as $i => $item)
             <tr class="group hover:bg-slate-50/50 transition-all {{ $item->status_urgent ? 'bg-rose-50/40' : '' }}">
                 <td data-label="#" class="px-4 py-3 text-center text-[11px] text-slate-400">{{ $produksi->firstItem() + $i }}</td>
-                <td data-label="Pekerjaan" class="px-4 py-3">
-                    <div class="produksi-work-name text-[13px] font-medium text-slate-700 uppercase">{{ $item->nama_file }}</div>
+                <td data-label="Pekerjaan" class="px-4 py-3" style="min-width:0;">
+                    <div class="produksi-work-name text-[13px] font-medium text-slate-700 uppercase" style="min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{{ $item->nama_file }}">{{ $item->nama_file }}</div>
                     <div class="produksi-work-number text-[10px] text-slate-400 mt-0.5">{{ $item->nama_produk }} &middot; SPK #{{ $item->id_detail }}</div>
                 </td>
                 <td data-label="Konsumen" class="px-4 py-3">

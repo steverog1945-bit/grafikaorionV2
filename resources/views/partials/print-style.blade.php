@@ -216,10 +216,14 @@
         line-height: 1.2;
     }
     body.spk-rapat .identitas-kerja .judul {
+        display: block;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
         font-size: 12px;
         font-weight: 500;
         color: var(--ink-900);
-        word-break: break-word;
     }
     body.spk-rapat .identitas-kerja .baris {
         display: flex;

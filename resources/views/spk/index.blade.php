@@ -183,8 +183,8 @@
                         <input type="checkbox" name="ids[]" value="{{ $item->id_detail }}" class="row-checkbox rounded-md border-slate-200 text-indigo-600 focus:ring-indigo-500">
                     </td>
                     <td class="px-4 py-5 text-center text-[11px] text-slate-400">{{ $spk->firstItem() + $i }}</td>
-                    <td data-label="Pekerjaan" class="px-4 py-5">
-                        <div class="spk-work-name text-[13px] font-medium text-slate-700 uppercase group-hover:text-indigo-600 transition-colors">{{ $item->nama_file }}
+                    <td data-label="Pekerjaan" class="px-4 py-5" style="min-width:0;">
+                        <div class="spk-work-name text-[13px] font-medium text-slate-700 uppercase group-hover:text-indigo-600 transition-colors" style="min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{{ $item->nama_file }}">{{ $item->nama_file }}
                             @if(isset($temuanNota[$item->id_transaksi]))
                             <a href="{{ route('berkas-order.show', $item->id_transaksi) }}" title="Rekonsiliasi: ada pekerjaan di berkas/catatan yang tidak tertagih di nota ini" class="text-amber-600 hover:text-amber-800 no-print"><i class="fas fa-triangle-exclamation text-[10px]"></i></a>
                             @endif

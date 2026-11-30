@@ -36,7 +36,7 @@
             }
         @endphp
         <div class="identitas-kerja">
-            <div class="judul">{{ $detail->nama_file }}</div>
+            <div class="judul" title="{{ $detail->nama_file }}">{{ $detail->nama_file }}</div>
             <div class="baris"><span class="label">Produk</span><span class="nilai">{{ $detail->nama_produk }}</span></div>
             @if($detail->metode_hitung === 'ukuran')
             <div class="baris"><span class="label">Luas hitung</span><span class="nilai">{{ angka($luasCetak, 2) }} m&sup2;</span></div>

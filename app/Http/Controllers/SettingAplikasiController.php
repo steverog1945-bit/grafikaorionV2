@@ -192,9 +192,9 @@ class SettingAplikasiController extends Controller
         $items = collect([
             // Produk ber-metode 'ukuran' (roll/banner): ukuran TIDAK ikut
             // tercetak di nota, jadi contoh ini memperlihatkan efeknya.
-            (object) ['nama_file' => 'Banner Outdoor 3x1m Custom Full Desain Logo Perusahaan', 'qty' => 2, 'subtotal' => 150300, 'biaya_cetak' => 150300, 'biaya_desain' => 0, 'biaya_finishing' => 0, 'p_ukuran' => 300, 'l_ukuran' => 100, 'metode_hitung_produk' => 'ukuran'],
+            (object) ['nama_file' => 'Banner Outdoor 3x1m Custom Full Desain Logo Perusahaan', 'qty' => 2, 'subtotal' => 150300, 'harga_tier' => 75150, 'biaya_cetak' => 150300, 'biaya_desain' => 0, 'biaya_finishing' => 0, 'p_ukuran' => 300, 'l_ukuran' => 100, 'metode_hitung_produk' => 'ukuran'],
             // Produk per lembar (A3): tidak punya ukuran di form.
-            (object) ['nama_file' => 'Stiker A3', 'qty' => 5, 'subtotal' => 50000, 'biaya_cetak' => 40000, 'biaya_desain' => 0, 'biaya_finishing' => 10000, 'p_ukuran' => 0, 'l_ukuran' => 0, 'metode_hitung_produk' => 'quantity'],
+            (object) ['nama_file' => 'Stiker A3', 'qty' => 5, 'subtotal' => 50000, 'harga_tier' => 10000, 'biaya_cetak' => 40000, 'biaya_desain' => 0, 'biaya_finishing' => 10000, 'p_ukuran' => 0, 'l_ukuran' => 0, 'metode_hitung_produk' => 'quantity'],
         ]);
 
         return view('kasir.print_nota', [

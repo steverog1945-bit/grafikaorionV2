@@ -14,9 +14,26 @@
         .table-compact th, .table-compact td { padding: 1.5px 4px; }
         .item-daftar { margin-bottom: {{ $format === 'thermal' ? '0' : '4px' }}; }
         .item-daftar .nama {
+            overflow: hidden;
+            white-space: nowrap;
             font-size: {{ $format === 'thermal' ? '12px' : '13px' }};
             font-weight: 500;
             line-height: {{ $format === 'thermal' ? '1.15' : '1.5' }};
+        }
+        .item-daftar .nama-file {
+            display: inline-block;
+            max-width: 70%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            vertical-align: bottom;
+        }
+        .daftar-table { table-layout: fixed; }
+        .daftar-table td.nama-file {
+            max-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
         .item-daftar .meta {
             font-size: {{ $format === 'thermal' ? '11px' : '12px' }};
@@ -86,7 +103,7 @@
         @if($format === 'thermal')
             @foreach($details->values() as $i => $detail)
             <div class="item-daftar">
-                <div class="nama">{{ $i + 1 }}. {{ $detail->nama_file }}<span class="meta-inline"> &middot; qty {{ angka($detail->qty, 4) }} &middot; {{ $detail->status_spk }}@if($detail->status_urgent) (URGENT)@endif</span></div>
+                <div class="nama"><span class="nama-file" title="{{ $detail->nama_file }}">{{ $i + 1 }}. {{ $detail->nama_file }}</span><span class="meta-inline"> &middot; qty {{ angka($detail->qty, 4) }} &middot; {{ $detail->status_spk }}@if($detail->status_urgent) (URGENT)@endif</span></div>
                 @if(ket_ringkas($detail->catatan_produksi) !== '')
                 <div class="meta">Ket: {{ ket_ringkas($detail->catatan_produksi) }}</div>
                 @endif
@@ -105,7 +122,7 @@
                     @foreach($details->values() as $i => $detail)
                     <tr>
                         <td>{{ $i + 1 }}</td>
-                        <td>{{ $detail->nama_file }}<span class="meta-inline"> &middot; qty {{ angka($detail->qty, 4) }} &middot; {{ $detail->status_spk }}@if($detail->status_urgent) (URGENT)@endif</span></td>
+                        <td class="nama-file" title="{{ $detail->nama_file }}">{{ $detail->nama_file }}<span class="meta-inline"> &middot; qty {{ angka($detail->qty, 4) }} &middot; {{ $detail->status_spk }}@if($detail->status_urgent) (URGENT)@endif</span></td>
                         <td>{{ ket_ringkas($detail->catatan_produksi) ?: '-' }}</td>
                     </tr>
                     @endforeach

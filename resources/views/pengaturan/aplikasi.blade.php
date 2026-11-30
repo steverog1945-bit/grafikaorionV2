@@ -60,7 +60,7 @@
                             <img loading="lazy" decoding="async" id="preview-logo" src="{{ asset('storage/' . $setting->logo_path) }}" alt="Logo" class="w-full h-full object-contain">
                         @else
                             <i id="preview-logo-placeholder" class="fas fa-image text-slate-500 text-2xl"></i>
-                            <img loading="lazy" decoding="async" id="preview-logo" src="" alt="Logo" class="w-full h-full object-contain hidden" 
+                            <img loading="lazy" decoding="async" id="preview-logo" src="" alt="Logo" class="w-full h-full object-contain hidden">
                         @endif
                     </div>
                     <x-form.group label="Logo Perusahaan" name="logo" help="PNG/JPG/WEBP, maks 2MB. Kosongkan kalau tidak ingin mengubah." dalam>
@@ -215,7 +215,7 @@
              diubah, tidak perlu cetak nota sungguhan cuma untuk mengecek. --}}
         <div id="tab-panel-nota" class="tab-panel-pengaturan hidden">
             <div class="flex flex-col lg:flex-row gap-5 items-start">
-                <div class="w-full lg:w-[58%] space-y-5">
+                <div class="w-full lg:w-[55%] space-y-5">
                     <x-card class="space-y-6">
                         <x-form.group label="Format Cetak Nota" name="format_nota" help="Berlaku GLOBAL untuk semua nota - kasir tidak perlu pilih format tiap kali cetak." dalam>
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -297,14 +297,22 @@
                      sama seperti partials/print-style.blade.php), lalu
                      di-scale-down lewat CSS transform supaya proporsi antar
                      format ikut terlihat akurat, bukan cuma "kira-kira mirip". --}}
-                <div class="w-full lg:w-[42%] lg:sticky lg:top-6">
-                    <p class="text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-3 text-center">Preview Nota - Ukuran Nyata</p>
-                    <div class="bg-slate-200 rounded-2xl p-4 overflow-hidden" style="max-height: 70vh; overflow-y: auto;">
-                        <div id="preview-nota-wrap" class="mx-auto bg-white shadow-md" style="transform-origin: top center;">
-                            <iframe id="preview-nota-iframe" class="w-full border-0 block" style="min-height: 400px;"></iframe>
+                <div class="w-full lg:w-[45%] lg:sticky lg:top-6">
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <p class="text-[10px] font-medium text-slate-400 uppercase tracking-widest">Preview Nota - Ukuran Nyata</p>
+                        <div class="flex gap-1 no-print">
+                            <button type="button" id="zoom-fit-preview" onclick="aturZoomPreview('fit')" class="px-2 py-1 rounded-md bg-indigo-600 text-[10px] font-medium text-white">Muat</button>
+                            <button type="button" id="zoom-asli-preview" onclick="aturZoomPreview('asli')" class="px-2 py-1 rounded-md bg-slate-200 text-[10px] font-medium text-slate-600">100%</button>
                         </div>
                     </div>
-    <x-hint tip="Lebar sesuai ukuran kertas sungguhan (di-skala biar muat panel ini) - isi contoh, bukan data transaksi asli." icon="ruler" />
+                    <div id="preview-nota-panel" class="bg-slate-200 rounded-2xl p-4 overflow-auto" style="max-height: 82vh;">
+                        <div id="preview-nota-holder" class="mx-auto bg-white shadow-md" style="overflow:hidden;">
+                            <div id="preview-nota-wrap" style="transform-origin: top left;">
+                                <iframe id="preview-nota-iframe" class="border-0 block" style="min-height: 400px;"></iframe>
+                            </div>
+                        </div>
+                    </div>
+    <x-hint tip="Lebar sesuai ukuran kertas sungguhan. Tombol Muat menyusutkan supaya penuh terlihat; 100% menampilkan ukuran asli (bisa digeser horizontal)." icon="ruler" />
                 </div>
             </div>
         </div>
@@ -419,7 +427,31 @@
     // dengan partials/print-style.blade.php (.sheet max-width) supaya
     // preview benar-benar WYSIWYG, bukan kira-kira.
     const LEBAR_MM_KE_PX = { thermal: 58 * 3.7795, a4: 480, continuous: 240 * 3.7795 };
-    const LEBAR_PANEL_MAKS = 340; // px - lebar visual panel preview di sisi kanan
+
+    // print-style memberi padding 8px untuk thermal dan 16px untuk format lain.
+    // Tanpa ini continuous (24cm) selalu terpotong 32px di tepi kanan.
+    function paddingPreview(format) { return format === 'thermal' ? 16 : 32; }
+
+    // Panel dihitung saat runtime, bukan angka mati 340px, supaya continuous
+    // memakai seluruh ruang yang tersedia dan tidak mengecil berlebihan.
+    function lebarPanelPreview() {
+        const panel = document.getElementById('preview-nota-panel');
+        if (!panel) return 340;
+        const cs = getComputedStyle(panel);
+        const kiri = parseFloat(cs.paddingLeft) || 0;
+        const kanan = parseFloat(cs.paddingRight) || 0;
+        return Math.max(200, panel.clientWidth - kiri - kanan);
+    }
+
+    let modeZoomPreview = 'fit';
+    function aturZoomPreview(mode) {
+        modeZoomPreview = mode === 'asli' ? 'asli' : 'fit';
+        const fit = document.getElementById('zoom-fit-preview');
+        const asli = document.getElementById('zoom-asli-preview');
+        if (fit) fit.className = `px-2 py-1 rounded-md text-[10px] font-medium ${modeZoomPreview === 'fit' ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'}`;
+        if (asli) asli.className = `px-2 py-1 rounded-md text-[10px] font-medium ${modeZoomPreview === 'asli' ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'}`;
+        jalankanPreviewNota();
+    }
 
     let timerPreviewNota = null;
     function perbaruiPreviewNota() {
@@ -439,32 +471,50 @@
         var _ef = document.getElementById('editor-footer-nota');
         const footerHtml = (_ef && _ef.innerHTML ? _ef.innerHTML.trim() : '') || '';
 
-        const lebarAsli = LEBAR_MM_KE_PX[format] || LEBAR_MM_KE_PX.a4;
-        const skala = Math.min(1, LEBAR_PANEL_MAKS / lebarAsli);
+        const lebarKertas = LEBAR_MM_KE_PX[format] || LEBAR_MM_KE_PX.a4;
+        const lebarAsli = lebarKertas + paddingPreview(format);
+        const skala = modeZoomPreview === 'asli' ? 1 : Math.min(1, lebarPanelPreview() / lebarAsli);
 
+        const holder = document.getElementById('preview-nota-holder');
         const wrap = document.getElementById('preview-nota-wrap');
         const iframe = document.getElementById('preview-nota-iframe');
+        holder.style.width = (lebarAsli * skala) + 'px';
+        holder.style.height = '';
         wrap.style.width = lebarAsli + 'px';
+        wrap.style.height = '';
         wrap.style.transform = `scale(${skala})`;
         iframe.style.width = lebarAsli + 'px';
+        iframe.dataset.skala = String(skala);
 
         const params = new URLSearchParams({ format, prefix, pembulatan, footer: footerHtml, fontsize });
         iframe.src = `{{ route('pengaturan-aplikasi.preview-nota') }}?${params.toString()}`;
     }
 
-    // Tinggi iframe & wrapper (yang sudah di-scale) disesuaikan ke tinggi
-    // KONTEN ASLI setelah preview selesai dimuat - supaya tidak ada spasi
-    // kosong berlebih di bawah ATAU konten yang terpotong, apa pun panjang
-    // isi contoh notanya.
-    document.getElementById('preview-nota-iframe').addEventListener('load', function () {
+    // Tinggi iframe & holder disesuaikan ke tinggi KONTEN ASLI. Dijalankan
+    // dua kali (segera + setelah render) supaya gambar/QR yang selesai belakangan
+    // tidak membuat isi preview terpotong.
+    function sesuaikanTinggiPreview(iframe) {
         try {
-            const tinggiAsli = this.contentDocument.body.scrollHeight;
-            this.style.height = tinggiAsli + 'px';
+            const doc = iframe.contentDocument;
+            const tinggiAsli = Math.max(
+                doc.documentElement ? doc.documentElement.scrollHeight : 0,
+                doc.body ? doc.body.scrollHeight : 0,
+                400
+            );
+            iframe.style.height = tinggiAsli + 'px';
             const wrap = document.getElementById('preview-nota-wrap');
-            const skalaSaatIni = parseFloat(wrap.style.transform.replace(/[^0-9.]/g, '')) || 1;
-            wrap.style.height = (tinggiAsli * skalaSaatIni) + 'px';
-        } catch (e) { /* cross-origin dsb - preview tetap tampil, cuma tinggi wrapper tidak auto-pas */ }
+            wrap.style.height = tinggiAsli + 'px';
+            const holder = document.getElementById('preview-nota-holder');
+            const skala = parseFloat(iframe.dataset.skala || '1') || 1;
+            holder.style.height = (tinggiAsli * skala) + 'px';
+        } catch (e) { /* cross-origin dsb - preview tetap tampil, tinggi mengikuti CSS */ }
+    }
+
+    document.getElementById('preview-nota-iframe').addEventListener('load', function () {
+        requestAnimationFrame(() => sesuaikanTinggiPreview(this));
+        setTimeout(() => sesuaikanTinggiPreview(this), 150);
     });
+    window.addEventListener('resize', perbaruiPreviewNota);
 
     document.getElementById('form-pengaturan-aplikasi').addEventListener('input', perbaruiPreviewNota);
     document.addEventListener('DOMContentLoaded', () => {
