@@ -63,6 +63,42 @@
     .print-header img { max-width: 100%; }
     @endif
 
+    @if($format === 'continuous')
+    {{-- CONTINUOUS / DOT-MATRIX HANYA. Printer dot mencetak per titik dan
+         tidak merender anti-alias seperti layar. Font sans kecil jadi
+         patah-patah, jadi kertas sambung memakai monospace yang sudah
+         teruji untuk dot-matrix, teks hitam pekat, dan garis solid.
+         Thermal, A4, SPK, dan closing TIDAK terpengaruh. --}}
+    body, .sheet, .sheet table, .sheet td, .sheet th, .sheet p, .sheet div, .sheet span {
+        font-family: "Courier New", Consolas, "Lucida Console", monospace !important;
+    }
+    body {
+        font-size: 13px;
+        line-height: 1.35;
+        color: var(--color-black);
+    }
+    .print-header h1 {
+        font-size: 17px;
+        font-weight: 700;
+        letter-spacing: 0;
+        color: var(--color-black);
+    }
+    .print-header .company-info,
+    .print-header .doc-title {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0;
+        color: var(--color-black);
+    }
+    th {
+        font-weight: 700;
+        color: var(--color-black);
+        border-bottom: 1px solid var(--color-black);
+    }
+    .divider { border-top: 1px solid var(--color-black); }
+    .total-row td { font-weight: 700; font-size: 13px; color: var(--color-black); }
+    @endif
+
     {{-- Lebar kertas. 'continuous' (kertas sambung / dot-matrix) memakai
          ukuran font yang SAMA dengan A4 di seluruh style ini - dua-duanya
          "bukan thermal", hanya lebar kertasnya berbeda. --}}
@@ -323,8 +359,11 @@
              80mm lebar, 200mm tinggi (cukup untuk struk satu lembar). Lalu
              `80mm auto` tetap dicoba untuk browser yang menerimanya, supaya
              kertas kontinu tidak ikut ter-feed sampai 200mm. --}}
+        {{-- CONTINUOUS: 240mm lebar x 140mm tinggi sudah landscape. Kata
+             `landscape` sengaja ikut ditulis supaya driver dot-matrix yang
+             mengabaikan urutan dimensi tetap menerima orientasi landscape. --}}
         @page {
-            size: {{ $format === 'thermal' ? '80mm 200mm' : ($format === 'continuous' ? '240mm 140mm' : 'auto') }};
+            size: {{ $format === 'thermal' ? '80mm 200mm' : ($format === 'continuous' ? '240mm 140mm landscape' : 'auto') }};
             margin: 0;
         }
         @if($format === 'thermal')

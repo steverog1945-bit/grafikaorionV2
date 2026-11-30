@@ -32,6 +32,16 @@
         .nota .item td.rinci { padding-bottom: 3px; }
         .nota .item { table-layout: fixed; }
         @if($format === 'continuous')
+        {{-- Dot-matrix: monospace dari print-style, tapi header dan angka
+             diperkuat supaya tidak patah saat dicetak per titik. Hanya
+             berlaku untuk continuous; thermal/A4 tidak berubah. --}}
+        .nota { line-height: 1.35; }
+        .nota .print-header h1 { font-size: 17px; font-weight: 700; letter-spacing: 0; }
+        .nota .print-header .company-info,
+        .nota .print-header .doc-title { font-size: 12px; font-weight: 600; letter-spacing: 0; }
+        .nota .item th { font-weight: 700; }
+        .nota .ringkas tr.tebal td, .nota .deposit td.v { font-weight: 700; }
+        .nota .garis { border-top: 1px solid var(--color-black); }
         .nota .item th, .nota .item td { padding: 4px 8px; }
         .nota.nota--single .item th, .nota.nota--single .item td { padding: 6px 10px; }
         .nota.nota--single .rinci { padding-bottom: 8px; }
@@ -207,6 +217,12 @@
         <div class="garis"></div>
         <p class="penutup">===== Terima Kasih =====</p>
     </div>
+
+    @if($format === 'continuous')
+    <div class="no-print" style="max-width:240mm;margin:10px auto 0;padding:8px 12px;border:1px solid var(--line-200);border-radius:6px;background:var(--color-white);color:var(--ink-600);font-size:11px;line-height:1.4;text-align:center;">
+        Printer dot-matrix: pada dialog cetak pilih kertas <strong>24 x 14 cm</strong> dan orientasi <strong>Landscape</strong>, margin 0. Halaman ini sudah mengirim ukuran &amp; orientasi lewat CSS; bila driver printer tetap memaksa Portrait, ubah pengaturan orientasi di dialog cetak printer.
+    </div>
+    @endif
 
     <div class="no-print" style="display:flex;gap:8px;justify-content:center;margin-top:12px;">
         <button onclick="window.print()">🖨️ Cetak</button>

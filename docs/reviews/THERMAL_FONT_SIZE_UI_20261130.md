@@ -82,6 +82,35 @@ Permintaan lanjutan: nama file panjang dipotong dengan elipsis (bukan turun bari
 - NOT TESTED — tampilan baris SPK/produksi dengan nama file sangat panjang: DB sintetis tidak memiliki row SPK aktif, jadi verifikasi hanya sampai source dan compiled view.
 - NOT TESTED — cetak fisik continuous 24 x 14 cm pada printer kasir.
 
+## Perbaikan continuous form — orientasi & font dot-matrix
+
+Permintaan: continuous form tercetak portrait, font kurang jelas di printer dot, dan perlu cara print dari kasir/administrator. Perubahan sengaja hanya menyentuh format `continuous`; thermal, A4, SPK, closing, dan Jersey tidak diubah.
+
+### Perubahan
+
+- `resources/views/partials/print-style.blade.php`
+  - `@page` continuous sekarang `size: 240mm 140mm landscape; margin: 0;` — lebar 24 cm, tinggi 14 cm, dengan kata kunci `landscape` untuk driver yang mengabaikan urutan dimensi.
+  - Blok font khusus continuous ditambahkan: `"Courier New", Consolas, "Lucida Console", monospace`, teks hitam pekat, garis solid, judul 17 px bold, alamat/judul dokumen 12 px semi-bold, header tabel dan total bold. Hanya aktif saat `$format === 'continuous'`.
+- `resources/views/kasir/print_nota.blade.php`
+  - Di blok continuous saja: `line-height: 1.35`, header nota lebih tebal, header tabel/ringkasan tebal, garis hitam solid, padding item tetap lebar (termasuk kasus 1 item).
+  - Penanda `no-print` di atas tombol Cetak: mengingatkan operator untuk memilih kertas 24 x 14 cm, orientasi Landscape, margin 0. Penanda ini tidak ikut tercetak.
+
+### Cara print continuous form
+
+1. Administrator buka **Pengaturan Aplikasi → tab Nota → Format Cetak Nota → Continuous Form → Simpan**.
+2. Kasir buka **Monitoring Kasir** (`/kasir/monitoring`) lalu klik **Cetak Nota** pada transaksi; atau **Kelola Kas** lalu ikon cetak ulang nota. Administrator juga bisa dari **Penjualan → Riwayat/detail nota → Cetak nota**.
+3. Semua tombol itu membuka `/kasir/print-opsi/{id}` di tab baru. Format diambil dari pengaturan global, jadi kasir tidak perlu memilih format tiap kali.
+4. Di halaman nota klik tombol **🖨️ Cetak**, lalu di dialog cetak pilih printer dot-matrix, kertas **24 x 14 cm**, orientasi **Landscape**, margin **0**. (Thermal auto-print; continuous sengaja tidak auto-print supaya operator sempat memeriksa orientasi/printer.)
+
+### Validasi
+
+- PASS — `php artisan view:clear && php artisan view:cache`.
+- PASS — `php -l resources/views/kasir/print_nota.blade.php`.
+- PASS — `git diff --check` (hanya peringatan normalisasi CRLF).
+- PASS — preview continuous HTTP 200 tanpa error server.
+- PASS — HTML preview mengandung `240mm 140mm landscape`, `Courier New`, `font-weight: 700`, tier `75.150 / m2` dan `10.000 / pcs`, serta pengingat orientasi cetak.
+- NOT TESTED — hasil cetak fisik di printer dot-matrix. CSS sudah mengirim ukuran dan orientasi, tetapi driver printer kasir perlu diverifikasi ulang; bila driver memaksa Portrait, orientasi tetap harus diganti di dialog cetak.
+
 ## Keselamatan
 
 - File produksi, `.env`, `oriondb`, kredensial, sertifikat, backup: TIDAK DISENTUH.
