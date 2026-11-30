@@ -517,6 +517,7 @@ class JerseyOrderController extends Controller
             'lines.*.size_quantities.*' => 'nullable|integer|min:0',
         ], [
             'lines.*.thumbnail.required' => 'Thumbnail desain wajib diisi untuk setiap barang (acuan warna & bentuk produksi).',
+            'lines.*.size_quantities.*' => 'Qty per ukuran harus bilangan bulat 0 atau lebih (misal 2). Periksa qty yang berisi desimal atau teks.',
         ]);
 
         // Validasi kondisional lengan/kerah (audit 4d41): wajib hanya untuk
@@ -1299,6 +1300,7 @@ class JerseyOrderController extends Controller
             'lines.*.size_quantities.*' => 'nullable|integer|min:0',
         ], [
             'lines.*.thumbnail.required' => 'Thumbnail desain wajib diisi untuk setiap barang (acuan warna & bentuk produksi).',
+            'lines.*.size_quantities.*' => 'Qty per ukuran harus bilangan bulat 0 atau lebih (misal 2). Periksa qty yang berisi desimal atau teks.',
         ]);
 
         // Validasi kondisional lengan/kerah (audit 4d41): wajib hanya untuk
@@ -1430,6 +1432,7 @@ class JerseyOrderController extends Controller
             'lines.*.size_quantities.*' => 'nullable|integer|min:0',
         ], [
             'lines.*.thumbnail.required' => 'Thumbnail desain wajib diisi.',
+            'lines.*.size_quantities.*' => 'Qty per ukuran harus bilangan bulat 0 atau lebih (misal 2). Periksa qty yang berisi desimal atau teks.',
         ]);
 
         // Validasi kondisional lengan/kerah (audit 4d41): wajib hanya untuk

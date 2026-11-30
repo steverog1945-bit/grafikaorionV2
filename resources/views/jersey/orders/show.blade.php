@@ -914,6 +914,16 @@
             kurang.push(`${namaSusulan}: ${pemainTanpaUkuran.length} pemain belum memilih Ukuran`);
         }
 
+        // Pagar qty ukuran susulan: error tampil sebelum form dikirim.
+        const galatQty = window.periksaSizeQuantitiesJersey
+            ? window.periksaSizeQuantitiesJersey(this)
+            : [];
+        if (galatQty.length) {
+            const qtySalah = this.querySelector('.input-qty-ukuran.ring-rose-400');
+            if (qtySalah) qtySalah.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        kurang.push(...galatQty);
+
         if (kurang.length > 0) {
             const daftar = kurang.map(k => `<li>${escHtml(k)}</li>`).join('');
             Swal.fire({

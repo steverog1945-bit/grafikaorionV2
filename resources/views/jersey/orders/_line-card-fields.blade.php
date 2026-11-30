@@ -182,7 +182,12 @@ html.dark .jersey-mobile-form-page .jersey-line-head button:hover { background-c
                         {{ $namaUkuran }}
                         @if($usiaUkuran)<span class="block text-[9px] text-amber-600 normal-case font-medium">{{ $usiaUkuran }}</span>@endif
                     </label>
-                    <input type="number" inputmode="numeric" name="lines[{{ $idx }}][size_quantities][{{ $s->id }}]" min="0" value="{{ $sizeQtyMap[$s->id] ?? 0 }}" onfocus="this.select()" {{ $otIsi === 'player_list' ? 'disabled' : '' }} class="input-qty-ukuran w-full bg-white border border-slate-100 rounded-lg p-2 text-xs font-medium text-center focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-300 disabled:opacity-50 disabled:cursor-not-allowed">
+                    <input type="number" inputmode="numeric" name="lines[{{ $idx }}][size_quantities][{{ $s->id }}]" min="0" step="1" title="Qty harus bilangan bulat (0, 1, 2, ...)" value="{{ $sizeQtyMap[$s->id] ?? 0 }}" onfocus="this.select()" {{ $otIsi === 'player_list' ? 'disabled' : '' }} class="input-qty-ukuran w-full bg-white border border-slate-100 rounded-lg p-2 text-xs font-medium text-center focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-300 disabled:opacity-50 disabled:cursor-not-allowed">
+                    @if(is_numeric($idx))
+                        @foreach($errors->get("lines.{$idx}.size_quantities.{$s->id}") as $pesanQty)
+                            <p class="mt-1 text-[9px] font-medium leading-tight text-rose-500">{{ $pesanQty }}</p>
+                        @endforeach
+                    @endif
                 </div>
                 @endforeach
             </div>
