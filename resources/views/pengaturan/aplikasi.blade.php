@@ -229,6 +229,14 @@
                             </div>
                         </x-form.group>
 
+                        <x-form.group label="Ukuran Font Nota" name="font_size_nota" help="Berlaku untuk semua format nota. Semua teks nota memakai ukuran yang sama agar tidak pecah di printer thermal." dalam>
+                            <select name="font_size_nota" onchange="perbaruiPreviewNota()" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20">
+                                @foreach([11, 12, 13, 14, 15] as $fs)
+                                    <option value="{{ $fs }}" @selected((int) old('font_size_nota', $setting->font_size_nota ?? 13) === $fs)>{{ $fs }} px</option>
+                                @endforeach
+                            </select>
+                        </x-form.group>
+
                         <x-form.group label="Prefix Nomor Nota" name="nomor_nota_prefix" help="Contoh hasil: {{ old('nomor_nota_prefix', $setting->nomor_nota_prefix ?? 'INV') }}-20260918-001" dalam>
                             <x-form.input type="text" name="nomor_nota_prefix" value="{{ old('nomor_nota_prefix', $setting->nomor_nota_prefix ?? 'INV') }}" maxlength="20" placeholder="INV" />
                         </x-form.group>
@@ -426,6 +434,8 @@
         const format = (_f ? _f.value : null) || 'a4';
         var _pb = document.querySelector('input[name="pembulatan_nota"]:checked');
         const pembulatan = (_pb ? _pb.value : null) || 'tidak';
+        var _fs = document.querySelector('select[name="font_size_nota"]');
+        const fontsize = (_fs ? _fs.value : null) || '13';
         var _ef = document.getElementById('editor-footer-nota');
         const footerHtml = (_ef && _ef.innerHTML ? _ef.innerHTML.trim() : '') || '';
 
@@ -438,7 +448,7 @@
         wrap.style.transform = `scale(${skala})`;
         iframe.style.width = lebarAsli + 'px';
 
-        const params = new URLSearchParams({ format, prefix, pembulatan, footer: footerHtml });
+        const params = new URLSearchParams({ format, prefix, pembulatan, footer: footerHtml, fontsize });
         iframe.src = `{{ route('pengaturan-aplikasi.preview-nota') }}?${params.toString()}`;
     }
 

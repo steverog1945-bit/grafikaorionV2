@@ -41,6 +41,7 @@ class SettingAplikasiController extends Controller
             'batasi_jam_kerja' => 'nullable|boolean',
             'approval_edit_nota' => 'nullable|boolean',
             'format_nota' => 'nullable|in:thermal,a4,continuous',
+            'font_size_nota' => 'nullable|in:11,12,13,14,15',
             'nomor_nota_prefix' => 'nullable|string|max:20|regex:/^[A-Za-z0-9\-]+$/',
             'nota_footer_text' => 'nullable|string|max:5000',
             'pembulatan_nota' => 'nullable|in:tidak,100,500,1000',
@@ -60,6 +61,7 @@ class SettingAplikasiController extends Controller
             'batasi_jam_kerja' => $request->boolean('batasi_jam_kerja'),
             'approval_edit_nota' => $request->boolean('approval_edit_nota'),
             'format_nota' => $data['format_nota'] ?? 'a4',
+            'font_size_nota' => (int) ($data['font_size_nota'] ?? $setting->font_size_nota ?? 13),
             'nomor_nota_prefix' => $data['nomor_nota_prefix'] ?? 'INV',
             'nota_footer_text' => $this->sanitizeFooterHtml($data['nota_footer_text'] ?? null),
             'pembulatan_nota' => $data['pembulatan_nota'] ?? 'tidak',
@@ -142,6 +144,9 @@ class SettingAplikasiController extends Controller
         $format = $request->query('format');
         $format = in_array($format, ['thermal', 'a4', 'continuous'], true) ? $format : ($setting->format_nota ?? 'a4');
 
+        $fontSize = (int) $request->query('fontsize');
+        $fontSize = in_array($fontSize, [11, 12, 13, 14, 15], true) ? $fontSize : (int) ($setting->font_size_nota ?? 13);
+
         $prefix = $request->query('prefix');
         $prefix = ($prefix && preg_match('/^[A-Za-z0-9\-]+$/', $prefix)) ? $prefix : ($setting->nomor_nota_prefix ?? 'INV');
 
@@ -192,6 +197,7 @@ class SettingAplikasiController extends Controller
             'items' => $items,
             'totalTerbayar' => $totalTerbayar,
             'format' => $format,
+            'fontSizeNota' => $fontSize,
             'totalCetak' => 190300,
             'totalDesain' => 0,
             'totalFinishing' => 10000,

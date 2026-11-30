@@ -29,6 +29,7 @@ class AppSetting extends Model
         'batasi_jam_kerja',
         'approval_edit_nota',
         'format_nota',
+        'font_size_nota',
         'nomor_nota_prefix',
         'nota_footer_text',
         'qris_path',
@@ -64,7 +65,7 @@ class AppSetting extends Model
                             'id', 'nama_aplikasi', 'alamat', 'telepon', 'fax', 'email', 'website', 'url_akses',
                             'logo_path', 'logo_ukuran', 'logo_gaya', 'logo_ringkas', 'logo_ikon_path',
                             'libur_kas_minggu', 'batasi_jam_kerja', 'approval_edit_nota',
-                            'format_nota', 'nomor_nota_prefix', 'nota_footer_text', 'pembulatan_nota',
+                            'format_nota', 'font_size_nota', 'nomor_nota_prefix', 'nota_footer_text', 'pembulatan_nota',
                             'created_at', 'updated_at',
                         ])
                         ->first() ?? self::create(['nama_aplikasi' => 'PRINT-ERP']);

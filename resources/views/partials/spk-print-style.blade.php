@@ -97,7 +97,7 @@
     .hero-thumb .placeholder { color: var(--color-slate-400); font-size: 13px; text-align: center; padding: 0 12px; }
 
     .hero-info { flex: 1; min-width: 0; }
-    .hero-info h1 { margin: 0 0 4px; font-size: 20px; font-weight: 500; color: var(--ink-900); letter-spacing: -0.01em; }
+    .hero-info h1 { margin: 0 0 4px; font-size: 13px; font-weight: 500; color: var(--ink-900); letter-spacing: -0.01em; }
     .hero-info .sub { margin: 0 0 14px; font-size: 13px; color: var(--ink-600); }
 
     .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
@@ -106,7 +106,7 @@
        tersier - tetap berbeda dari isinya, tapi tidak berteriak. */
     .info-grid .item span { display: block; font-size: 13px; color: var(--color-slate-400); margin-bottom: 2px; }
     .info-grid .item strong { font-size: 13px; font-weight: 500; color: var(--ink-900); }
-    .info-grid .item strong.accent { color: var(--color-indigo-600); font-size: 15px; }
+    .info-grid .item strong.accent { color: var(--color-indigo-600); font-size: 13px; }
     /* Keterangan peran di dalam nilai (mis. "Administrator" setelah nama
        desainer). Bobot 400 supaya tidak ikut dibaca sebagai bagian dari
        nama, dan warnanya sama dengan label - keduanya properties. */
@@ -134,7 +134,7 @@
     /* Garis warna di kiri judul dihapus - dekorasi tanpa informasi. */
     .section-title {
         margin: 0 0 10px;
-        font-size: 15px;
+        font-size: 13px;
         font-weight: 500;
         color: var(--ink-900);
     }

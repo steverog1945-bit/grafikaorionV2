@@ -14,8 +14,8 @@
            garis pemisah hitam solid (bukan putus-putus), isi thermal 13px (≈9,75 pt), nama toko 15px,
            dan tidak ada teks di bawah 11px supaya tidak pecah jadi titik-titik. */
         .nota, .nota * { color: var(--color-black) !important; }
-        .nota { font-size: 13px; line-height: 1.4; }
-        .nota .print-header .company-info, .nota .print-header .doc-title { font-size: {{ $format === 'thermal' ? '12px' : '13px' }}; }
+        .nota { font-size: {{ (int) ($fontSizeNota ?? 13) }}px; line-height: 1.4; }
+        .nota .print-header .company-info, .nota .print-header .doc-title { font-size: inherit; }
         .nota .garis { border-top: 1px solid var(--color-black); margin: {{ $format === 'thermal' ? '5px' : '7px' }} 0; }
         .nota table { width: 100%; border-collapse: collapse; font-size: inherit; }
         .nota td, .nota th { padding: 1px 0; vertical-align: top; }
@@ -44,9 +44,9 @@
            supaya tidak terlihat sebagai satu tabel panjang tanpa judul. */
         .nota .status-nota { margin-top: 6px; }
         .nota .diterima { margin-top: 4px; }
-        .nota .diterima td.l { font-size: 11px; }
+        .nota .diterima td.l { font-size: inherit; }
         /* Angka kembalian dulu 9px - terlalu kecil untuk thermal 1-bit. */
-        .nota .kembalian { font-size: 11px; }
+        .nota .kembalian { font-size: inherit; }
         .nota .penutup { text-align: center; margin-top: 6px; }
         .nota .footer-note { color: var(--color-black) !important; font-size: inherit; }
     </style>
