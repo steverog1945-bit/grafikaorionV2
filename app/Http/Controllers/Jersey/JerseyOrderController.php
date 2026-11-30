@@ -519,11 +519,9 @@ class JerseyOrderController extends Controller
             'lines.*.thumbnail.required' => 'Thumbnail desain wajib diisi untuk setiap barang (acuan warna & bentuk produksi).',
         ]);
 
-        // Validasi kondisional lengan/kerah ditangani di hitungHargaBaris()
-        // (paksaTanpaLenganKerah): bila tipe produk tidak memiliki lengan/kerah,
-        // sleeve/collar dipaksa ke master "Tanpa ..." di server, bukan fatal.
-        // Panggilan validasiSleeveCollar() lama (method tak terdefinisi) sengaja
-        // dihapus - sebelumnya memicu PHP FatalError pada semua form simpan.
+        // Validasi kondisional lengan/kerah (audit 4d41): wajib hanya untuk
+        // tipe produk yang memakai lengan/kerah; tipe tanpa lengan/kerah boleh kosong.
+        $this->validasiSleeveCollar($request);
 
         // Audit: size_quantities dikunci ke master SEBELUM transaksi dibuka -
         // key yang bukan ID ukuran master aktif ditolak dengan pesan validasi
@@ -587,11 +585,6 @@ class JerseyOrderController extends Controller
             }
 
             $order->recalculateTotal();
-
-            if ((float) $order->fresh()->total <= 0) {
-                DB::rollBack();
-                return back()->withInput()->with('error', 'Order harus punya minimal 1 barang dengan harga > 0. Cek tier harga / master bahan.');
-            }
 
             // DP awal saat order dibuat dicatat sebagai baris pertama di
             // ledger Keuangan Jersey (bukan cuma angka manual di kolom
@@ -1308,11 +1301,9 @@ class JerseyOrderController extends Controller
             'lines.*.thumbnail.required' => 'Thumbnail desain wajib diisi untuk setiap barang (acuan warna & bentuk produksi).',
         ]);
 
-        // Validasi kondisional lengan/kerah ditangani di hitungHargaBaris()
-        // (paksaTanpaLenganKerah): bila tipe produk tidak memiliki lengan/kerah,
-        // sleeve/collar dipaksa ke master "Tanpa ..." di server, bukan fatal.
-        // Panggilan validasiSleeveCollar() lama (method tak terdefinisi) sengaja
-        // dihapus - sebelumnya memicu PHP FatalError pada semua form simpan.
+        // Validasi kondisional lengan/kerah (audit 4d41): wajib hanya untuk
+        // tipe produk yang memakai lengan/kerah; tipe tanpa lengan/kerah boleh kosong.
+        $this->validasiSleeveCollar($request);
 
         // Audit: size_quantities dikunci ke master (lihat store()).
         foreach ($data['lines'] as $i => $lineData) {
@@ -1441,11 +1432,9 @@ class JerseyOrderController extends Controller
             'lines.*.thumbnail.required' => 'Thumbnail desain wajib diisi.',
         ]);
 
-        // Validasi kondisional lengan/kerah ditangani di hitungHargaBaris()
-        // (paksaTanpaLenganKerah): bila tipe produk tidak memiliki lengan/kerah,
-        // sleeve/collar dipaksa ke master "Tanpa ..." di server, bukan fatal.
-        // Panggilan validasiSleeveCollar() lama (method tak terdefinisi) sengaja
-        // dihapus - sebelumnya memicu PHP FatalError pada semua form simpan.
+        // Validasi kondisional lengan/kerah (audit 4d41): wajib hanya untuk
+        // tipe produk yang memakai lengan/kerah; tipe tanpa lengan/kerah boleh kosong.
+        $this->validasiSleeveCollar($request);
 
         // Audit: size_quantities dikunci ke master (lihat store()).
         foreach ($data['lines'] as $i => $lineData) {
