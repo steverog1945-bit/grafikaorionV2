@@ -91,6 +91,8 @@ Permintaan: continuous form tercetak portrait, font kurang jelas di printer dot,
 - `resources/views/partials/print-style.blade.php`
   - `@page` continuous sekarang `size: 240mm 140mm landscape; margin: 0;` — lebar 24 cm, tinggi 14 cm, dengan kata kunci `landscape` untuk driver yang mengabaikan urutan dimensi.
   - Blok font khusus continuous ditambahkan: `"Courier New", Consolas, "Lucida Console", monospace`, teks hitam pekat, garis solid, judul 17 px bold, alamat/judul dokumen 12 px semi-bold, header tabel dan total bold. Hanya aktif saat `$format === 'continuous'`.
+- `app/Http/Controllers/Kasir/KasirController.php`
+  - `printOpsi()` kini mengirim `fontSizeNota` ke view saat format `continuous`, sehingga Ukuran Font dari Pengaturan Aplikasi benar-benar dipakai saat cetak kasir sungguhan, bukan hanya di preview. Thermal/A4 sengaja tidak dikirim supaya tidak berubah dari baseline.
 - `resources/views/kasir/print_nota.blade.php`
   - Di blok continuous saja: `line-height: 1.35`, header nota lebih tebal, header tabel/ringkasan tebal, garis hitam solid, padding item tetap lebar (termasuk kasus 1 item).
   - Penanda `no-print` di atas tombol Cetak: mengingatkan operator untuk memilih kertas 24 x 14 cm, orientasi Landscape, margin 0. Penanda ini tidak ikut tercetak.
@@ -109,6 +111,7 @@ Permintaan: continuous form tercetak portrait, font kurang jelas di printer dot,
 - PASS — `git diff --check` (hanya peringatan normalisasi CRLF).
 - PASS — preview continuous HTTP 200 tanpa error server.
 - PASS — HTML preview mengandung `240mm 140mm landscape`, `Courier New`, `font-weight: 700`, tier `75.150 / m2` dan `10.000 / pcs`, serta pengingat orientasi cetak.
+- PASS — `php -l app/Http/Controllers/Kasir/KasirController.php` setelah penambahan `fontSizeNota` continuous.
 - NOT TESTED — hasil cetak fisik di printer dot-matrix. CSS sudah mengirim ukuran dan orientasi, tetapi driver printer kasir perlu diverifikasi ulang; bila driver memaksa Portrait, orientasi tetap harus diganti di dialog cetak.
 
 ## Keselamatan

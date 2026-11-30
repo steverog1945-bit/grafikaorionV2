@@ -1758,14 +1758,22 @@ public function printOpsi(Request $request, $id)
     // PenjualanBarangController::store()) juga tidak punya id_bahan, jadi
     // cek-nya sengaja TIDAK mensyaratkan id_bahan - cukup pastikan tidak ada
     // baris id_produk/id_jasa (ciri transaksi dari Input Order).
-    $formatGlobal = \App\Models\AppSetting::current()->format_nota ?? 'a4';
+    $settingNota = \App\Models\AppSetting::current();
+    $formatGlobal = $settingNota->format_nota ?? 'a4';
     $dariPenjualanBarang = $items->isNotEmpty()
         && $items->every(fn ($i) => !$i->id_produk && !$i->id_jasa);
     $format = ($dariPenjualanBarang && $formatGlobal === 'thermal') ? 'a4' : $formatGlobal;
 
+    // Ukuran font dari Pengaturan Aplikasi dipakai untuk CETAK SUNGGUHAN,
+    // bukan hanya preview. Sengaja dibatasi continuous: thermal/A4 tetap
+    // memakai nilai bawaan print-style supaya tidak berubah dari baseline.
+    $fontSizeNota = $format === 'continuous'
+        ? (int) ($settingNota->font_size_nota ?? 13)
+        : null;
+
     // no-store: nota selalu dicetak dari data dan tata letak terbaru, bukan salinan lama di cache peramban.
     return response()->view('kasir.print_nota', compact(
-        'transaksi', 'items', 'totalTerbayar', 'totalUangDiterima', 'format',
+        'transaksi', 'items', 'totalTerbayar', 'totalUangDiterima', 'format', 'fontSizeNota',
         'totalCetak', 'totalDesain', 'totalFinishing', 'kembali', 'kurangBayar',
         'totalTagihanAsli', 'totalTagihanBulat', 'pembulatan',
         'depositTerpakaiTransaksiIni', 'saldoDepositSaatIni', 'konsumenPernahPakaiDeposit',
