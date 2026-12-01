@@ -32,10 +32,15 @@
                  lagi modal singkat yang langsung mengunci begitu disubmit -
                  operator perlu melihat rekap satu hari penuh (rekap
                  transaksi per mesin, rekap pembayaran, selisih laci) dulu
-                 sebelum menutup kas. --}}
-            <x-button href="{{ route('kasir.preview-closing') }}">
+                 sebelum menutup kas. Lencana jumlah antrean memberi tahu
+                 lebih awal bahwa closing masih diblokir sampai antrean
+                 diproses (lihat KasirController::simpanClosing). --}}
+            <x-button href="{{ route('kasir.preview-closing') }}" variant="{{ ($waitingCount ?? 0) > 0 ? 'secondary' : 'primary' }}">
                 <i class="fas fa-lock"></i>
                 Closing Kas
+                @if(($waitingCount ?? 0) > 0)
+                    <span class="ml-0.5 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-rose-600 text-white text-[10px] font-semibold" title="Masih ada {{ $waitingCount }} nota di Antrean Baru - closing diblokir sampai diproses">{{ $waitingCount }}</span>
+                @endif
             </x-button>
     @endif
     </x-slot:actions>

@@ -23,6 +23,37 @@
         <span>Tutup paksa: sesi kas ini milik kasir lain. Isi <b>alasan</b> pada kolom keterangan; tindakan ini dicatat di Log Aktivitas.</span>
     </div>
 @endif
+
+{{-- PAGAR CLOSING: sesi kas tidak boleh ditutup selama masih ada nota di
+     Antrean Baru. Daftar nota ditampilkan supaya kasir tahu persis mana yang
+     harus diterima/dibatalkan dulu, bukan cuma pesan "tidak bisa". Server
+     tetap memeriksa ulang di simpanClosing() - tombol nonaktif di sini hanya
+     bantuan tampilan. --}}
+@if($antreanClosing->isNotEmpty())
+    <div class="max-w-4xl mx-auto mb-4 bg-rose-50 border-2 border-rose-200 rounded-2xl px-5 py-4">
+        <div class="flex items-start gap-3">
+            <i class="fas fa-triangle-exclamation mt-0.5 text-rose-600"></i>
+            <div class="text-sm text-rose-700">
+                <p class="font-semibold">Kas belum bisa ditutup - masih ada {{ $antreanClosing->count() }} nota di Antrean Baru.</p>
+                <p class="mt-1">Terima (lalu proses pembayarannya) atau batalkan nota berikut dulu, baru lakukan closing:</p>
+                <ul class="mt-2 space-y-1">
+                    @foreach($antreanClosing->take(5) as $a)
+                        <li class="font-medium">
+                            {{ $a->nomor_nota }} - {{ $a->nama_konsumen }}
+                            <span class="font-normal text-rose-500">({{ \Carbon\Carbon::parse($a->tgl_order)->translatedFormat('d M Y, H:i') }})</span>
+                        </li>
+                    @endforeach
+                </ul>
+                @if($antreanClosing->count() > 5)
+                    <p class="mt-1 font-medium">+ {{ $antreanClosing->count() - 5 }} nota lainnya</p>
+                @endif
+                <a href="{{ route('kasir.waiting') }}" class="mt-3 inline-flex items-center gap-2 font-medium text-rose-700 underline hover:text-rose-800">
+                    <i class="fas fa-arrow-right"></i> Buka Antrean Baru
+                </a>
+            </div>
+        </div>
+    </div>
+@endif
 <div class="max-w-4xl mx-auto p-6 bg-white rounded-2xl shadow-xl">
 
     {{-- REKAP TRANSAKSI - nota Order yang tgl_order-nya HARI INI, dipecah per
@@ -184,9 +215,14 @@
                 class="w-full bg-white/10 border-none rounded-xl py-3 px-4 text-sm font-medium text-white placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/40"></textarea>
         </div>
 
-        <button type="submit" class="w-full py-4 bg-emerald-500 hover:bg-emerald-400 text-white rounded-2xl font-medium uppercase tracking-widest transition-all">
+        <button type="submit" @if($antreanClosing->isNotEmpty()) disabled aria-disabled="true" @endif class="w-full py-4 bg-emerald-500 hover:bg-emerald-400 text-white rounded-2xl font-medium uppercase tracking-widest transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-emerald-500">
             VERIFIKASI & KUNCI KASIR
         </button>
+        @if($antreanClosing->isNotEmpty())
+            <p class="mt-3 text-center text-xs font-medium text-rose-300">
+                Closing diblokir sampai {{ $antreanClosing->count() }} nota di Antrean Baru diproses (diterima atau dibatalkan).
+            </p>
+        @endif
     </form>
 </div>
 
@@ -196,6 +232,10 @@
 <script>
     const saldoAkhirSistemJs = {{ (float) $saldo_akhir_sistem }};
     const tutupPaksaJs = @json((bool) $tutupPaksa);
+    // Ada nota di Antrean Baru? Tombol submit sudah dinonaktifkan, tetapi
+    // Enter di kolom teks masih bisa memicu submit implisit - guard ini
+    // menahannya dan menjelaskan alasannya.
+    const adaAntreanClosingJs = @json($antreanClosing->isNotEmpty());
     // Modal awal sesi ini - acuan setoran standar saat Tidak Rolling:
     // yang disetor biasanya fisik - modal awal, menyisakan modal standar.
     const saldoAwalJs = {{ (float) $kas->saldo_awal }};
@@ -261,6 +301,15 @@
     document.getElementById('select-status-rolling').addEventListener('change', sinkronFormClosing);
 
     document.getElementById('form-closing').addEventListener('submit', function (e) {
+        // Pagar antrean: closing tidak boleh jalan selama masih ada nota
+        // menunggu diterima kasir. Server memeriksa ulang, ini hanya supaya
+        // kasir tidak menunggu reload untuk tahu alasannya.
+        if (adaAntreanClosingJs) {
+            e.preventDefault();
+            alert('Kas belum bisa ditutup: masih ada nota di Antrean Baru. Terima atau batalkan nota tersebut dulu.');
+            return;
+        }
+
         const selisih = hitungSelisihLive();
         const keterangan = document.getElementById('input-keterangan').value.trim();
 

@@ -222,4 +222,68 @@ class KasClosingPerDivisiTest extends TestCase
             ->assertOk()
             ->assertSee('Jasa / Lain-lain');
     }
+
+    /**
+     * Nota di Antrean Baru: status_order 'Menunggu Kasir' (belum diterima
+     * kasir). Inilah yang harus memblokir closing.
+     */
+    private function notaMenungguKasir(string $nomor, string $statusNota = 'Aktif'): int
+    {
+        return DB::table('transaksi')->insertGetId([
+            'nomor_nota' => $nomor, 'tipe_order' => 'Reguler', 'id_konsumen' => $this->idKonsumen,
+            'id_user_kasir' => $this->kasir->id_user, 'tgl_order' => '2026-10-15 10:00:00',
+            'total_bayar' => 100000, 'diskon' => 0, 'status_pembayaran' => 'Belum Bayar',
+            'status_nota' => $statusNota, 'status_order' => 'Menunggu Kasir',
+            'status_collecting' => 'Belum Diambil',
+        ]);
+    }
+
+    public function test_closing_diblokir_selama_masih_ada_antrean(): void
+    {
+        $idKas = $this->bukaSesi();
+        $this->notaMenungguKasir('N-ANTRE-1');
+
+        // Halaman preview tetap bisa dibuka (rekap tetap terlihat), tetapi
+        // memberi peringatan jelas dan menyebut nota yang menghalangi.
+        $this->actingAs($this->kasir)->get(route('kasir.preview-closing'))
+            ->assertOk()
+            ->assertSee('Kas belum bisa ditutup')
+            ->assertSee('N-ANTRE-1')
+            ->assertSee('Buka Antrean Baru');
+
+        $response = $this->actingAs($this->kasir)->post(route('kasir.simpan-closing'), [
+            'id_kas' => $idKas,
+            'saldo_fisik' => '100000',
+            'status_rolling' => 'Rolling',
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('error');
+        $this->assertStringContainsString('Antrean Baru', (string) session('error'));
+        $this->assertSame(
+            'open',
+            DB::table('kas_harian')->where('id_kas', $idKas)->value('status_lock'),
+            'Sesi kas tidak boleh tertutup selama antrean masih berisi nota.'
+        );
+    }
+
+    public function test_nota_antrean_yang_dibatalkan_tidak_menghalangi_closing(): void
+    {
+        $idKas = $this->bukaSesi();
+        // Nota batal bukan lagi antrean aktif - harus diabaikan guard,
+        // sama seperti waitingList().
+        $this->notaMenungguKasir('N-BATAL', 'Dibatalkan');
+
+        $response = $this->actingAs($this->kasir)->post(route('kasir.simpan-closing'), [
+            'id_kas' => $idKas,
+            'saldo_fisik' => '100000',
+            'status_rolling' => 'Rolling',
+        ]);
+
+        $response->assertRedirect(route('kasir.kelola'));
+        $this->assertSame(
+            'closed',
+            DB::table('kas_harian')->where('id_kas', $idKas)->value('status_lock')
+        );
+    }
 }

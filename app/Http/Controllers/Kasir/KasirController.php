@@ -842,6 +842,11 @@ class KasirController extends Controller
         $hari_ini = now()->toDateString();
         $kasAktif = KasSesiService::aktif();
 
+        // Jumlah nota di Antrean Baru - ditampilkan sebagai lencana pada
+        // tombol "Closing Kas" supaya kasir tahu lebih dulu bahwa closing
+        // akan ditolak sampai antrean diproses.
+        $waitingCount = $this->antreanMenungguKasir()->count();
+
         // Rentang tanggal default hari ini; ?tgl= lama tetap satu hari.
         $tglDari = $this->tanggalValid($request->query('tgl_dari'))
             ?? $this->tanggalValid($request->query('tgl'))
@@ -982,7 +987,8 @@ class KasirController extends Controller
             'saldoRolling',
             'kasSebelumnya',
             'kasBaruDitutup',
-            'daftarBank'
+            'daftarBank',
+            'waitingCount'
         ));
     }
 
@@ -1299,6 +1305,12 @@ public function previewClosing()
     $akhirSesi = KasSesiService::akhir($kas);
     $tutupPaksa = (int) $kas->id_user !== (int) auth()->id();
 
+    // Pagar closing: sesi kas tidak boleh ditutup selama masih ada nota di
+    // Antrean Baru (menunggu diterima kasir). Query-nya sama persis dengan
+    // waitingList() & $waitingCount di index(), jadi daftar yang dilihat
+    // kasir dan alasan closing ditolak selalu merujuk kumpulan nota yang sama.
+    $antreanClosing = $this->antreanMenungguKasir();
+
     // REKAP TRANSAKSI - nota yang ORDER-nya dibuat hari ini (tgl_order),
     // dipecah per Mesin/Divisi produk (Jasa & produk tanpa mesin masuk
     // "Jasa / Lain-lain"). Ini "Nota Order Cetak" di referensi.
@@ -1413,7 +1425,7 @@ public function previewClosing()
         'kas', 'pemasukan', 'pengeluaran_tunai', 'saldo_akhir_sistem',
         'rekapKategori', 'totalNotaOrder', 'piutangNotaOrder', 'totalPendapatan',
         'bayarPelunasan', 'bayarHariIni', 'manualMasuk', 'mulaiSesi', 'tutupPaksa',
-        'akunTujuanList'
+        'akunTujuanList', 'antreanClosing'
     ));
 }
 
@@ -1459,6 +1471,21 @@ public function simpanClosing(Request $request)
         if ($tutupPaksa && trim((string) $request->keterangan) === '') {
             throw new \Exception('Tutup paksa sesi kas milik kasir lain wajib disertai alasan pada kolom keterangan.');
         }
+
+        // Pagar utama (server-side): closing ditolak selama masih ada nota di
+        // Antrean Baru. Halaman preview sudah menonaktifkan tombol, tapi
+        // pengecekan ini tetap wajib - request POST bisa dikirim ulang dari
+        // tab lama, dan status antrean bisa berubah setelah halaman dibuka.
+        $antrean = $this->antreanMenungguKasir();
+        if ($antrean->isNotEmpty()) {
+            $contoh = $antrean->take(3)->pluck('nomor_nota')->implode(', ');
+            throw new \Exception(
+                'Kas belum bisa ditutup: masih ada ' . $antrean->count() . ' nota di Antrean Baru'
+                . ($contoh !== '' ? ' (' . $contoh . ($antrean->count() > 3 ? ', ...' : '') . ')' : '')
+                . '. Terima atau batalkan nota tersebut dulu, lalu ulangi closing.'
+            );
+        }
+
         $mulaiSesi = KasSesiService::mulai($kas);
 
         // Total pemasukan DIHITUNG ULANG dari pembayaran_riwayat di server
@@ -1597,6 +1624,30 @@ public function simpanClosing(Request $request)
         DB::rollBack();
         return back()->with('error', \App\Support\PesanError::untuk($e));
     }
+}
+
+/**
+ * Nota yang masih berada di Antrean Baru - menunggu diterima kasir.
+ *
+ * Definisi query PERSIS sama dengan waitingList() dan $waitingCount di
+ * index(): status_order 'Menunggu Kasir' dan nota belum dibatalkan. Dipakai
+ * sebagai pagar closing (previewClosing & simpanClosing), supaya kas tidak
+ * pernah ditutup selagi masih ada nota yang belum diproses kasir.
+ */
+private function antreanMenungguKasir()
+{
+    return DB::table('transaksi')
+        ->join('konsumen', 'transaksi.id_konsumen', '=', 'konsumen.id_konsumen')
+        ->where('transaksi.status_order', 'Menunggu Kasir')
+        ->where('transaksi.status_nota', '!=', 'Dibatalkan')
+        ->select(
+            'transaksi.id_transaksi',
+            'transaksi.nomor_nota',
+            'transaksi.tgl_order',
+            'konsumen.nama_konsumen'
+        )
+        ->orderBy('transaksi.tgl_order', 'desc')
+        ->get();
 }
 
 /**
