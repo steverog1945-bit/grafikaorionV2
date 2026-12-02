@@ -14,9 +14,10 @@ use Tests\TestCase;
  *
  * Membuktikan aturan banner FLS280 di jalur checkout nyata:
  *  1. Mata ayam 4 pojok OTOMATIS masuk nota walau operator tidak memilih.
- *  2. Slobokan menambah 6 cm per sisi dan ditagih per meter sisi.
+ *  2. Slobokan mengubah ukuran pesanan (100x50 -> 100x62) dan harga ikut tier
+ *     ukuran baru, tanpa biaya finishing tambahan.
  *  3. Lebihan 2,5 cm keliling menambah bahan tanpa mengubah luas tagihan.
- *  4. Mata ayam tambahan menambah qty dan memotong stok.
+ *  4. Mata ayam tambahan Rp700/pcs menambah qty dan memotong stok.
  *  5. Reversal mengembalikan bahan tambahan + mata ayam (perilaku stok lama).
  *
  * Jalankan dengan database sintetis terpisah:
@@ -41,6 +42,7 @@ class Fls280FinishingRulesTest extends TestCase
     private int $lebihan;
     private int $mataPojok;
     private int $mataTambahan;
+    private int $potongPress;
 
     protected function setUp(): void
     {
@@ -92,21 +94,27 @@ class Fls280FinishingRulesTest extends TestCase
         ]);
 
         $this->slobokanAtasBawah = $this->finishing([
-            'nama_finishing' => 'Slobokan Atas-Bawah', 'harga_default' => 5000, 'metode_hitung' => 'sisi',
-            'sisi_panjang' => 0, 'sisi_lebar' => 1, 'tambah_panjang_cm' => 0, 'tambah_lebar_cm' => 12,
+            'nama_finishing' => 'Slobokan Atas-Bawah', 'harga_default' => 0, 'metode_hitung' => 'sisi',
+            'sisi_panjang' => 1, 'sisi_lebar' => 0, 'tambah_panjang_cm' => 0, 'tambah_lebar_cm' => 12,
+            'ubah_ukuran' => 1,
         ]);
         $this->lebihan = $this->finishing([
             'nama_finishing' => 'Lebihan 2,5 cm', 'harga_default' => 0, 'metode_hitung' => 'sisi',
             'sisi_panjang' => 1, 'sisi_lebar' => 1, 'tambah_panjang_cm' => 5, 'tambah_lebar_cm' => 5,
+            'ubah_ukuran' => 0,
         ]);
         $this->mataPojok = $this->finishing([
-            'nama_finishing' => 'Mata Ayam Pojok (Standar)', 'harga_default' => 1500, 'metode_hitung' => 'quantity',
+            'nama_finishing' => 'Mata Ayam Pojok (Standar)', 'harga_default' => 0, 'metode_hitung' => 'quantity',
             'id_bahan' => $this->bahanMataAyam, 'qty_bahan_per_satuan' => 1,
             'otomatis_kelompok' => 'FLS280', 'qty_otomatis_per_unit' => 4,
         ]);
         $this->mataTambahan = $this->finishing([
-            'nama_finishing' => 'Mata Ayam Tambahan', 'harga_default' => 1500, 'metode_hitung' => 'quantity',
+            'nama_finishing' => 'Mata Ayam Tambahan', 'harga_default' => 700, 'metode_hitung' => 'quantity',
             'id_bahan' => $this->bahanMataAyam, 'qty_bahan_per_satuan' => 1,
+        ]);
+        $this->potongPress = $this->finishing([
+            'nama_finishing' => 'Potong Press Gambar', 'harga_default' => 450, 'minimum_charge' => 2000,
+            'metode_hitung' => 'LINEAR_GRID',
         ]);
     }
 
@@ -116,20 +124,22 @@ class Fls280FinishingRulesTest extends TestCase
             'id_satuan' => null,
             'id_bahan' => null,
             'qty_bahan_per_satuan' => null,
+            'minimum_charge' => 0,
             'otomatis_kelompok' => null,
             'qty_otomatis_per_unit' => 0,
             'sisi_panjang' => 0,
             'sisi_lebar' => 0,
             'tambah_panjang_cm' => 0,
             'tambah_lebar_cm' => 0,
+            'ubah_ukuran' => 0,
         ]);
     }
 
-    private function item(float $p, float $l, array $finishing = [], float $qty = 1): array
+    private function item(float $p, float $l, array $finishing = [], float $qty = 1, ?float $biayaCetak = null): array
     {
         $item = [
             'id_produk' => $this->produk, 'nama_file' => 'fls280.pdf', 'p' => $p, 'l' => $l, 'qty_input' => $qty,
-            'biaya_cetak' => round(20000 * (($p * $l / 10000) * $qty), 2), 'siap_cetak' => false,
+            'biaya_cetak' => $biayaCetak ?? round(20000 * (($p * $l / 10000) * $qty), 2), 'siap_cetak' => false,
         ];
         if ($finishing) {
             $item['finishing'] = $finishing;
@@ -167,7 +177,7 @@ class Fls280FinishingRulesTest extends TestCase
         $this->assertCount(1, $fin, 'mata ayam pojok harus otomatis masuk nota');
         $this->assertSame($this->mataPojok, (int) $fin[0]->id_finishing);
         $this->assertEquals(4, (float) $fin[0]->qty_pakai);
-        $this->assertEquals(6000, (float) $fin[0]->biaya, 0.01);
+        $this->assertEquals(0, (float) $fin[0]->biaya, 0.01, 'mata ayam standar 4 pojok tanpa biaya tambahan');
 
         // 100 x 50 cm = 0,5 m2 -> stok bahan cetak 99,5.
         $this->assertEquals(99.5, $this->stok($this->bahanCetak), 0.0001);
@@ -178,24 +188,28 @@ class Fls280FinishingRulesTest extends TestCase
         $this->assertEquals(4, (float) $snapshot->firstWhere('id_bahan', $this->bahanMataAyam)->qty_pakai, 0.0001);
     }
 
-    /** 2. Slobokan atas-bawah: +6 cm per sisi (12 cm lebar) dan tarif per meter sisi. */
-    public function test_slobokan_atas_bawah_menambah_6cm_per_sisi_dan_ditagih_per_meter(): void
+    /** 2. Slobokan atas-bawah: ukuran otomatis 100x62, harga ikut ukuran baru. */
+    public function test_slobokan_atas_bawah_mengubah_ukuran_dan_harga_ikut_tier(): void
     {
+        // 100 x 62 = 0,62 m2 x Rp20.000 = Rp12.400 (harga tier ukuran baru).
         $this->store([$this->item(100, 50, [[
             'id_finishing' => $this->slobokanAtasBawah, 'status_finishing' => 'Standar',
             'biaya' => 0, 'qty_pakai' => null, 'catatan' => null,
-        ]])])->assertOk();
+        ]], 1, 12400)])->assertOk();
 
         $detail = $this->detail();
         $fin = DB::table('transaksi_detail_finishing')
             ->where('id_detail', $detail->id_detail)->where('id_finishing', $this->slobokanAtasBawah)->first();
 
         $this->assertNotNull($fin, 'baris slobokan harus tersimpan');
-        // 2 x 50 cm = 1 meter jahit/lipat.
-        $this->assertEquals(1, (float) $fin->qty_pakai, 0.0001);
-        $this->assertEquals(5000, (float) $fin->biaya, 0.01);
+        // Ukuran pesanan otomatis berubah: 100 x (50+12) = 100 x 62.
+        $this->assertEquals(100, (float) $detail->p_ukuran, 0.0001);
+        $this->assertEquals(62, (float) $detail->l_ukuran, 0.0001);
+        // Slobokan tidak menagih jasa tambahan; biaya datang dari ukuran baru.
+        $this->assertEquals(0, (float) $fin->biaya, 0.01);
+        $this->assertEquals(12400, (float) $detail->subtotal, 0.01);
 
-        // Bahan dipotong (100 x (50+12)) / 10000 = 0,62 m2.
+        // Bahan dipotong (100 x 62) / 10000 = 0,62 m2.
         $this->assertEquals(99.38, $this->stok($this->bahanCetak), 0.0001);
         $snapshot = DB::table('transaksi_detail_bahan_pakai')->where('id_detail', $detail->id_detail)->get();
         $this->assertEquals(0.62, (float) $snapshot->firstWhere('id_bahan', $this->bahanCetak)->qty_pakai, 0.0001);
@@ -220,8 +234,8 @@ class Fls280FinishingRulesTest extends TestCase
         // Bahan dipotong (105 x 55) / 10000 = 0,5775 m2.
         $this->assertEquals(99.4225, $this->stok($this->bahanCetak), 0.0001);
 
-        // Tagihan tetap dari ukuran bersih: cetak 10.000 + mata ayam pojok 6.000.
-        $this->assertEquals(16000, (float) $detail->subtotal, 0.01);
+        // Tagihan tetap dari ukuran bersih: cetak 10.000 + mata ayam pojok 0.
+        $this->assertEquals(10000, (float) $detail->subtotal, 0.01);
     }
 
     /** 4. Mata ayam tambahan menambah qty dan stok terpotong sesuai total. */
@@ -241,7 +255,8 @@ class Fls280FinishingRulesTest extends TestCase
 
         // 4 + 6 = 10 mata ayam.
         $this->assertEquals(990, $this->stok($this->bahanMataAyam), 0.0001);
-        $this->assertEquals(15000, (float) $detail->biaya_finishing, 0.01);
+        // 4 standar (Rp0) + 6 tambahan x Rp700 = Rp4.200.
+        $this->assertEquals(4200, (float) $detail->biaya_finishing, 0.01);
     }
 
     /** 5. Reversal mengembalikan bahan tambahan dan mata ayam (perilaku stok lama). */

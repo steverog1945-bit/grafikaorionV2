@@ -361,7 +361,7 @@
                     <select id="select_produk" onchange="getDetailProduk()" class="select2-produk w-full" disabled data-qp-saring="#filter_kategori" data-qp-kunci="Pilih kategori dulu, baru produk." tabindex="3">
                         <option value="">-- Ketik Nama Produk --</option>
                         @foreach($produk as $p)
-                            <option value="{{ $p->id_produk }}" data-kategori="{{ $p->id_kategori }}" data-metode="{{ $p->metode_hitung }}" data-siap-cetak="{{ in_array((int) $p->id_produk, $produkSiapCetak, true) ? 1 : 0 }}">{{ $p->nama_produk }}</option>
+                            <option value="{{ $p->id_produk }}" data-kategori="{{ $p->id_kategori }}" data-metode="{{ $p->metode_hitung }}" data-siap-cetak="{{ in_array((int) $p->id_produk, $produkSiapCetak, true) ? 1 : 0 }}" data-kelompok="{{ $p->kelompok_minimum ?? '' }}">{{ $p->nama_produk }}</option>
                         @endforeach
                     </select>
                     <p id="hint_kunci_produk" class="text-[11px] text-amber-600 mt-1 ml-1">
@@ -517,6 +517,7 @@
                     <p id="note_ukuran" class="hidden mt-2 text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-snug">
                         <span id="note_ukuran_teks">Ukuran untuk menghitung harga. Gunakan ukuran file asli.</span>
                     </p>
+                    <p id="note_ukuran_bahan" class="hidden mt-2 text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 leading-snug"></p>
                 </div>
 
                 <div id="wrapper_qty" class="hidden">
@@ -590,7 +591,7 @@
                         <select id="select_finishing" onchange="onFinishingChange()" class="w-full bg-slate-50 border-none rounded-lg py-2.5 px-3 text-sm font-medium text-slate-600 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                             <option value="">-- Tanpa Finishing --</option>
                             @foreach($finishing as $f)
-                                <option value="{{ $f->id_finishing }}" data-harga="{{ $f->harga_default ?? 0 }}" data-minimum="{{ $f->minimum_charge ?? 0 }}" data-metode="{{ $f->metode_hitung }}" data-kategori="{{ $f->id_kategori ?? '' }}">{{ $f->nama_finishing }}</option>
+                                <option value="{{ $f->id_finishing }}" data-harga="{{ $f->harga_default ?? 0 }}" data-minimum="{{ $f->minimum_charge ?? 0 }}" data-metode="{{ $f->metode_hitung }}" data-kategori="{{ $f->id_kategori ?? '' }}" data-ubah-ukuran="{{ !empty($f->ubah_ukuran) ? 1 : 0 }}" data-tambah-panjang="{{ $f->tambah_panjang_cm ?? 0 }}" data-tambah-lebar="{{ $f->tambah_lebar_cm ?? 0 }}" data-auto-kelompok="{{ $f->otomatis_kelompok ?? '' }}" data-qty-auto="{{ $f->qty_otomatis_per_unit ?? 0 }}">{{ $f->nama_finishing }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -1575,6 +1576,7 @@ let currentThumbnailPreview = null;
         delete document.getElementById('nama_file').dataset.auto;
         // Minimum order: catatan ukuran dikembalikan ke standar.
         document.getElementById('note_ukuran_teks').textContent = 'Ukuran untuk menghitung harga. Gunakan ukuran file asli.';
+        document.getElementById('note_ukuran_bahan').classList.add('hidden');
         document.getElementById('input_p').value = "";
         document.getElementById('input_l').value = "";
         // Panel Potong Manual ikut dikosongkan: ukuran media per lembar yang
@@ -2861,6 +2863,12 @@ let currentThumbnailPreview = null;
                 ? (parseFloat(document.getElementById('input_keping_panjang').value) || 0) : null,
             // qty_pakai entri ini = meter jahit total (jumlah x keliling keping).
             keping_jumlah: metode === 'KEPING_ROLL' ? Math.floor(jumlahKepingPanel()) : null,
+            // FLS280: slobokan mengubah ukuran bahan (bukan ukuran input).
+            // Nilai ini hanya dipakai layar untuk menghitung harga/stok;
+            // server tetap menambahkan sendiri dari master finishing.
+            ubah_ukuran: sel.selectedOptions[0].dataset.ubahUkuran === '1',
+            tambah_panjang: parseFloat(sel.selectedOptions[0].dataset.tambahPanjang) || 0,
+            tambah_lebar: parseFloat(sel.selectedOptions[0].dataset.tambahLebar) || 0,
             catatan: document.getElementById('input_catatan_finishing').value.trim(),
         });
 
@@ -2869,6 +2877,7 @@ let currentThumbnailPreview = null;
         document.getElementById('input_catatan_finishing').value = '';
         onFinishingChange();
         renderFinishingList();
+        await hitungSubtotal();
         return true;
     }
 
@@ -2912,6 +2921,67 @@ let peringatanMinDaftar = 0;
         }
     }
 
+    // ===== FLS280: ukuran tagihan vs ukuran bahan =====
+    // Dua kelompok finishing menambah ukuran dengan aturan berbeda:
+    //   - SLOBOKAN (ubah_ukuran = 1): ukuran TAGIHAN ikut berubah
+    //     (100x50 + atas-bawah = 100x62), bahan otomatis sama.
+    //   - LEBIHAN (ubah_ukuran = 0): tagihan TETAP, hanya bahan yang
+    //     bertambah (100x50 -> bahan 105x55) supaya ada sisa potong.
+    // Input p/l tetap ukuran bersih pesanan dan dikirim apa adanya ke
+    // server; server menghitung ulang dari master finishing.
+    function ukuranBahanEfektif(p, l) {
+        let tambahTagihanP = 0, tambahTagihanL = 0;
+        let tambahBahanP = 0, tambahBahanL = 0;
+        finishingList.forEach(f => {
+            if (!f) return;
+            const tp = parseFloat(f.tambah_panjang) || 0;
+            const tl = parseFloat(f.tambah_lebar) || 0;
+            if (f.ubah_ukuran) {
+                tambahTagihanP += tp;
+                tambahTagihanL += tl;
+            } else {
+                tambahBahanP += tp;
+                tambahBahanL += tl;
+            }
+        });
+        const pTagihan = (parseFloat(p) || 0) + tambahTagihanP;
+        const lTagihan = (parseFloat(l) || 0) + tambahTagihanL;
+        return {
+            p: pTagihan,
+            l: lTagihan,
+            p_bahan: pTagihan + tambahBahanP,
+            l_bahan: lTagihan + tambahBahanL,
+            tambah_tagihan_panjang: tambahTagihanP,
+            tambah_tagihan_lebar: tambahTagihanL,
+            tambah_bahan_panjang: tambahBahanP,
+            tambah_bahan_lebar: tambahBahanL,
+        };
+    }
+
+    function segarkanCatatanUkuranBahan(p, l) {
+        const note = document.getElementById('note_ukuran_bahan');
+        if (!note) return;
+        const u = ukuranBahanEfektif(p, l);
+        const tagihanBerubah = u.tambah_tagihan_panjang > 0 || u.tambah_tagihan_lebar > 0;
+        const bahanBerubah = u.tambah_bahan_panjang > 0 || u.tambah_bahan_lebar > 0;
+        if (!tagihanBerubah && !bahanBerubah) {
+            note.classList.add('hidden');
+            return;
+        }
+        const bagian = [];
+        if (tagihanBerubah) {
+            bagian.push(`ukuran tagihan menjadi <b>${angkaId(u.p, 2)} &times; ${angkaId(u.l, 2)} cm</b>`);
+            if (!bahanBerubah) {
+                bagian.push(`bahan <b>${angkaId(u.p_bahan, 2)} &times; ${angkaId(u.l_bahan, 2)} cm</b>`);
+            }
+        }
+        if (bahanBerubah) {
+            bagian.push(`ukuran bahan menjadi <b>${angkaId(u.p_bahan, 2)} &times; ${angkaId(u.l_bahan, 2)} cm</b>`);
+        }
+        note.innerHTML = `Finishing mengubah ukuran: ${bagian.join('; ')}.`;
+        note.classList.remove('hidden');
+    }
+
     async function hitungSubtotalInti() {
         if (!currentProduk) return null;
         // Token urutan (pola sama dengan urutanHitungFinishing): saat user
@@ -2922,6 +2992,15 @@ let peringatanMinDaftar = 0;
         const idGol = document.getElementById('id_golongan').value;
         const p = parseFloat(document.getElementById('input_p').value) || 0;
         const l = parseFloat(document.getElementById('input_l').value) || 0;
+        // FLS280: slobokan mengubah ukuran yang dihitung/ditagih (100x50 ->
+        // 100x62). Input p/l tetap ukuran bersih; server juga menambahkan
+        // finishing ini saat simpan, jadi jangan kirim ukuran bahan sebagai p/l.
+        const bahan = ukuranBahanEfektif(p, l);
+        // Harga/minimum memakai ukuran TAGIHAN; stok memakai ukuran BAHAN
+        // (lebihan menambah bahan tanpa mengubah tagihan).
+        const pTagihan = bahan.p;
+        const lTagihan = bahan.l;
+        segarkanCatatanUkuranBahan(p, l);
         const qU = parseFloat(document.getElementById('input_qty_ukuran').value) || 0;
         const qB = parseFloat(document.getElementById('input_qty_biasa').value) || 0;
         const biayaDesain = siapCetak ? 0 : cleanRupiah(document.getElementById('input_desain').value);
@@ -2934,7 +3013,7 @@ let peringatanMinDaftar = 0;
             document.getElementById('input_qty_finishing').value = (currentProduk.metode_hitung === 'ukuran') ? qU : qB;
         }
 
-        let qtyCari = (currentProduk.metode_hitung === 'ukuran') ? (p * l / 10000) * qU : qB;
+        let qtyCari = (currentProduk.metode_hitung === 'ukuran') ? (pTagihan * lTagihan / 10000) * qU : qB;
         if (qtyCari <= 0) { updateDisplay(0, 0); return null; }
 
         // Refresh dulu SEBELUM baca nilainya - supaya subtotal di bawah ini
@@ -2975,12 +3054,12 @@ let peringatanMinDaftar = 0;
 
             const subtotal = biayaCetak + biayaDesain + biayaFinishing;
             updateDisplay(hargaJual, subtotal, isPromo, qtyCari);
-            cekStokBom(currentProduk.id_produk, p, l, (currentProduk.metode_hitung === 'ukuran') ? qU : qB);
+            cekStokBom(currentProduk.id_produk, bahan.p_bahan, bahan.l_bahan, (currentProduk.metode_hitung === 'ukuran') ? qU : qB);
             // Harga 0 + daftar harga punya batas bawah (luas_min_daftar) ->
             // peringatan khusus "di bawah minimum daftar harga", bukan diam.
             peringatanMinDaftar = (hargaJual <= 0) ? (parseFloat(data.luas_min_daftar) || 0) : 0;
-            await cekMinOrder(p, l, qU, qB, peringatanMinDaftar);
-            return { harga_satuan: hargaJual, subtotal: subtotal, qty_hitung: qtyCari, p: p, l: l, qty_input: (currentProduk.metode_hitung === 'ukuran') ? qU : qB, luas_min_daftar: (hargaJual <= 0) ? (parseFloat(data.luas_min_daftar) || 0) : 0 };
+            await cekMinOrder(pTagihan, lTagihan, qU, qB, peringatanMinDaftar);
+            return { harga_satuan: hargaJual, subtotal: subtotal, qty_hitung: qtyCari, p: p, l: l, p_bahan: bahan.p_bahan, l_bahan: bahan.l_bahan, qty_input: (currentProduk.metode_hitung === 'ukuran') ? qU : qB, luas_min_daftar: (hargaJual <= 0) ? (parseFloat(data.luas_min_daftar) || 0) : 0 };
         } catch (error) { console.error('hitungSubtotalInti gagal:', error); return { fetchError: true }; }
     }
 
@@ -4029,6 +4108,7 @@ let peringatanMinDaftar = 0;
         delete document.getElementById('nama_file').dataset.auto;
         // Minimum order: catatan ukuran dikembalikan ke standar.
         document.getElementById('note_ukuran_teks').textContent = 'Ukuran untuk menghitung harga. Gunakan ukuran file asli.';
+        document.getElementById('note_ukuran_bahan').classList.add('hidden');
         document.getElementById('input_p').value = "";
         document.getElementById('input_l').value = "";
         // Panel Potong Manual ikut dikosongkan: ukuran media per lembar yang

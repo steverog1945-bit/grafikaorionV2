@@ -34,6 +34,10 @@ return new class extends Migration
             $table->boolean('sisi_lebar')->default(false)->after('sisi_panjang');
             $table->decimal('tambah_panjang_cm', 8, 2)->default(0)->after('sisi_lebar');
             $table->decimal('tambah_lebar_cm', 8, 2)->default(0)->after('tambah_panjang_cm');
+            // 1 = finishing ini MENGUBAH ukuran pesanan (slobokan: 100x50 ->
+            // 100x62). 0 = hanya menambah bahan (lebihan 2,5 cm) tanpa
+            // mengubah ukuran/tagihan.
+            $table->boolean('ubah_ukuran')->default(false)->after('tambah_lebar_cm');
         });
     }
 
@@ -47,6 +51,7 @@ return new class extends Migration
                 'sisi_lebar',
                 'tambah_panjang_cm',
                 'tambah_lebar_cm',
+                'ubah_ukuran',
             ]);
         });
     }

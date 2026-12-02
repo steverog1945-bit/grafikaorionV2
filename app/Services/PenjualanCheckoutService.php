@@ -1074,6 +1074,25 @@ class PenjualanCheckoutService
         $p = (float) ($item['p'] ?? 0);
         $l = (float) ($item['l'] ?? 0);
         $qtyInput = (float) ($item['qty_input'] ?? 0);
+
+        // SLOBOKAN mengubah ukuran pesanan secara eksplisit sesuai permintaan
+        // owner: 100x50 + slobokan atas-bawah = 100x62, kiri-kanan = 112x50.
+        // Ditambahkan SEBELUM harga/minimum/stok supaya seluruh jalur memakai
+        // ukuran bahan yang benar. Ini BUKAN koreksi minimum otomatis -
+        // ukuran hanya berubah bila operator memilih finishing slobokan.
+        // Lebihan 2,5 cm TIDAK mengubah ukuran/tagihan (hanya p_bahan).
+        $finishingAwal = is_array($item['finishing'] ?? null) ? $item['finishing'] : [];
+        if (!$finishingAwal && !empty($item['id_finishing'])) {
+            $finishingAwal = [['id_finishing' => $item['id_finishing']]];
+        }
+        foreach ($finishingAwal as $finAwal) {
+            $rowAwal = $finishingRows->get((int) ($finAwal['id_finishing'] ?? 0));
+            if ($rowAwal && !empty($rowAwal->ubah_ukuran)) {
+                $p += (float) ($rowAwal->tambah_panjang_cm ?? 0);
+                $l += (float) ($rowAwal->tambah_lebar_cm ?? 0);
+            }
+        }
+
         // Ukuran TIDAK pernah diubah otomatis (keputusan owner 2026-11-15,
         // menggantikan Pass 0 lantai 2026-11-14): baris di bawah minimum
         // produk DITOLAK di blok validasi T4 di bawah.
@@ -1412,14 +1431,17 @@ class PenjualanCheckoutService
         $idFinishing = $daftarFinishing[0]['id_finishing'] ?? null;
 
         // Tambahan bahan dari finishing terpilih (data master):
-        //   slobokan = 6 cm per sisi yang dilipat,
-        //   lebihan  = 2,5 cm per sisi (keliling).
-        // HANYA luas bahan yang dipotong yang bertambah. Luas tagihan,
-        // minimum order, dan harga tetap memakai ukuran bersih pesanan.
+        //   slobokan = 6 cm per sisi, SUDAH masuk ke $p/$l di atas (ubah_ukuran),
+        //   lebihan  = 2,5 cm per sisi, hanya menambah bahan tanpa ubah tagihan.
+        // Karena itu baris ber-ubah_ukuran dilewati di sini agar tidak dihitung
+        // dua kali. HANYA luas bahan yang dipotong yang bertambah untuk lebihan.
         $tambahPanjang = 0.0;
         $tambahLebar = 0.0;
         foreach ($daftarFinishing as $finBaris) {
             $masterFin = $finishingRows->get($finBaris['id_finishing']);
+            if (!empty($masterFin?->ubah_ukuran)) {
+                continue;
+            }
             $tambahPanjang += (float) ($masterFin?->tambah_panjang_cm ?? 0);
             $tambahLebar += (float) ($masterFin?->tambah_lebar_cm ?? 0);
         }
