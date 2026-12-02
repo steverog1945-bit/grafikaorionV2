@@ -5,6 +5,7 @@ Tanggal: 2 Desember 2026
 Branch staging: `feat/fls280-finishing-staging`
 Basis V2: `b3ef9fbd` (HEAD V2, tidak disentuh)
 Database uji: `percetakan_erp_finishing_testing` (MySQL port 3307, terisolasi, data sintetis)
+Commit kode + bukti: `f54f45473d48ec9a49a82674e39d07f3021ac1fa`
 Aplikasi uji: `php -S 127.0.0.1:8899` dengan env staging ditanam di proses (tanpa `.env` produksi)
 
 ## 0. Jawaban singkat: bagaimana dengan 100×50?
