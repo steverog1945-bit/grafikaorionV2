@@ -16,33 +16,46 @@
   figcaption { padding: 14px 16px; font-size: 13px; line-height: 1.5; border-top: 1px solid #e2e8f0; }
   figcaption b { color: #0f766e; }
   code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .note { background: #fff7ed; border: 1px solid #fed7aa; color: #7c2d12; padding: 12px 16px; border-radius: 10px; font-size: 13px; line-height: 1.6; }
 </style>
 </head>
 <body>
 <header>
   <h1>FLS280 — Bukti Finishing di Staging</h1>
-  <p>Chrome 152 · viewport 850×777 CSS px · admin · DB percetakan_erp_finishing_testing · commit 993c3326</p>
+  <p>Chrome 152 · viewport 850×777 CSS px · admin · DB percetakan_erp_finishing_testing · tier & minimum order V2</p>
 </header>
 <main>
+  <div class="note">
+    <b>Tier V2:</b> 0,01–0,99 &amp; 1,00–224 m² = Rp20.000/m²; 224,01–448 m² = Rp17.000/m².
+    <b>Minimum order FLS280:</b> 1 m². Satu item 100×50 (0,5 m²) diblokir, jadi uji penagihan memakai 100×100 (1 m²).
+  </div>
   <figure>
-    <img src="01-kasir-slobokan-100x62.png" alt="Kasir slobokan 100x62">
-    <figcaption><b>1. Slobokan atas-bawah.</b> Input 100×50, finishing mengubah ukuran tagihan menjadi <code>100 × 62 cm</code>; harga estimasi Rp15.500 untuk 0,62 m².</figcaption>
+    <img src="01-kasir-slobokan-100x112.png" alt="Kasir slobokan 100x112">
+    <figcaption><b>1. Slobokan atas-bawah.</b> Input 100×100, finishing mengubah ukuran tagihan menjadi <code>100 × 112 cm</code>; harga estimasi Rp22.400 untuk 1,12 m² × Rp20.000. Finishing Rp0.</figcaption>
   </figure>
   <figure>
-    <img src="02-keranjang-slobokan.png" alt="Keranjang slobokan">
-    <figcaption><b>2. Keranjang.</b> Baris menampilkan ukuran input 100×50, finishing Slobokan, qty tagihan 0,62 m², subtotal Rp15.500.</figcaption>
+    <img src="02-keranjang-slobokan-100x112.png" alt="Keranjang slobokan">
+    <figcaption><b>2. Keranjang.</b> Baris menampilkan ukuran input 100×100, Slobokan, qty tagihan 1,12 m², subtotal Rp22.400; panel Minimum Order menyatakan minimum terpenuhi.</figcaption>
   </figure>
   <figure>
-    <img src="04-nota-slobokan.png" alt="Nota slobokan">
-    <figcaption><b>3. Nota UJI-20261202-001.</b> Tersimpan 100×62 cm, Slobokan Rp0, Mata Ayam Pojok otomatis ×4 Rp0.</figcaption>
+    <img src="05-nota-slobokan-100x112.png" alt="Nota slobokan">
+    <figcaption><b>3. Nota UJI-20261202-003.</b> Tersimpan 100×112 cm, cetak Rp22.400, Slobokan Rp0, Mata Ayam Pojok otomatis ×4 Rp0 (catatan Standar FLS280).</figcaption>
   </figure>
   <figure>
-    <img src="03-kasir-potong-lebihan-extra-eyelets.png" alt="Kasir potong press, lebihan, mata ayam tambahan">
-    <figcaption><b>4. Potong press + lebihan + mata ayam tambahan.</b> Potong Press Rp2.000 (minimum charge), Lebihan Rp0 (bahan 105×55), Mata Ayam Tambahan 2×Rp700 = Rp1.400. Subtotal Rp15.900.</figcaption>
+    <img src="03-kasir-potong-lebihan-extra.png" alt="Kasir potong press, lebihan, mata ayam tambahan">
+    <figcaption><b>4. Potong press + lebihan + mata ayam tambahan.</b> Potong Press Rp2.000 (minimum charge), Lebihan Rp0 (bahan 105×105), Mata Ayam Tambahan 2×Rp700 = Rp1.400. Total Finishing Rp3.400, estimasi Rp23.400.</figcaption>
   </figure>
   <figure>
-    <img src="05-nota-potong-lebihan-extra.png" alt="Nota potong press, lebihan, mata ayam tambahan">
-    <figcaption><b>5. Nota UJI-20261202-002.</b> Tagihan tetap 100×50 cm; Potong Press Rp2.000, Lebihan Rp0, Mata Ayam Tambahan ×2 Rp1.400, Mata Ayam Pojok ×4 Rp0.</figcaption>
+    <img src="04-keranjang-potong-lebihan-extra.png" alt="Keranjang potong press, lebihan, mata ayam tambahan">
+    <figcaption><b>5. Keranjang.</b> Cetak Rp20.000 + Finishing Rp3.400 = Rp23.400; tagihan tetap 1 m², bahan menjadi 105×105 cm.</figcaption>
+  </figure>
+  <figure>
+    <img src="06-nota-potong-lebihan-extra.png" alt="Nota potong press, lebihan, mata ayam tambahan">
+    <figcaption><b>6. Nota UJI-20261202-004.</b> Tagihan 100×100 cm; Potong Press Rp2.000, Lebihan Rp0, Mata Ayam Tambahan ×2 Rp1.400, Mata Ayam Pojok ×4 Rp0. Subtotal Rp23.400.</figcaption>
+  </figure>
+  <figure>
+    <img src="07-minimum-100x50-diblokir.png" alt="Minimum order 100x50 diblokir">
+    <figcaption><b>7. 100×50 tunggal diblokir.</b> Dengan minimum V2 1 m², satu item 100×50 (setelah slobokan 0,62 m²) tetap ditolak: “Minimum order kelompok FLS280 belum terpenuhi (0.50 m² dari 1 m²)”.</figcaption>
   </figure>
 </main>
 </body>

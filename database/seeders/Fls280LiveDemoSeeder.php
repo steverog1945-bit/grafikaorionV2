@@ -11,8 +11,10 @@ use Illuminate\Support\Facades\Hash;
  *
  * Membuat satu user Administrator, satu produk FLS280, BOM, harga tier,
  * konsumen, dan sesi kas supaya layar Kasir -> Input Order bisa dibuka
- * sungguhan di browser. Tidak menyentuh data riil: hard-fail bila database
- * bukan percetakan_erp_finishing_testing.
+ * sungguhan di browser. Tier harga, minimum kelompok (1 m²), dan perilaku
+ * penagihan disamakan dengan V2 agar hasil uji tidak berbeda.
+ * Tidak menyentuh data riil: hard-fail bila database bukan
+ * percetakan_erp_finishing_testing.
  */
 class Fls280LiveDemoSeeder extends Seeder
 {
@@ -143,13 +145,19 @@ class Fls280LiveDemoSeeder extends Seeder
                 'status' => 'aktif',
                 'min_panjang' => 0,
                 'min_lebar' => 0,
-                'min_luas_total' => 0,
+                // V2: FLS280 punya minimum kelompok 1 m² (lihat
+                // docs/reviews/MINIMUM_ORDER_AKUMULASI_LUAS_VERIFIKASI.md).
+                'min_luas_total' => 1.0,
                 'kelompok_minimum' => 'FLS280',
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
         } else {
-            DB::table('produk')->where('id_produk', $idProduk)->update(['kelompok_minimum' => 'FLS280', 'status' => 'aktif']);
+            DB::table('produk')->where('id_produk', $idProduk)->update([
+                'kelompok_minimum' => 'FLS280',
+                'min_luas_total' => 1.0,
+                'status' => 'aktif',
+            ]);
         }
 
         if (!DB::table('bom_detail')->where('id_produk', $idProduk)->exists()) {
@@ -163,13 +171,17 @@ class Fls280LiveDemoSeeder extends Seeder
         }
 
         DB::table('setting_harga')->where('id_produk', $idProduk)->delete();
+        // TIER SAMA PERSIS DENGAN V2 (produk FLS280 #1, hasil audit data nyata
+        // di docs/reviews/MINIMUM_ORDER_AKUMULASI_LUAS_VERIFIKASI.md):
+        //   [0.01-0.99 : 20.000] [1.00-224 : 20.000] [224.01-448 : 17.000]
+        // Jangan diganti angka sintetis - hasil uji harus sebanding dengan V2.
         DB::table('setting_harga')->insert([
             [
                 'id_produk' => $idProduk,
                 'id_golongan' => $idGolongan,
                 'range_min' => 0.01,
                 'range_max' => 0.99,
-                'harga_jual' => 25000,
+                'harga_jual' => 20000,
                 'id_satuan' => $satuanM2,
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -178,8 +190,18 @@ class Fls280LiveDemoSeeder extends Seeder
                 'id_produk' => $idProduk,
                 'id_golongan' => $idGolongan,
                 'range_min' => 1.00,
-                'range_max' => null,
+                'range_max' => 224,
                 'harga_jual' => 20000,
+                'id_satuan' => $satuanM2,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'id_produk' => $idProduk,
+                'id_golongan' => $idGolongan,
+                'range_min' => 224.01,
+                'range_max' => 448,
+                'harga_jual' => 17000,
                 'id_satuan' => $satuanM2,
                 'created_at' => now(),
                 'updated_at' => now(),
