@@ -1,0 +1,265 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Role;
+use App\Models\User;
+use App\Services\StokReversalService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/**
+ * ATURAN FINISHING FLS280 - USULAN, HANYA DI STAGING TERISOLASI.
+ *
+ * Membuktikan aturan banner FLS280 di jalur checkout nyata:
+ *  1. Mata ayam 4 pojok OTOMATIS masuk nota walau operator tidak memilih.
+ *  2. Slobokan menambah 6 cm per sisi dan ditagih per meter sisi.
+ *  3. Lebihan 2,5 cm keliling menambah bahan tanpa mengubah luas tagihan.
+ *  4. Mata ayam tambahan menambah qty dan memotong stok.
+ *  5. Reversal mengembalikan bahan tambahan + mata ayam (perilaku stok lama).
+ *
+ * Jalankan dengan database sintetis terpisah:
+ *   DB_DATABASE=percetakan_erp_finishing_staging php artisan test --filter=Fls280FinishingRulesTest
+ */
+class Fls280FinishingRulesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+    private int $gol;
+    private int $kons;
+    private int $mesin;
+    private int $kat;
+    private int $satuanM2;
+    private int $satuanPcs;
+    private int $bahanCetak;
+    private int $bahanMataAyam;
+    private int $produk;
+
+    private int $slobokanAtasBawah;
+    private int $lebihan;
+    private int $mataPojok;
+    private int $mataTambahan;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->admin = User::factory()->create([
+            'id_role' => Role::factory()->create(['nama_role' => 'Administrator'])->id_role,
+        ]);
+        DB::table('roles')->where('nama_role', 'Administrator')->update(['boleh_lihat_harga' => true]);
+        $this->actingAs($this->admin);
+
+        $this->mesin = DB::table('mesin')->insertGetId(['nama_mesin' => 'M1', 'tipe_mesin' => 'Cetak']);
+        $this->kat = DB::table('kategori')->insertGetId(['nama_kategori' => 'K']);
+        $this->satuanM2 = DB::table('satuan')->insertGetId(['nama_satuan' => 'm2', 'nilai_konversi' => 1]);
+        $this->satuanPcs = DB::table('satuan')->insertGetId(['nama_satuan' => 'pcs', 'nilai_konversi' => 1]);
+
+        $this->bahanCetak = DB::table('bahan_baku')->insertGetId([
+            'kode_bahan' => 'FLS280', 'nama_bahan' => 'Frontlite 280', 'id_mesin' => $this->mesin, 'id_kategori' => $this->kat,
+            'stok' => 100, 'nilai_konversi' => 1, 'lebar_roll' => 3.2, 'satuan_stok' => 'm2',
+            'id_satuan_hitung' => $this->satuanM2, 'id_satuan_stok' => $this->satuanM2, 'status' => 'aktif', 'harga_rata_rata' => 1000,
+        ]);
+        $this->bahanMataAyam = DB::table('bahan_baku')->insertGetId([
+            'kode_bahan' => 'MATA-AYAM', 'nama_bahan' => 'Mata Ayam', 'id_mesin' => $this->mesin, 'id_kategori' => $this->kat,
+            'stok' => 1000, 'nilai_konversi' => 1, 'satuan_stok' => 'pcs',
+            'id_satuan_hitung' => $this->satuanPcs, 'id_satuan_stok' => $this->satuanPcs, 'status' => 'aktif', 'harga_rata_rata' => 500,
+        ]);
+
+        $this->gol = DB::table('golongan_konsumen')->insertGetId(['nama_golongan' => 'Retail', 'keterangan' => '-']);
+        $this->kons = DB::table('konsumen')->insertGetId([
+            'nama_konsumen' => 'Konsumen Uji FLS280', 'telepon' => '1', 'alamat' => '-', 'id_golongan' => $this->gol,
+            'id_unique' => (string) \Illuminate\Support\Str::uuid(),
+        ]);
+        DB::table('kas_harian')->insert([
+            'tgl_kas' => now()->toDateString(), 'id_user' => $this->admin->id_user,
+            'saldo_awal' => 0, 'status_lock' => 'open', 'created_at' => now()->subMinute(),
+        ]);
+        DB::table('jam_kerja')->where('hari', now()->dayOfWeekIso)->update(['buka' => true]);
+
+        $this->produk = DB::table('produk')->insertGetId([
+            'nama_produk' => 'FLS280 3.2m', 'metode_hitung' => 'ukuran', 'status' => 'aktif',
+            'min_luas_total' => 0, 'kelompok_minimum' => 'FLS280',
+        ]);
+        DB::table('bom_detail')->insert([
+            'id_produk' => $this->produk, 'id_bahan' => $this->bahanCetak,
+            'cara_hitung_pemakaian' => '(P*L)/10000', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('setting_harga')->insert([
+            'id_produk' => $this->produk, 'id_golongan' => $this->gol, 'range_min' => 0.01, 'harga_jual' => 20000,
+        ]);
+
+        $this->slobokanAtasBawah = $this->finishing([
+            'nama_finishing' => 'Slobokan Atas-Bawah', 'harga_default' => 5000, 'metode_hitung' => 'sisi',
+            'sisi_panjang' => 0, 'sisi_lebar' => 1, 'tambah_panjang_cm' => 0, 'tambah_lebar_cm' => 12,
+        ]);
+        $this->lebihan = $this->finishing([
+            'nama_finishing' => 'Lebihan 2,5 cm', 'harga_default' => 0, 'metode_hitung' => 'sisi',
+            'sisi_panjang' => 1, 'sisi_lebar' => 1, 'tambah_panjang_cm' => 5, 'tambah_lebar_cm' => 5,
+        ]);
+        $this->mataPojok = $this->finishing([
+            'nama_finishing' => 'Mata Ayam Pojok (Standar)', 'harga_default' => 1500, 'metode_hitung' => 'quantity',
+            'id_bahan' => $this->bahanMataAyam, 'qty_bahan_per_satuan' => 1,
+            'otomatis_kelompok' => 'FLS280', 'qty_otomatis_per_unit' => 4,
+        ]);
+        $this->mataTambahan = $this->finishing([
+            'nama_finishing' => 'Mata Ayam Tambahan', 'harga_default' => 1500, 'metode_hitung' => 'quantity',
+            'id_bahan' => $this->bahanMataAyam, 'qty_bahan_per_satuan' => 1,
+        ]);
+    }
+
+    private function finishing(array $data): int
+    {
+        return DB::table('finishing')->insertGetId($data + [
+            'id_satuan' => null,
+            'id_bahan' => null,
+            'qty_bahan_per_satuan' => null,
+            'otomatis_kelompok' => null,
+            'qty_otomatis_per_unit' => 0,
+            'sisi_panjang' => 0,
+            'sisi_lebar' => 0,
+            'tambah_panjang_cm' => 0,
+            'tambah_lebar_cm' => 0,
+        ]);
+    }
+
+    private function item(float $p, float $l, array $finishing = [], float $qty = 1): array
+    {
+        $item = [
+            'id_produk' => $this->produk, 'nama_file' => 'fls280.pdf', 'p' => $p, 'l' => $l, 'qty_input' => $qty,
+            'biaya_cetak' => round(20000 * (($p * $l / 10000) * $qty), 2), 'siap_cetak' => false,
+        ];
+        if ($finishing) {
+            $item['finishing'] = $finishing;
+        }
+
+        return $item;
+    }
+
+    private function store(array $items): \Illuminate\Testing\TestResponse
+    {
+        return $this->postJson('/penjualan/store', [
+            'id_konsumen' => $this->kons, 'id_golongan' => $this->gol, 'submit_id' => 'fls-' . uniqid(),
+            'items' => $items,
+        ]);
+    }
+
+    private function detail(): object
+    {
+        return DB::table('transaksi_detail')->orderBy('id_detail')->first();
+    }
+
+    private function stok(int $idBahan): float
+    {
+        return (float) DB::table('bahan_baku')->where('id_bahan', $idBahan)->value('stok');
+    }
+
+    /** 1. Mata ayam 4 pojok otomatis masuk nota + memotong stok mata ayam. */
+    public function test_mata_ayam_pojok_otomatis_masuk_nota_dan_memotong_stok(): void
+    {
+        $this->store([$this->item(100, 50)])->assertOk();
+
+        $detail = $this->detail();
+        $fin = DB::table('transaksi_detail_finishing')->where('id_detail', $detail->id_detail)->get();
+
+        $this->assertCount(1, $fin, 'mata ayam pojok harus otomatis masuk nota');
+        $this->assertSame($this->mataPojok, (int) $fin[0]->id_finishing);
+        $this->assertEquals(4, (float) $fin[0]->qty_pakai);
+        $this->assertEquals(6000, (float) $fin[0]->biaya, 0.01);
+
+        // 100 x 50 cm = 0,5 m2 -> stok bahan cetak 99,5.
+        $this->assertEquals(99.5, $this->stok($this->bahanCetak), 0.0001);
+        // 4 mata ayam -> 1000 - 4.
+        $this->assertEquals(996, $this->stok($this->bahanMataAyam), 0.0001);
+
+        $snapshot = DB::table('transaksi_detail_bahan_pakai')->where('id_detail', $detail->id_detail)->get();
+        $this->assertEquals(4, (float) $snapshot->firstWhere('id_bahan', $this->bahanMataAyam)->qty_pakai, 0.0001);
+    }
+
+    /** 2. Slobokan atas-bawah: +6 cm per sisi (12 cm lebar) dan tarif per meter sisi. */
+    public function test_slobokan_atas_bawah_menambah_6cm_per_sisi_dan_ditagih_per_meter(): void
+    {
+        $this->store([$this->item(100, 50, [[
+            'id_finishing' => $this->slobokanAtasBawah, 'status_finishing' => 'Standar',
+            'biaya' => 0, 'qty_pakai' => null, 'catatan' => null,
+        ]])])->assertOk();
+
+        $detail = $this->detail();
+        $fin = DB::table('transaksi_detail_finishing')
+            ->where('id_detail', $detail->id_detail)->where('id_finishing', $this->slobokanAtasBawah)->first();
+
+        $this->assertNotNull($fin, 'baris slobokan harus tersimpan');
+        // 2 x 50 cm = 1 meter jahit/lipat.
+        $this->assertEquals(1, (float) $fin->qty_pakai, 0.0001);
+        $this->assertEquals(5000, (float) $fin->biaya, 0.01);
+
+        // Bahan dipotong (100 x (50+12)) / 10000 = 0,62 m2.
+        $this->assertEquals(99.38, $this->stok($this->bahanCetak), 0.0001);
+        $snapshot = DB::table('transaksi_detail_bahan_pakai')->where('id_detail', $detail->id_detail)->get();
+        $this->assertEquals(0.62, (float) $snapshot->firstWhere('id_bahan', $this->bahanCetak)->qty_pakai, 0.0001);
+    }
+
+    /** 3. Lebihan 2,5 cm keliling: bahan bertambah, tagihan tidak berubah. */
+    public function test_lebihan_2_5cm_keliling_menambah_bahan_tanpa_mengubah_tagihan(): void
+    {
+        $this->store([$this->item(100, 50, [[
+            'id_finishing' => $this->lebihan, 'status_finishing' => 'Standar',
+            'biaya' => 0, 'qty_pakai' => null, 'catatan' => null,
+        ]])])->assertOk();
+
+        $detail = $this->detail();
+        $fin = DB::table('transaksi_detail_finishing')
+            ->where('id_detail', $detail->id_detail)->where('id_finishing', $this->lebihan)->first();
+
+        $this->assertNotNull($fin);
+        $this->assertEquals(3, (float) $fin->qty_pakai, 0.0001, 'keliling 100x50 = 3 meter');
+        $this->assertEquals(0, (float) $fin->biaya, 0.01, 'lebihan tidak menagih jasa');
+
+        // Bahan dipotong (105 x 55) / 10000 = 0,5775 m2.
+        $this->assertEquals(99.4225, $this->stok($this->bahanCetak), 0.0001);
+
+        // Tagihan tetap dari ukuran bersih: cetak 10.000 + mata ayam pojok 6.000.
+        $this->assertEquals(16000, (float) $detail->subtotal, 0.01);
+    }
+
+    /** 4. Mata ayam tambahan menambah qty dan stok terpotong sesuai total. */
+    public function test_mata_ayam_tambahan_menambah_qty_dan_memotong_stok(): void
+    {
+        $this->store([$this->item(100, 50, [[
+            'id_finishing' => $this->mataTambahan, 'status_finishing' => 'Standar',
+            'biaya' => 0, 'qty_pakai' => 6, 'catatan' => 'Permintaan konsumen',
+        ]])])->assertOk();
+
+        $detail = $this->detail();
+        $fin = DB::table('transaksi_detail_finishing')->where('id_detail', $detail->id_detail)->get();
+
+        $this->assertCount(2, $fin, 'baris otomatis 4 pojok + baris tambahan harus ada');
+        $this->assertEquals(4, (float) $fin->firstWhere('id_finishing', $this->mataPojok)->qty_pakai);
+        $this->assertEquals(6, (float) $fin->firstWhere('id_finishing', $this->mataTambahan)->qty_pakai);
+
+        // 4 + 6 = 10 mata ayam.
+        $this->assertEquals(990, $this->stok($this->bahanMataAyam), 0.0001);
+        $this->assertEquals(15000, (float) $detail->biaya_finishing, 0.01);
+    }
+
+    /** 5. Reversal mengembalikan bahan tambahan dan mata ayam (perilaku stok lama). */
+    public function test_reversal_mengembalikan_bahan_tambahan_dan_mata_ayam(): void
+    {
+        $this->store([$this->item(100, 50, [[
+            'id_finishing' => $this->slobokanAtasBawah, 'status_finishing' => 'Standar',
+            'biaya' => 0, 'qty_pakai' => null, 'catatan' => null,
+        ]])])->assertOk();
+
+        $detail = $this->detail();
+        $this->assertEquals(99.38, $this->stok($this->bahanCetak), 0.0001);
+
+        $ringkasan = StokReversalService::kembalikan($detail, 'UJI-FLS280', 'Uji reversal FLS280');
+
+        $this->assertNotEmpty($ringkasan);
+        $this->assertEquals(100, $this->stok($this->bahanCetak), 0.0001, 'bahan cetak termasuk bleed/hem harus kembali');
+        $this->assertEquals(1000, $this->stok($this->bahanMataAyam), 0.0001, 'mata ayam otomatis harus kembali');
+        $this->assertSame(0, DB::table('transaksi_detail_bahan_pakai')->where('id_detail', $detail->id_detail)->count());
+    }
+}

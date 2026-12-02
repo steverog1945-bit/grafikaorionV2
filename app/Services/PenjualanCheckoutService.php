@@ -817,8 +817,13 @@ class PenjualanCheckoutService
 
     public function pakaiBahanItem(array $item, int $idDetail, string $referensiKartu, string $keteranganKartu, $jumlah_order): float
     {
+        // Bahan dipotong memakai ukuran bahan (bersih + bleed/hem finishing),
+        // bukan ukuran tagihan. Tanpa finishing, p_bahan/l_bahan = p/l.
+        $pBahan = (float) ($item['p_bahan'] ?? $item['p']);
+        $lBahan = (float) ($item['l_bahan'] ?? $item['l']);
+
         $boms = \App\Services\BomCalculationService::komponen(
-            (int) $item['id_produk'], (float) $item['p'], (float) $item['l'], (float) $jumlah_order
+            (int) $item['id_produk'], $pBahan, $lBahan, (float) $jumlah_order
         );
 
         $hppItemIni = 0;
@@ -966,6 +971,13 @@ class PenjualanCheckoutService
     $jasaRows = $idJasaReq ? DB::table('jasa')->whereIn('id_jasa', $idJasaReq)->get()->keyBy('id_jasa') : collect();
     $produkRows = $idProdukReq ? DB::table('produk')->whereIn('id_produk', $idProdukReq)->get()->keyBy('id_produk') : collect();
     $finishingRows = $idFinishingReq ? DB::table('finishing')->whereIn('id_finishing', $idFinishingReq)->get()->keyBy('id_finishing') : collect();
+
+    // Finishing standar per kelompok produk (FLS280: mata ayam 4 pojok).
+    // Di-prefetch sekali per request, bukan per baris keranjang.
+    $kelompokAuto = $produkRows->pluck('kelompok_minimum')->filter()->unique()->values()->all();
+    $autoFinishingRows = $kelompokAuto
+        ? DB::table('finishing')->whereIn('otomatis_kelompok', $kelompokAuto)->get()->groupBy('otomatis_kelompok')
+        : collect();
 
     // Pengelompokan minimum luas outdoor (per kelompok_minimum) dikumpulkan
     // di sini selama loop, lalu diproses setelah semua item tervalidasi
@@ -1215,7 +1227,32 @@ class PenjualanCheckoutService
                 'biaya' => $item['biaya_finishing'] ?? 0, 'qty_pakai' => null, 'catatan' => null,
             ]];
         }
-        if (count($daftarFinishingMentah) > 5) {
+
+        // Finishing standar kelompok (FLS280: mata ayam 4 pojok) WAJIB masuk
+        // nota walau operator tidak memilihnya. Disuntikkan sebelum validasi
+        // dan penagihan supaya ikut tercatat di transaksi_detail_finishing,
+        // SPK, produksi, pemakaian bahan, dan reversal - bukan hanya tampilan.
+        $autoKelompok = !empty($produk->kelompok_minimum)
+            ? $autoFinishingRows->get($produk->kelompok_minimum, collect())
+            : collect();
+        if ($autoKelompok->isNotEmpty()) {
+            $sudahDipilih = array_map(fn ($f) => (int) ($f['id_finishing'] ?? 0), $daftarFinishingMentah);
+            foreach ($autoKelompok as $auto) {
+                if (in_array((int) $auto->id_finishing, $sudahDipilih, true)) {
+                    continue;
+                }
+                $finishingRows->put($auto->id_finishing, $auto);
+                $daftarFinishingMentah[] = [
+                    'id_finishing' => (int) $auto->id_finishing,
+                    'status_finishing' => 'Standar',
+                    'biaya' => 0,
+                    'qty_pakai' => (float) ($auto->qty_otomatis_per_unit ?? 0) * $qtyInput,
+                    'catatan' => 'Standar ' . $produk->kelompok_minimum,
+                ];
+            }
+        }
+
+        if (count($daftarFinishingMentah) > 5 + $autoKelompok->count()) {
             throw new \App\Exceptions\ValidasiNotaException('Maksimal 5 finishing per item (baris ' . ($index + 1) . ').');
         }
         $daftarFinishing = [];
@@ -1233,6 +1270,12 @@ class PenjualanCheckoutService
             $qtyF = match ($rowF->metode_hitung) {
                 'luas' => $qtyHitung,
                 'keliling' => $produk->metode_hitung === 'ukuran' ? (2 * ($p + $l) / 100) * $qtyInput : $qtyInput,
+                // Finishing per sisi (slobokan/lebihan): tarif per meter sisi
+                // yang dipilih saja. Slobokan atas-bawah = 2 x lebar, kiri-kanan
+                // = 2 x panjang; lebihan = keliling penuh.
+                'sisi' => $produk->metode_hitung === 'ukuran'
+                    ? (((float) ($rowF->sisi_panjang ?? 0) > 0 ? $p : 0) + ((float) ($rowF->sisi_lebar ?? 0) > 0 ? $l : 0)) * 2 / 100 * $qtyInput
+                    : $qtyInput,
                 // Finishing jahit keping (keputusan owner 2026-11-10): keping
                 // adalah INPUTAN operator - lebar x panjang x jumlah keping.
                 // Yang menentukan input itu masuk akal atau tidak adalah
@@ -1331,7 +1374,7 @@ class PenjualanCheckoutService
                 'qty_pakai' => match ($rowF->metode_hitung) {
                     'quantity' => $qtyPakai ?? $qtyInput,
                     'KEPING_ROLL' => $qtyF,
-                    'luas', 'keliling' => $qtyF > 0 ? round((float) $qtyF, 4) : null,
+                    'luas', 'keliling', 'sisi' => $qtyF > 0 ? round((float) $qtyF, 4) : null,
                     default => null,
                 },
                 // Qty acuan tarif (tidak disimpan di transaksi_detail_finishing;
@@ -1367,6 +1410,19 @@ class PenjualanCheckoutService
             $biayaFinishing += $biayaF;
         }
         $idFinishing = $daftarFinishing[0]['id_finishing'] ?? null;
+
+        // Tambahan bahan dari finishing terpilih (data master):
+        //   slobokan = 6 cm per sisi yang dilipat,
+        //   lebihan  = 2,5 cm per sisi (keliling).
+        // HANYA luas bahan yang dipotong yang bertambah. Luas tagihan,
+        // minimum order, dan harga tetap memakai ukuran bersih pesanan.
+        $tambahPanjang = 0.0;
+        $tambahLebar = 0.0;
+        foreach ($daftarFinishing as $finBaris) {
+            $masterFin = $finishingRows->get($finBaris['id_finishing']);
+            $tambahPanjang += (float) ($masterFin?->tambah_panjang_cm ?? 0);
+            $tambahLebar += (float) ($masterFin?->tambah_lebar_cm ?? 0);
+        }
 
         // Role tanpa hak ubah harga: biaya cetak & desain juga dihitung server (finishing sudah dihitung di atas).
         // CATATAN PENTING - dua kunci yang TIDAK boleh digabung lagi:
@@ -1460,6 +1516,11 @@ class PenjualanCheckoutService
             'catatan_produksi' => $catatanProduksi !== '' ? $catatanProduksi : null,
             'p' => $p,
             'l' => $l,
+            // Ukuran bahan yang BENAR-BENAR dipotong: sudah termasuk
+            // bleed/hem dari finishing (slobokan 6 cm/sisi, lebihan 2,5
+            // cm/sisi). Dipakai BOM di pakaiBahanItem(), bukan untuk tagihan.
+            'p_bahan' => $p + $tambahPanjang,
+            'l_bahan' => $l + $tambahLebar,
             'qty_input' => $qtyInput,
             'qty_hitung' => $qtyHitung,
             'id_finishing' => $idFinishing,
