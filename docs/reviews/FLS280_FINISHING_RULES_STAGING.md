@@ -5,7 +5,7 @@ Tanggal: 2 Desember 2026
 Branch staging: `feat/fls280-finishing-staging`
 Basis V2: `b3ef9fbd` (HEAD V2, tidak disentuh)
 Database uji: `percetakan_erp_finishing_testing` (MySQL port 3307, terisolasi, data sintetis)
-Commit staging: `a99721833e80b0ac9c506bf67350848452914e63`
+Commit staging: `993c33261319c59912429f4bb14e368309171104` (kode + bukti + laporan).
 Aplikasi uji: `php -S 127.0.0.1:8899` dengan env staging ditanam di proses (tanpa `.env` produksi)
 
 ## 1. Keputusan owner yang diuji
