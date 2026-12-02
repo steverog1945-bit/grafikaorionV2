@@ -5,7 +5,7 @@ Tanggal: 2 Desember 2026
 Branch staging: `feat/fls280-finishing-staging`
 Basis V2: `b3ef9fbd` (HEAD V2, tidak disentuh)
 Database uji: `percetakan_erp_finishing_testing` (MySQL port 3307, terisolasi, data sintetis)
-Commit kode + bukti: `f54f45473d48ec9a49a82674e39d07f3021ac1fa`
+Commit kode: `50772dca` + `f54f4547` (tier V2 & bukti live) + `4809e086` (laporan)
 Aplikasi uji: `php -S 127.0.0.1:8899` dengan env staging ditanam di proses (tanpa `.env` produksi)
 
 ## 0. Jawaban singkat: bagaimana dengan 100×50?
@@ -210,6 +210,32 @@ tidak mengubah hasil tes.
 - Belum diuji lewat UI: edit nota, order susulan, pembatalan penuh, dan reversal
   lewat tombol. Reversal sudah diuji otomatis (tes 5).
 - Harga tier memakai data V2, tetapi keputusan harga final tetap milik owner.
+- **Database staging di-reset oleh tes otomatis.** `RefreshDatabase` melakukan
+  `migrate:fresh` ke `percetakan_erp_finishing_testing` setiap run, jadi nota
+  UJI-20261202-001…004 tidak lagi ada setelah tes terakhir dijalankan. Semua
+  angka database di laporan ini dicatat **sebelum** reset; screenshot dan
+  capture DB adalah bukti saat nota masih tersimpan. Untuk memeriksa ulang,
+  jalankan `php artisan db:seed --class=Fls280LiveDemoSeeder` (dengan env
+  staging) lalu ulangi alur kasir di bagian 4.
+
+## 6b. Cara mereproduksi bukti
+
+```
+# 1. seed data sintetis (DB harus bernama ..._finishing_testing)
+php artisan db:seed --class=Fls280FinishingSeeder
+php artisan db:seed --class=Fls280LiveDemoSeeder
+
+# 2. jalankan server staging terisolasi
+php -S 127.0.0.1:8899 -t public serve-staging.php
+
+# 3. buka http://127.0.0.1:8899/masuk  (admin / staging123)
+# 4. Kasir: /penjualan/kasir?id_konsumen=18
+#    - 100×100 + Slobokan Atas-Bawah -> tagihan 100×112, Rp22.400
+#    - 100×100 + Potong Press + Lebihan 2,5 cm + Mata Ayam Tambahan 2
+#      -> cetak Rp20.000, finishing Rp3.400, total Rp23.400
+#    - 100×50 tunggal -> Simpan ditolak minimum order FLS280
+```
+
 
 ## 7. Yang belum diubah
 
