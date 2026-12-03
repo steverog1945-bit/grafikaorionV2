@@ -108,6 +108,40 @@ php artisan db:seed --class=Fls280FinishingSeeder --force
 php artisan optimize:clear
 ```
 
+### 3.2 Metode hitung yang dipakai
+
+| Baris | `metode_hitung` | Cara hitung |
+|---|---|---|
+| Potong Press Gambar | `LINEAR_GRID` | Meter potong dari ukuran media × Rp450; minimum charge Rp2.000. Tidak mengubah ukuran/tagihan. |
+| Slobokan Atas-Bawah / Kiri-Kanan / 4 Sisi | `sisi` | Qty = meter sisi yang dipilih × qty. `harga_default=0`, jadi tidak ada jasa tambahan; yang berubah adalah ukuran tagihan (`ubah_ukuran=1`). |
+| Lebihan 2,5 cm | `sisi` | Qty = keliling (100×50 = 3 m), `harga_default=0`; hanya menambah bahan 5 cm keliling. |
+| Mata Ayam Pojok (Standar) | `quantity` | 4 pcs/unit otomatis, Rp0. |
+| Mata Ayam Tambahan | `quantity` | Qty input × Rp700/pcs. |
+
+Harga produk FLS280 tetap memakai `setting_harga` per golongan konsumen.
+Untuk golongan 1 (retail), produk `FLS280 3.2m`:
+
+| Range luas | Harga |
+|---|---|
+| 0,01 – 0,99 m² | Rp20.000/m² |
+| 1,00 – 224,00 m² | Rp20.000/m² |
+| 224,01 – 448,00 m² | Rp17.000/m² |
+
+Golongan lain sudah punya tarif sendiri di `setting_harga` (mis. golongan 2/3
+Rp16.000, golongan 7 Rp14.000); aturan FLS280 tidak menimpanya.
+
+Minimum order: luas aktual dibandingkan `min_luas_total = 1,0 m²`. Kekurangan
+ditagih sebagai `biaya_minimum` pada baris terbesar, bukan blokir simpan.
+Contoh 100×50 + Slobokan Atas-Bawah:
+
+```
+ukuran tagihan = 100 × 62 cm = 0,62 m²
+0,62 × Rp20.000 = Rp12.400
+minimum 1 m² = Rp20.000
+biaya_minimum = Rp7.600
+total = Rp20.000
+```
+
 ## 4. Bukti uji otomatis (V2, database sintetis)
 
 ```
