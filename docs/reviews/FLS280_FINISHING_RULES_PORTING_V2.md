@@ -1,6 +1,6 @@
 # FLS280 — Porting Aturan Finishing ke V2
 
-Status: **KODE TERPORTING & TERUJI — BELUM DI-MERGE/DEPLOY**
+Status: **KODE TERPORTING, TERUJI, DAN SUDAH DITERAPKAN DI DB LOKAL — BELUM DI-MERGE/DEPLOY**
 Tanggal: 3 Desember 2026
 Branch: `feat/fls280-finishing-v2`
 Basis: `b3ef9fbd` (HEAD `feat/thermal-font-ui-20261130` saat porting)
@@ -23,10 +23,11 @@ terbatas pada lima file:
 | `tests/Feature/Fls280FinishingRulesTest.php` | 5 skenario aturan FLS280 (baru). |
 | `tests/Feature/MinimumLuasAkumulasiTest.php` | Dua tes penolakan diganti tes penerimaan. |
 
-File staging-only **tidak** diporting: `Fls280FinishingSeeder`,
-`Fls280LiveDemoSeeder`, `serve-staging.php`, laporan/screenshot staging.
-Keduanya seeder sengaja di-hard-fail pada database selain staging, jadi tidak
-berguna untuk V2 produksi.
+File staging-only **tidak** diporting: `Fls280LiveDemoSeeder`, `serve-staging.php`,
+laporan/screenshot staging, dan versi lama `Fls280FinishingSeeder` yang
+hard-fail pada database selain staging. Sebagai gantinya V2 memiliki
+`database/seeders/Fls280FinishingSeeder.php` yang idempotent, tidak bergantung
+nama database staging, dan hanya menolak `oriondb`.
 
 ## 2. Perilaku yang sekarang berlaku di V2
 
@@ -48,10 +49,11 @@ berguna untuk V2 produksi.
   `Termasuk Minimum Order <kelompok>: selisih X m²`. Ini paritas erpV3 dan
   menggantikan blokir V2 + pengecualian Styrofoam yang sekarang usang.
 
-## 3. Aktivasi di V2 (wajib dilakukan owner/operator)
+## 3. Aktivasi di V2
 
 Migrasi hanya menambah kolom dengan nilai default aman. **Perilaku tidak
-berubah sampai baris master `finishing` diisi.** Nilai yang dipakai staging:
+berubah sampai baris master `finishing` diisi.** Nilai yang dipakai staging dan
+sudah diterapkan di database V2 `grafikaorionv2`:
 
 | Nama finishing | Metode | `ubah_ukuran` | `sisi_panjang` | `sisi_lebar` | `tambah_panjang_cm` | `tambah_lebar_cm` | Otomatis | Harga |
 |---|---|---|---|---|---|---|---|---|
@@ -64,14 +66,45 @@ berubah sampai baris master `finishing` diisi.** Nilai yang dipakai staging:
 | Mata Ayam Tambahan | `quantity` | 0 | 0 | 0 | 0 | 0 | – | 700/pcs |
 
 `id_bahan` + `qty_bahan_per_satuan` wajib diisi untuk kedua baris mata ayam
-(1 pcs per satuan) agar stok terpotong. Produk FLS280 juga harus memiliki
+agar stok terpotong. Produk FLS280 juga harus memiliki
 `kelompok_minimum = FLS280` dan `min_luas_total = 1.0000`.
 
-Langkah aktivasi (tidak dijalankan oleh agen ini):
+### 3.1 Sudah diterapkan di `grafikaorionv2` (3 Desember 2026)
+
+- Migrasi `2026_12_02_090000_fls280_finishing_rules` sudah tercatat di tabel
+  `migrations`; tujuh kolom baru ada di tabel `finishing`.
+- Lima produk FLS280 (`FLS280 3.2m`, `2.2m`, `2.6m`, `1.6m`, `1.1m`) sudah
+  memiliki `kelompok_minimum = FLS280` dan `min_luas_total = 1.0000`.
+- Tujuh baris master finishing diisi lewat
+  `php artisan db:seed --class=Fls280FinishingSeeder --force`:
+  `Potong Press Gambar` (id 23), `Slobokan Atas-Bawah` (24),
+  `Slobokan Kiri-Kanan` (25), `Slobokan 4 Sisi` (26), `Lebihan 2,5 cm` (27),
+  `Mata Ayam Pojok (Standar)` (28), `Mata Ayam Tambahan` (29).
+- Ketujuh baris diberi `id_kategori = 3` (OUTDOOR) mengikuti kategori bahan
+  produk FLS280, supaya tidak muncul sebagai opsi gratis di produk
+  indoor/stiker. Penyuntikan mata ayam standar tetap server-side lewat
+  `otomatis_kelompok`, tidak bergantung filter kategori.
+- Bahan mata ayam memakai master yang sudah ada: `RING MATA AYAM` (id 96).
+  Stok RING dilacak dalam **pack** (`nilai_konversi = 1000`, 1 pack = 1000
+  pcs), sedangkan jalur finishing mengurangi `bahan_baku.stok` langsung.
+  Karena itu `qty_bahan_per_satuan` diisi **0,001** (1 pcs = 0,001 pack),
+  bukan 1. Untuk bahan yang stoknya sudah dalam pcs, nilainya 1.
+- Seeder aman dijalankan berulang (cari berdasarkan `nama_finishing`) dan
+  hanya menolak database `oriondb`.
+
+Verifikasi baca-saja setelah penerapan:
+
+```
+DB_DEFAULT=grafikaorionv2
+APP_ENV=production
+rows=7
+```
+
+Perintah aktivasi untuk environment lain (tidak dijalankan otomatis):
 
 ```
 php artisan migrate --force
-# isi/ sesuaikan master finishing sesuai tabel di atas
+php artisan db:seed --class=Fls280FinishingSeeder --force
 php artisan optimize:clear
 ```
 
@@ -136,11 +169,12 @@ Angka tagihan, ukuran, dan pemotongan stok identik.
 
 ## 6. Keterbatasan
 
-- **Belum dijalankan di database V2 produksi**; migrasi dan pengisian master
-  finishing adalah kewenangan owner/operator. Tidak ada akses `.env`,
-  `oriondb`, atau server produksi.
-- Uji live V2 di atas memakai database staging yang sudah dimigrasi; validasi
-  migrasi dari nol dilakukan oleh tes otomatis.
+- Aturan sudah **diterapkan di database lokal `grafikaorionv2`** (migrasi +
+  tujuh baris master finishing) atas instruksi owner. Database produksi
+  `oriondb` dan server produksi tidak disentuh.
+- Uji live V2 pada bagian 5 memakai database staging terisolasi; validasi
+  migrasi dari nol dilakukan oleh tes otomatis. **Belum ada nota uji yang
+  disimpan ke `grafikaorionv2`** agar data operasional tidak tercemar.
 - Belum diuji ulang lewat UI: edit nota, order susulan, pembatalan/reversal
   lewat tombol, cetak SPK, dan papan produksi.
 - Nota hasil uji berstatus `Menunggu Kasir`, jadi belum muncul di `/produksi`
