@@ -1012,7 +1012,7 @@
             <div id="new_nama_notice" class="hidden mt-1 text-[11px] leading-snug pl-2 border-l-2 border-amber-300" role="status"></div>
         </x-form.group>
         <x-form.group label="Nomor WhatsApp">
-            <x-form.input type="number" id="new_hp" placeholder="0812xxxx" />
+            <x-form.input type="text" id="new_hp" inputmode="tel" maxlength="20" placeholder="0812xxxx" autocomplete="off" />
         </x-form.group>
         <x-form.group label="Tipe Harga (Golongan)">
             <x-form.select id="new_id_golongan">
@@ -1613,12 +1613,19 @@ let currentThumbnailPreview = null;
 
     // 2. MODAL FUNCTIONS
     async function saveKonsumen() {
-        const nama = document.getElementById('new_nama').value;
-        const hp = document.getElementById('new_hp').value;
+        const nama = document.getElementById('new_nama').value.trim();
+        const hp = document.getElementById('new_hp').value.trim();
         const idGol = document.getElementById('new_id_golongan').value;
         const tipeKonsumen = document.querySelector('input[name="new_tipe_konsumen"]:checked').value;
 
         if (!nama) return Swal.fire('Data belum lengkap', 'Nama wajib diisi!', 'warning');
+
+        // Nomor WA boleh kosong, tetapi kalau diisi jangan simpan potongan
+        // seperti "+62" saja (dulu input type=number memotong nomor di spasi
+        // pertama sehingga nomor lengkap tidak pernah tersimpan).
+        if (hp !== '' && hp.replace(/\D/g, '').length < 8) {
+            return Swal.fire('Nomor belum lengkap', 'Isi nomor HP/WA yang valid (minimal 8 digit), atau kosongkan.', 'warning');
+        }
 
         try {
             const response = await fetch('{{ url('/konsumen/store-ajax') }}', {

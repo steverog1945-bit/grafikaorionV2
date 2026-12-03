@@ -214,6 +214,46 @@ class KonsumenStoreAjaxTest extends TestCase
         $this->assertDatabaseMissing('konsumen', ['nama_konsumen' => 'X']);
     }
 
+    public function test_telepon_dengan_spasi_dan_tanda_baca_tersimpan_utuh(): void
+    {
+        $kasir = $this->kasir();
+        $this->beriIzinKonsumen($kasir);
+
+        // Dulu modal Input Pesanan memakai input type=number, sehingga nomor
+        // seperti "+62 812-1705-855" terpotong menjadi "+62" saja.
+        $res = $this->actingAs($kasir)->postJson('/konsumen/store-ajax', $this->payload([
+            'telepon' => '+62 812-1705-855',
+        ]));
+
+        $res->assertOk()
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('data.telepon', '+62 812-1705-855');
+
+        $this->assertDatabaseHas('konsumen', [
+            'nama_konsumen' => 'Konsumen Uji Sesi',
+            'telepon' => '+62 812-1705-855',
+        ]);
+    }
+
+    public function test_telepon_kosong_disimpan_sebagai_strip(): void
+    {
+        $kasir = $this->kasir();
+        $this->beriIzinKonsumen($kasir);
+
+        $res = $this->actingAs($kasir)->postJson('/konsumen/store-ajax', $this->payload([
+            'telepon' => '',
+        ]));
+
+        $res->assertOk()
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('data.telepon', '-');
+
+        $this->assertDatabaseHas('konsumen', [
+            'nama_konsumen' => 'Konsumen Uji Sesi',
+            'telepon' => '-',
+        ]);
+    }
+
     public function test_gabon_konsumen_tidak_pernah_tersimpan(): void
     {
         $kasir = $this->kasir();

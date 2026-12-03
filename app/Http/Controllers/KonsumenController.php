@@ -194,9 +194,14 @@ public function storeAjax(Request $request)
 
     try {
         // Guard ganda ketat: nama+telepon sama, bukan nama saja (owner 2026-11-11).
+        // Nomor kosong disimpan sebagai '-' agar konsisten dengan data lama;
+        // perbandingan duplikat memakai nilai yang sama (bukan string kosong).
+        $telepon = trim((string) ($request->telepon ?? ''));
+        $teleponSimpan = $telepon !== '' ? $telepon : '-';
+
         $existing = DB::table('konsumen')
             ->whereRaw('LOWER(TRIM(nama_konsumen)) = ?', [mb_strtolower(trim($request->nama_konsumen))])
-            ->whereRaw('TRIM(telepon) = ?', [trim((string) $request->telepon ?? '-')])
+            ->whereRaw('TRIM(telepon) = ?', [$teleponSimpan])
             ->first();
         if ($existing) {
             $gol = DB::table('golongan_konsumen')->where('id_golongan', $existing->id_golongan)->value('nama_golongan');
@@ -211,7 +216,7 @@ public function storeAjax(Request $request)
         $id = DB::table('konsumen')->insertGetId([
             'id_unique'   => (string) Str::uuid(),
             'nama_konsumen' => $request->nama_konsumen,
-            'telepon'       => $request->telepon ?? '-',
+            'telepon'       => $teleponSimpan,
             'id_golongan'   => $request->id_golongan,
             'tipe_konsumen' => $request->tipe_konsumen ?? 'temporary',
             'tgl_registrasi'=> now(),
