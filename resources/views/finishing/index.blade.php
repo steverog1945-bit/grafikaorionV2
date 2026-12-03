@@ -235,7 +235,7 @@
                 </x-form.group>
             </div>
 
-            <x-form.group label="Kategori Berlaku" name="id_kategori" help="Kosongkan supaya finishing ini muncul untuk semua kategori produk di Input Pesanan." dalam>
+            <x-form.group label="Kategori Berlaku" name="id_kategori" help="Kosongkan = berlaku untuk semua kategori." dalam>
                 <x-form.select name="id_kategori">
                     <option value="">-- Semua Kategori --</option>
                     @foreach($kategori as $kat)
@@ -244,11 +244,11 @@
                 </x-form.select>
             </x-form.group>
 
-            <x-form.group label="Harga Default (Rp)" name="harga_default" help="Untuk metode Potong Manual, angka ini dibaca sebagai tarif per meter potong (biaya = meter garis potong x tarif, ditambah minimum charge di bawah)." dalam>
+            <x-form.group label="Harga Default (Rp)" name="harga_default" help="Potong Manual: tarif per meter potong." dalam>
                 <x-form.input type="text" inputmode="numeric" name="harga_default" required class="format-ribuan" />
             </x-form.group>
 
-            <x-form.group label="Minimum Charge (Rp)" name="minimum_charge" help="Lantai biaya finishing per item - hanya dipakai metode Potong Manual. Isi 0 kalau tidak ada minimum charge (biaya persis hasil rumus)." dalam>
+            <x-form.group label="Minimum Charge (Rp)" name="minimum_charge" help="Hanya Potong Manual. Isi 0 bila tanpa minimum." dalam>
                 <x-form.input type="text" inputmode="numeric" name="minimum_charge" value="0" class="format-ribuan" />
             </x-form.group>
 
@@ -256,7 +256,7 @@
                  bahan (finishing jasa seperti jahit/laminasi). Faktor diisi
                  dalam satuan STOK bahan per 1 satuan hitung finishing. --}}
             <div class="grid grid-cols-2 gap-4">
-                <x-form.group label="Bahan Baku Terpakai" name="id_bahan" help="Opsional. Pilih bahan yang dipotong (mis. Styrofoam) supaya stoknya terpotong dan masuk HPP saat order." dalam>
+                <x-form.group label="Bahan Baku Terpakai" name="id_bahan" help="Opsional. Bahan dipotong & masuk HPP." dalam>
                     <x-form.select name="id_bahan">
                         <option value="">-- Tidak memotong bahan --</option>
                         @foreach($bahanBaku as $b)
@@ -264,7 +264,7 @@
                         @endforeach
                     </x-form.select>
                 </x-form.group>
-                <x-form.group label="Qty Bahan / Satuan Hitung" name="qty_bahan_per_satuan" help="Satuan stok bahan per 1 m²/meter/pcs finishing. Contoh: 1 lembar styrofoam 1x2 m = 0,5 lembar per m²." dalam>
+                <x-form.group label="Qty Bahan / Satuan Hitung" name="qty_bahan_per_satuan" help="Satuan stok per 1 m²/meter/pcs. Contoh: 0,5 lembar/m²." dalam>
                     <x-form.input type="number" step="0.0001" min="0" name="qty_bahan_per_satuan" placeholder="0" />
                 </x-form.group>
             </div>
@@ -306,7 +306,7 @@
                 </x-form.group>
             </div>
 
-            <x-form.group label="Kategori Berlaku" help="Kosongkan supaya finishing ini muncul untuk semua kategori produk di Input Pesanan." dalam>
+            <x-form.group label="Kategori Berlaku" help="Kosongkan = berlaku untuk semua kategori." dalam>
                 <x-form.select name="id_kategori" id="edit_id_kategori">
                     <option value="">-- Semua Kategori --</option>
                     @foreach($kategori as $kat)
@@ -315,16 +315,16 @@
                 </x-form.select>
             </x-form.group>
 
-            <x-form.group label="Harga Default (Rp)" help="Untuk metode Potong Manual, angka ini dibaca sebagai tarif per meter potong (biaya = meter garis potong x tarif, ditambah minimum charge di bawah)." dalam>
+            <x-form.group label="Harga Default (Rp)" help="Potong Manual: tarif per meter potong." dalam>
                 <x-form.input type="text" inputmode="numeric" name="harga_default" id="edit_harga_default" required class="format-ribuan" />
             </x-form.group>
 
-            <x-form.group label="Minimum Charge (Rp)" help="Lantai biaya finishing per item - hanya dipakai metode Potong Manual. Isi 0 kalau tidak ada minimum charge (biaya persis hasil rumus)." dalam>
+            <x-form.group label="Minimum Charge (Rp)" help="Hanya Potong Manual. Isi 0 bila tanpa minimum." dalam>
                 <x-form.input type="text" inputmode="numeric" name="minimum_charge" id="edit_minimum_charge" value="0" class="format-ribuan" />
             </x-form.group>
 
             <div class="grid grid-cols-2 gap-4">
-                <x-form.group label="Bahan Baku Terpakai" help="Opsional. Pilih bahan yang dipotong (mis. Styrofoam) supaya stoknya terpotong dan masuk HPP saat order." dalam>
+                <x-form.group label="Bahan Baku Terpakai" help="Opsional. Bahan dipotong & masuk HPP." dalam>
                     <x-form.select name="id_bahan" id="edit_id_bahan">
                         <option value="">-- Tidak memotong bahan --</option>
                         @foreach($bahanBaku as $b)
@@ -332,7 +332,7 @@
                         @endforeach
                     </x-form.select>
                 </x-form.group>
-                <x-form.group label="Qty Bahan / Satuan Hitung" help="Satuan stok bahan per 1 m²/meter/pcs finishing. Contoh: 1 lembar styrofoam 1x2 m = 0,5 lembar per m²." dalam>
+                <x-form.group label="Qty Bahan / Satuan Hitung" help="Satuan stok per 1 m²/meter/pcs. Contoh: 0,5 lembar/m²." dalam>
                     <x-form.input type="number" step="0.0001" min="0" name="qty_bahan_per_satuan" id="edit_qty_bahan_per_satuan" placeholder="0" />
                 </x-form.group>
             </div>
