@@ -17,7 +17,9 @@ use Tests\TestCase;
  *    memenuhi minimumnya sendiri.
  *  - Minimum PENAGIHAN daftar harga (range_min terkecil) tetap berjalan
  *    untuk produk tanpa konfigurasi minimum order - dua konsep terpisah.
- * Selisih tetap digulung ke baris terbesar (mode HYBRID T4-A).
+ * Selisih tetap digulung ke baris terbesar (mode HYBRID T4-A). Pesanan di
+ * bawah minimum TIDAK diblokir (paritas erpV3, permintaan owner 2 Des 2026):
+ * satu item sekalipun tetap tersimpan dan selisihnya ditagihkan.
  *
  * CATATAN EKSEKUSI: butuh database testing terpisah (RefreshDatabase);
  * belum bisa dijalankan tanpa skema percetakan_erp_testing.
@@ -153,7 +155,8 @@ class MinimumLuasAkumulasiTest extends TestCase
     /**
      * Tarif beda di label yang sama = TIDAK dijumlahkan, masing-masing
      * kelompok dihitung sendiri (kunci kompatibilitas MinimumLuas::kunciKelompok).
-     * Kelompok 1-item diblokir; masing-masing kelompok diberi 2 item di bawah min.
+     * Kelompok 1-item kini juga boleh; masing-masing kelompok diberi 2 item
+     * di bawah min supaya selisih tiap kelompok tetap teruji.
      */
     public function test_tarif_berbeda_label_sama_terakumulasi_terpisah(): void
     {
@@ -193,8 +196,8 @@ class MinimumLuasAkumulasiTest extends TestCase
 
     /**
      * Dua kelompok minimum berbeda dalam satu nota: selisih per kelompok,
-     * tidak saling menolong. Kelompok 1-item diblokir, jadi masing-masing
-     * kelompok diberi 2 item di bawah minimum.
+     * tidak saling menolong. Masing-masing kelompok diberi 2 item di bawah
+     * minimum agar penagihan selisih per kelompok teruji.
      */
     public function test_dua_kelompok_berbeda_tidak_saling_menolong(): void
     {
@@ -239,11 +242,10 @@ class MinimumLuasAkumulasiTest extends TestCase
     }
 
     /**
-     * Pengecualian mockup styrofoam (keputusan owner 21 Nov 2026): satu item
-     * FLS280 0,24 m2 (di bawah minimum 1 m2) + finishing Styrofoam tetap
-     * tersimpan. Penagihan tidak berubah - cetak tetap ditagih minimum 1 m2
-     * (selisih 0,76 x 20.000 = 15.200), styrofoam ditagih luas aktual
-     * 0,24 m2 x 35.000 = 8.400, sama seperti nota ORG-20261106-030.
+     * Dulu pengecualian mockup styrofoam (keputusan owner 21 Nov 2026). Sejak
+     * paritas erpV3 (2 Des 2026) semua finishing boleh; tes ini tetap menjaga
+     * angka penagihan: cetak minimum 1 m2 (selisih 0,76 x 20.000 = 15.200) dan
+     * styrofoam ditagih luas aktual 0,24 m2 x 35.000 = 8.400.
      */
     public function test_satu_item_di_bawah_minimum_dengan_finishing_styrofoam_tetap_tersimpan(): void
     {
@@ -267,25 +269,39 @@ class MinimumLuasAkumulasiTest extends TestCase
         $this->assertEquals(28400.0, (float) DB::table('transaksi')->value('total_bayar'), 0.01);
     }
 
-    /** Tanpa finishing Styrofoam, satu item di bawah minimum tetap diblokir. */
-    public function test_satu_item_di_bawah_minimum_tanpa_styrofoam_tetap_ditolak(): void
+    /**
+     * Paritas erpV3 (2 Des 2026): satu item di bawah minimum TIDAK diblokir.
+     * 60x40 = 0,24 m2 dari minimum 1 m2 -> selisih 0,76 m2 x 20.000 = 15.200
+     * digulung ke baris itu, jadi cetak ditagih 20.000 (minimum).
+     */
+    public function test_satu_item_di_bawah_minimum_tetap_tersimpan_dan_ditagih_minimum(): void
     {
         $produk = $this->makeProduk('FLS280 3.2m', 'FLS280', 1.0, 20000);
 
-        $r = $this->store([$this->item($produk, 60, 40, 1, 20000)]);
+        $this->store([$this->item($produk, 60, 40, 1, 20000)])->assertOk();
 
-        $r->assertStatus(422);
-        $this->assertStringContainsString('Minimum order belum terpenuhi', (string) $r->json('msg'));
-        $this->assertSame(0, DB::table('transaksi')->count());
+        $baris = $this->barisNota();
+        $this->assertCount(1, $baris);
+        $this->assertEquals(1, (int) $baris[0]->is_minimum_order);
+        $this->assertEquals(15200.0, (float) $baris[0]->biaya_minimum, 0.01);
+        $this->assertEquals(20000.0, (float) $baris[0]->biaya_cetak, 0.01, 'cetak ditagih minimum 1 m2');
+        $this->assertEquals(20000.0, (float) $baris[0]->subtotal, 0.01);
+        $this->assertStringContainsString('Minimum Order FLS280', (string) $baris[0]->catatan_produksi);
+        $this->assertEquals(20000.0, (float) DB::table('transaksi')->value('total_bayar'), 0.01);
     }
 
-    /** Finishing lain tidak membuka pengecualian - hanya Styrofoam. */
-    public function test_satu_item_di_bawah_minimum_dengan_finishing_lain_tetap_ditolak(): void
+    /** Finishing lain juga tidak memblokir - minimum tetap ditagihkan. */
+    public function test_satu_item_di_bawah_minimum_dengan_finishing_lain_tetap_tersimpan(): void
     {
         $produk = $this->makeProduk('FLS280 3.2m', 'FLS280', 1.0, 20000);
         $kisscut = $this->makeFinishing('Kisscut', 20000);
 
-        $this->store([$this->itemFinishing($produk, 60, 40, 1, 20000, $kisscut, 0)])->assertStatus(422);
-        $this->assertSame(0, DB::table('transaksi')->count());
+        $this->store([$this->itemFinishing($produk, 60, 40, 1, 20000, $kisscut, 0)])->assertOk();
+
+        $baris = $this->barisNota();
+        $this->assertCount(1, $baris);
+        $this->assertEquals(1, (int) $baris[0]->is_minimum_order);
+        $this->assertEquals(20000.0, (float) $baris[0]->biaya_cetak, 0.01);
+        $this->assertSame(1, DB::table('transaksi')->count());
     }
 }

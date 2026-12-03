@@ -915,40 +915,6 @@ class PenjualanCheckoutService
         return round($hppItemIni, 2);
     }
 
-    /**
-     * Baris ini memakai finishing Styrofoam (mockup)?
-     *
-     * Dipakai untuk pengecualian minimum order (keputusan owner 21 Nov 2026):
-     * satu item di bawah min_luas_total tetap boleh disimpan bila item itu
-     * memakai finishing Styrofoam, karena mockup memang berukuran kecil.
-     * Penagihan TIDAK berubah - cetak tetap ditagih minimum kelompok
-     * (selisih digulung ke baris ini), styrofoam tetap dihitung luas aktual.
-     *
-     * Sengaja berbasis NAMA master finishing (bukan id hardcode) supaya
-     * berlaku juga di database lain; hanya finishing yang namanya memuat
-     * "styrofoam" yang membuka pengecualian, finishing lain tetap diblokir.
-     */
-    private function barisMockupStyrofoam(array $item, $finishingRows): bool
-    {
-        $daftar = is_array($item['finishing'] ?? null) ? $item['finishing'] : [];
-        if (!$daftar && !empty($item['id_finishing'])) {
-            $daftar = [['id_finishing' => $item['id_finishing']]];
-        }
-
-        foreach ($daftar as $fin) {
-            $idF = (int) ($fin['id_finishing'] ?? 0);
-            if ($idF <= 0) {
-                continue;
-            }
-            $row = $finishingRows->get($idF);
-            if ($row && stripos((string) $row->nama_finishing, 'styrofoam') !== false) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     public function validasiItems(Request $request, int $idGolongan, bool $hargaTerkunci, bool $bolehInputBiayaDesain, ?\Illuminate\Support\Collection $itemsLama = null, ?callable $itemBerubah = null, ?\Illuminate\Support\Collection $barisNotaAda = null): array
     {
         $itemsTervalidasi = [];
@@ -1179,9 +1145,6 @@ class PenjualanCheckoutService
                 'p' => $p,
                 'l' => $l,
                 'qty' => $qtyInput,
-                // Pengecualian mockup styrofoam: satu baris di bawah minimum
-                // tetap boleh disimpan (lihat blok penagihan di bawah).
-                'mockup_styrofoam' => $this->barisMockupStyrofoam($item, $finishingRows),
             ];
             if ($areaIni > $minLuasGroups[$kunciKelompok]['areaTerbesar']) {
                 $minLuasGroups[$kunciKelompok]['areaTerbesar'] = $areaIni;
@@ -1585,20 +1548,13 @@ class PenjualanCheckoutService
         if ($selisih <= 0) {
             continue;
         }
-        // Keputusan owner 2026-11-15: kelompok minimum yang hanya berisi SATU
-        // item TETAPI di bawah minimum TIDAK BISA DISIMPAN. Kelompok dengan
-        // >=2 item boleh disimpan (selisih tetap ditagih ke baris terbesar).
-        //
-        // Pengecualian mockup styrofoam (keputusan owner 21 Nov 2026): satu
-        // item FLS280 di bawah 1 m² yang memakai finishing Styrofoam tetap
-        // boleh disimpan. Penagihan tidak dikecualikan - selisih tetap
-        // ditagih ke baris ini di bawah, jadi cetak tetap minimal 1 m².
-        $satuItemKelompok = count($minLuasGroups[$kunci]['items']) === 1;
-        $mockupStyrofoam = $satuItemKelompok
-            && !empty($minLuasGroups[$kunci]['items'][0]['mockup_styrofoam']);
-        if ($satuItemKelompok && !$mockupStyrofoam) {
-            throw new \App\Exceptions\ValidasiNotaException('Minimum order belum terpenuhi untuk kelompok "' . $kelompok . '": ' . angka($selisih, 2) . ' m2 lagi. Ubah ukuran item ini ke minimum order atau tambah item lain sekelompok.');
-        }
+        // Perilaku disamakan dengan repo erpV3 (permintaan owner 2 Des 2026):
+        // pesanan di bawah minimum TIDAK diblokir. Satu item sekalipun tetap
+        // boleh disimpan; selisih luas ditagihkan ke baris terbesar kelompok
+        // di bawah (cetak minimal sebesar min_luas_total).
+        // Ini menggantikan hard-block "1 item di bawah minimum" yang berlaku
+        // di V2 (keputusan 2026-11-15) dan pengecualian styrofoam 21 Nov 2026
+        // yang tidak lagi diperlukan.
         // Tarif diambil dari produk dengan luas aktual terbesar di kelompok, di tier qty = selisih.
         $idProdukHarga = $minLuasGroups[$kunci]['produkTerbesar'];
         $hargaSatuan = 0.0;
@@ -1789,12 +1745,8 @@ class PenjualanCheckoutService
             $totalAktual = round($totalAktual, 4);
             $selisih = \App\Support\MinimumLuas::selisih($totalAktual, $minLuas);
 
-            // Keputusan owner 2026-11-15: kelompok yang hanya berisi SATU item
-            // TETAP di bawah minimum TIDAK BISA DISIMPAN. Kelompok >=2 item
-            // boleh disimpan (selisih tetap ditagih ke baris terbesar).
-            if (count($g['items']) === 1 && $selisih > 0) {
-                throw new \App\Exceptions\ValidasiNotaException('Minimum order belum terpenuhi untuk kelompok "' . $label . '": ' . angka($selisih, 2) . ' m2 lagi. Tambah item lain sekelompok atau ubah ukuran item yang ditambahkan ke minimum order.');
-            }
+            // Tidak ada hard-block untuk kelompok 1 item (paritas erpV3):
+            // selisih tetap ditagih ke baris terbesar di bawah.
 
             // 1) CABUT surcharge lama dari SEMUA baris lama kelompok ini
             //    (termasuk yang dulu carrier): biaya_minimum kolomnya eksak.

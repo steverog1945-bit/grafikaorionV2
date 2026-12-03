@@ -1,30 +1,34 @@
 # FLS280 — Aturan Finishing Banner (STAGING, MENUNGGU PERSETUJUAN OWNER)
 
 Status: **STAGING / TERBUKTI DI BROWSER — V2 BELUM DIUBAH**
-Tanggal: 2 Desember 2026
+Tanggal bukti terbaru: 3 Desember 2026
 Branch staging: `feat/fls280-finishing-staging`
 Basis V2: `b3ef9fbd` (HEAD V2, tidak disentuh)
 Database uji: `percetakan_erp_finishing_testing` (MySQL port 3307, terisolasi, data sintetis)
-Commit kode: `50772dca` + `f54f4547` (tier V2 & bukti live) + `4809e086` (laporan)
+Commit staging sebelumnya: `50772dca` + `f54f4547` (tier V2 & bukti live) + `4809e086` + `20c64e2a` (laporan)
+Commit paritas & bukti 3 Des 2026: HEAD branch `feat/fls280-finishing-staging` (lihat `git log -1`)
 Aplikasi uji: `php -S 127.0.0.1:8899` dengan env staging ditanam di proses (tanpa `.env` produksi)
 
 ## 0. Jawaban singkat: bagaimana dengan 100×50?
 
-Dengan tier dan minimum order **disamakan persis dengan V2**, satu item FLS280
-100×50 **tidak ditagih 0,5 m²** — order **diblokir** oleh minimum order
-kelompok FLS280 sebesar 1 m². Pesan yang muncul di browser:
+Sesuai perilaku **erpV3** dan instruksi owner 2 Desember 2026, order 100×50
+**tetap tersimpan** dan **ditagih minimum order** — tidak diblokir:
 
-> Minimum order kelompok "FLS280" belum terpenuhi (0.50 m² dari 1 m²).
-> Tambah item lain sekelompok atau ubah ukuran item ini ke minimum order.
+- 100×50 tanpa finishing ukuran: luas 0,50 m², minimum 1 m².
+  `biaya_cetak` = 20.000 (1 m² × Rp20.000), `biaya_minimum` = 10.000
+  (selisih 0,50 m²), `subtotal` = 20.000.
+- 100×50 + Slobokan Atas-Bawah: ukuran tagihan menjadi 100×62 = 0,62 m².
+  `biaya_cetak` = 20.000, `biaya_minimum` = 7.600 (selisih 0,38 m²),
+  `subtotal` = 20.000.
 
-Slobokan atas-bawah mengubah ukuran tagihan 100×50 menjadi 100×62
-(0,62 m²), tetapi sebagai **satu-satunya item** kelompok FLS280 ukuran itu
-tetap di bawah 1 m², jadi simpan tetap ditolak. Jadi aturan finishing belum
-sempat menagih apa pun pada 100×50 tunggal.
+Keduanya benar-benar tersimpan sebagai nota (`UJI-20261203-002` dan
+`UJI-20261203-001`) dan stok terpotong sesuai ukuran bahan. Bukti browser dan
+database ada di bagian 4.
 
-Agar aturan finishing terbukti, uji live memakai order yang memenuhi minimum
-V2: **100×100 = 1,00 m²**. Dua nota nyata tersimpan dan cocok dengan tampilan
-browser (bagian 4).
+**Perbedaan dengan V2 saat ini:** V2 masih memblokir item tunggal di bawah
+minimum (keputusan owner 15 Nov 2026 + pengecualian Styrofoam). Staging sudah
+disamakan dengan erpV3: blokir dihapus, kekurangan tetap ditagihkan. Porting ke
+V2 belum dilakukan dan menunggu persetujuan owner.
 
 ## 1. Keputusan owner yang diuji
 
@@ -35,6 +39,7 @@ browser (bagian 4).
 | Lebihan 2,5 cm | **Rp0**; tidak mengubah ukuran tagihan, hanya menambah bahan (100×50 → bahan 105×55). |
 | Mata ayam pojok standar | **4 pcs otomatis** per unit, **Rp0**, ikut nota/SPK/produksi/stok. |
 | Mata ayam tambahan | **Rp700/pcs** sesuai permintaan, memotong stok. |
+| Minimum order | Kekurangan luas **tidak memblokir simpan**; selisih ditagihkan sebagai `biaya_minimum` pada baris terbesar (paritas erpV3). |
 
 ## 2. Tier dan minimum order — sama persis dengan V2
 
@@ -75,43 +80,82 @@ Alur checkout (`PenjualanCheckoutService::validasiItems`):
 4. Baris ber-`ubah_ukuran` dilewati saat menjumlah tambahan bahan agar tidak
    terhitung dua kali.
 5. Bahan cetak dipotong saat checkout; reversal mengembalikan snapshot.
+6. **Paritas erpV3:** tidak ada lagi `throw` untuk item tunggal di bawah
+   `min_luas_total`. Selisih digulung ke baris terbesar sebagai `biaya_minimum`
+   + `is_minimum_order=1` + catatan `Termasuk Minimum Order <kelompok>: selisih
+   X m²`. Penghapusan blok dilakukan di `validasiItems` **dan**
+   `rekonsiliasiKelompokSusulan`; pengecualian Styrofoam yang jadi usang ikut
+   dihapus.
 
-UI `penjualan/create.blade.php` (staging) mengenal `sisi`, `ubah_ukuran`, dan
-`tambah_*`: menampilkan ukuran tagihan vs ukuran bahan serta menghitung
-subtotal dari ukuran tagihan.
+UI `penjualan/create.blade.php` (staging):
+
+- Mengenal `sisi`, `ubah_ukuran`, dan `tambah_*`: menampilkan ukuran tagihan vs
+  ukuran bahan serta menghitung subtotal dari ukuran tagihan.
+- Penjaga `simpanTransaksi()` tidak lagi menolak item tunggal di bawah minimum.
+  Peringatan diubah menjadi informasi: kekurangan tetap ditagihkan, simpan
+  tetap boleh.
+- Baris keranjang menyimpan `p_tagihan`/`l_tagihan`; panel Minimum Order
+  memakai ukuran tagihan (bukan ukuran input), sehingga slobokan 100×50
+  dihitung 0,62 m² dan selisihnya 0,38 m².
 
 ## 4. Bukti live browser (ERP staging asli, bukan mockup)
 
-Lingkungan: Chrome 152, viewport **850×777 CSS px** (layout desktop ≥768 px),
-login `admin` (role Administrator staging), data sintetis, tier V2.
+Lingkungan: Chrome 152, viewport **850×777 CSS px**, DPR 0,8 (screenshot
+842 px lebar), login `admin` (role Administrator staging), data sintetis, tier
+V2. Nota dibuat 3 Desember 2026, database **tidak** di-reset setelah capture.
 
-### 4.1 Nota UJI-20261202-003 — Slobokan 100×100 → 100×112
+### 4.1 Nota UJI-20261203-001 — 100×50 + Slobokan (tagihan 100×62), tersimpan & ditagih minimum
 
 - Route: `/penjualan/kasir?id_konsumen=18`
-- Input 100×100, tambah `Slobokan Atas-Bawah`.
-- Layar: *"Finishing mengubah ukuran: ukuran tagihan menjadi 100 × 112 cm;
-  bahan 100 × 112 cm."*
-- Harga estimasi **Rp22.400** untuk **1,12 m²** × Rp20.000.
-- Tersimpan sebagai nota `UJI-20261202-003` (`id_transaksi=19`).
+- Input 100×50, tambah `Slobokan Atas-Bawah`.
+- Layar: *"Finishing mengubah ukuran: ukuran tagihan menjadi 100 × 62 cm;
+  bahan 100 × 62 cm."*
+- Harga estimasi **Rp12.400** untuk **0,62 m²** × Rp20.000.
+- Keranjang: selisih minimum **0,38 m² (Rp7.600)**; subtotal dan total
+  **Rp20.000**.
+- Tombol Simpan berhasil — SweetAlert *"Berhasil! Transaksi disimpan."*
 
-![Kasir slobokan 100x112](assets/fls280-staging/01-kasir-slobokan-100x112.png)
+![Kasir slobokan 100x62](assets/fls280-staging/01-kasir-slobokan-100x62.png)
 
-![Keranjang slobokan](assets/fls280-staging/02-keranjang-slobokan-100x112.png)
+![Keranjang slobokan dengan minimum](assets/fls280-staging/02-keranjang-slobokan-minimum.png)
 
-Bukti database nota 003:
+Bukti database nota 001:
 
 | Field | Nilai |
 |---|---|
-| `p_ukuran` × `l_ukuran` | 100 × **112** |
-| `biaya_cetak` / `biaya_finishing` / `subtotal` | 22.400 / 0 / 22.400 |
+| `p_ukuran` × `l_ukuran` | 100 × **62** |
+| `biaya_cetak` / `biaya_minimum` / `biaya_finishing` / `subtotal` | 20.000 / **7.600** / 0 / 20.000 |
+| `is_minimum_order` | 1 |
+| `catatan_produksi` | `Termasuk Minimum Order FLS280: selisih 0.38 m²` |
 | Finishing Slobokan Atas-Bawah | `qty_pakai=2` (2 m sisi), `biaya=0` |
-| Finishing Mata Ayam Pojok | `qty_pakai=4`, `biaya=0`, catatan `Standar FLS280` |
-| Bahan cetak FLS280 | 1,1200 m² (stok 97,7775 → 96,6575) |
-| Bahan mata ayam | 4 pcs (stok 490 → 486) |
+| Finishing Mata Ayam Pojok | `qty_pakai=4`, `biaya=0` |
+| Bahan cetak FLS280 | 0,6200 m² |
+| Bahan mata ayam | 4 pcs |
 
-![Nota slobokan](assets/fls280-staging/05-nota-slobokan-100x112.png)
+![Nota slobokan dengan minimum](assets/fls280-staging/03-nota-slobokan-minimum.png)
 
-### 4.2 Nota UJI-20261202-004 — Potong press + lebihan + mata ayam tambahan
+### 4.2 Nota UJI-20261203-002 — 100×50 tanpa finishing ukuran, tersimpan & ditagih minimum
+
+- Input 100×50 tanpa finishing pengubah ukuran.
+- Keranjang: luas 0,5 m², minimum 1 m², kekurangan **0,5 m² (Rp10.000)**.
+- Subtotal dan total **Rp20.000**; Simpan berhasil.
+
+![Keranjang 100x50 dengan minimum](assets/fls280-staging/04-keranjang-100x50-minimum.png)
+
+Bukti database nota 002:
+
+| Field | Nilai |
+|---|---|
+| `p_ukuran` × `l_ukuran` | 100 × **50** |
+| `biaya_cetak` / `biaya_minimum` / `biaya_finishing` / `subtotal` | 20.000 / **10.000** / 0 / 20.000 |
+| `is_minimum_order` | 1 |
+| `catatan_produksi` | `Termasuk Minimum Order FLS280: selisih 0.5 m²` |
+| Bahan cetak FLS280 | 0,5000 m² |
+| Bahan mata ayam | 4 pcs |
+
+![Nota 100x50 dengan minimum](assets/fls280-staging/05-nota-100x50-minimum.png)
+
+### 4.3 Nota UJI-20261203-003 — Potong press + lebihan + mata ayam tambahan
 
 - Input 100×100, tambah `Potong Press Gambar`, `Lebihan 2,5 cm`, dan
   `Mata Ayam Tambahan` qty 2.
@@ -120,58 +164,37 @@ Bukti database nota 003:
   Total Finishing **Rp3.400**.
 - Catatan ukuran: *"ukuran bahan menjadi 105 × 105 cm"*; tagihan tetap
   1,00 m².
-- Subtotal **Rp23.400** (cetak 20.000 + finishing 3.400).
-- Tersimpan sebagai nota `UJI-20261202-004` (`id_transaksi=20`).
+- Subtotal **Rp23.400** (cetak 20.000 + finishing 3.400); tersimpan.
 
-![Kasir potong press, lebihan, mata ayam tambahan](assets/fls280-staging/03-kasir-potong-lebihan-extra.png)
+![Kasir potong press, lebihan, mata ayam tambahan](assets/fls280-staging/06-kasir-potong-lebihan-extra.png)
 
-![Keranjang potong press, lebihan, mata ayam tambahan](assets/fls280-staging/04-keranjang-potong-lebihan-extra.png)
+![Keranjang potong press, lebihan, mata ayam tambahan](assets/fls280-staging/07-keranjang-potong-lebihan-extra.png)
 
-Bukti database nota 004:
+Bukti database nota 003:
 
 | Field | Nilai |
 |---|---|
 | `p_ukuran` × `l_ukuran` | 100 × **100** (tagihan tidak berubah) |
 | `biaya_cetak` / `biaya_finishing` / `subtotal` | 20.000 / 3.400 / 23.400 |
+| `biaya_minimum` / `is_minimum_order` | 0 / 0 (minimum terpenuhi) |
 | Potong Press | potong 50×50, media 100×100, `biaya=2.000` |
 | Lebihan 2,5 cm | `qty_pakai=4`, `biaya=0` |
 | Mata Ayam Tambahan | `qty_pakai=2`, `biaya=1.400` |
 | Mata Ayam Pojok otomatis | `qty_pakai=4`, `biaya=0` |
-| Bahan cetak FLS280 | **1,1025 m²** = 105×105 (stok 96,6575 → 95,5550) |
-| Bahan mata ayam | 2 + 4 = 6 pcs (stok 486 → 480) |
+| Bahan cetak FLS280 | **1,1025 m²** = 105×105 |
+| Bahan mata ayam | 2 + 4 = 6 pcs |
 
-![Nota potong press, lebihan, mata ayam tambahan](assets/fls280-staging/06-nota-potong-lebihan-extra.png)
+![Nota potong press, lebihan, mata ayam tambahan](assets/fls280-staging/08-nota-potong-lebihan-extra.png)
 
-### 4.3 100×50 tunggal — diblokir minimum order V2
+### 4.4 Kartu stok (dari DB staging setelah tiga nota)
 
-Input 100×50 + Slobokan Atas-Bawah (tagihan menjadi 100×62 = 0,62 m²),
-lalu Simpan. Browser menolak:
+| Bahan | Qty OUT | Stok akhir |
+|---|---|---|
+| FLS280 | 0,6200 + 0,5000 + 1,1025 = 2,2225 m² | 100 → **97,7775** |
+| Mata ayam | 4 + 4 + (2 + 4) = 14 pcs | 500 → **486** |
 
-> Minimum order kelompok "FLS280" belum terpenuhi (0.50 m² dari 1 m²).
-> Tambah item lain sekelompok atau ubah ukuran item ini ke minimum order.
-
-![Minimum order 100x50 diblokir](assets/fls280-staging/07-minimum-100x50-diblokir.png)
-
-Catatan: penjaga simpan di layar memakai ukuran **input** (0,50 m²), bukan
-ukuran tagihan slobokan (0,62 m²). Server juga akan menolak karena 0,62 m²
-masih di bawah 1 m² sebagai item tunggal. Untuk 100×50 hasilnya sama
-(diblokir); celah tepi kasus ini dicatat di bagian 6.
-
-### 4.4 Kartu stok (dari DB staging)
-
-| Nota | Bahan | Qty OUT | Stok |
-|---|---|---|---|
-| UJI-20261202-001 | FLS280 | 1,1200 m² | 100 → 98,88 |
-| UJI-20261202-001 | Mata ayam | 4 pcs | 500 → 496 |
-| UJI-20261202-002 | FLS280 | 1,1025 m² | 98,88 → 97,7775 |
-| UJI-20261202-002 | Mata ayam | 2 + 4 pcs | 496 → 490 |
-| UJI-20261202-003 | FLS280 | 1,1200 m² | 97,7775 → 96,6575 |
-| UJI-20261202-003 | Mata ayam | 4 pcs | 490 → 486 |
-| UJI-20261202-004 | FLS280 | 1,1025 m² | 96,6575 → 95,5550 |
-| UJI-20261202-004 | Mata ayam | 2 + 4 pcs | 486 → 480 |
-
-Nota 001/002 adalah dua order pertama dengan input yang sama; nota 003/004
-adalah pengulangan yang dipakai untuk screenshot. Nilainya identik.
+Tidak ada pemotongan stok saat menambah ke keranjang; stok baru berkurang saat
+nota disimpan.
 
 ## 5. Bukti uji otomatis (staging terisolasi)
 
@@ -179,7 +202,7 @@ adalah pengulangan yang dipakai untuk screenshot. Nilainya identik.
 php vendor/bin/phpunit --filter='Fls280FinishingRulesTest|FinishingBahanTerpakaiTest|MinimumLuasAkumulasiTest'
 ```
 
-**17 tes, 108 assertion — OK** (PHPUnit 11.5.58, PHP 8.2.12).
+**17 tes, 116 assertion — OK** (PHPUnit 11.5.58, PHP 8.2.12).
 
 `Fls280FinishingRulesTest` membuktikan:
 1. Mata ayam 4 pojok otomatis masuk nota, biaya 0, stok mata ayam 1000→996.
@@ -190,17 +213,19 @@ php vendor/bin/phpunit --filter='Fls280FinishingRulesTest|FinishingBahanTerpakai
    biaya 6×Rp700 = Rp4.200.
 5. Reversal mengembalikan bahan cetak dan mata ayam, snapshot bersih.
 
-Tes memakai produk sendiri (bukan seeder live), jadi angka tier V2 di seeder
-tidak mengubah hasil tes.
+`MinimumLuasAkumulasiTest` sekarang mengunci paritas erpV3:
+- `test_satu_item_di_bawah_minimum_tetap_tersimpan_dan_ditagih_minimum`
+  (60×40 = 0,24 m² → `biaya_minimum=15.200`, `biaya_cetak`/`subtotal` 20.000);
+- `test_satu_item_di_bawah_minimum_dengan_finishing_lain_tetap_tersimpan`.
+
+Dua tes penolakan lama dihapus karena perilaku blokir sudah tidak dipakai.
 
 ## 6. Keterbatasan yang jujur
 
-- **Celah ukuran minimum vs slobokan**: penjaga simpan dan panel Minimum Order
-  di layar memakai ukuran input, bukan ukuran tagihan setelah slobokan. Untuk
-  100×50 keduanya di bawah 1 m² sehingga sama-sama diblokir. Tetapi input
-  mis. 100×95 (0,95 m²) yang setelah slobokan menjadi 100×107 (1,07 m²) bisa
-  diblokir lebih awal oleh layar, padahal server akan menerimanya. Ini perlu
-  diselaraskan sebelum porting; belum diuji di browser (NOT TESTED).
+- **V2 masih memblokir.** Hasil di laporan ini adalah perilaku staging
+  (paritas erpV3). Bila owner menyetujui, porting ke V2 harus ikut menghapus
+  blokir di `PenjualanCheckoutService` (dua tempat), penjaga
+  `simpanTransaksi()` di blade, dan dua tes penolakan. Belum dikerjakan.
 - **Cetak SPK** (`/spk/nota/{id}/print`) membuka dialog print native sehingga
   tab tidak responsif; tidak dijadikan bukti screenshot. Isi finishing yang
   sama sudah terbukti di detail nota dan tabel `transaksi_detail_finishing`.
@@ -211,12 +236,9 @@ tidak mengubah hasil tes.
   lewat tombol. Reversal sudah diuji otomatis (tes 5).
 - Harga tier memakai data V2, tetapi keputusan harga final tetap milik owner.
 - **Database staging di-reset oleh tes otomatis.** `RefreshDatabase` melakukan
-  `migrate:fresh` ke `percetakan_erp_finishing_testing` setiap run, jadi nota
-  UJI-20261202-001…004 tidak lagi ada setelah tes terakhir dijalankan. Semua
-  angka database di laporan ini dicatat **sebelum** reset; screenshot dan
-  capture DB adalah bukti saat nota masih tersimpan. Untuk memeriksa ulang,
-  jalankan `php artisan db:seed --class=Fls280LiveDemoSeeder` (dengan env
-  staging) lalu ulangi alur kasir di bagian 4.
+  `migrate:fresh` ke `percetakan_erp_finishing_testing` setiap run. Nota
+  `UJI-20261203-001…003` dicatat setelah run tes terakhir dan **masih ada** di
+  DB saat laporan ini ditulis; semua angka di bagian 4 diambil dari DB tersebut.
 
 ## 6b. Cara mereproduksi bukti
 
@@ -230,12 +252,13 @@ php -S 127.0.0.1:8899 -t public serve-staging.php
 
 # 3. buka http://127.0.0.1:8899/masuk  (admin / staging123)
 # 4. Kasir: /penjualan/kasir?id_konsumen=18
-#    - 100×100 + Slobokan Atas-Bawah -> tagihan 100×112, Rp22.400
-#    - 100×100 + Potong Press + Lebihan 2,5 cm + Mata Ayam Tambahan 2
+#    - 100x50 + Slobokan Atas-Bawah -> tagihan 100x62, total Rp20.000
+#      (biaya_minimum 7.600) dan TERSIMPAN
+#    - 100x50 tanpa finishing ukuran -> total Rp20.000
+#      (biaya_minimum 10.000) dan TERSIMPAN
+#    - 100x100 + Potong Press + Lebihan 2,5 cm + Mata Ayam Tambahan 2
 #      -> cetak Rp20.000, finishing Rp3.400, total Rp23.400
-#    - 100×50 tunggal -> Simpan ditolak minimum order FLS280
 ```
-
 
 ## 7. Yang belum diubah
 
@@ -248,9 +271,8 @@ php -S 127.0.0.1:8899 -t public serve-staging.php
 1. Setujui aturan dan harga finishing di tabel bagian 1.
 2. Setujui bahwa slobokan mengubah ukuran pesanan (bukan sekadar bahan) dan
    lebihan hanya menambah bahan.
-3. **Keputusan minimum order FLS280**: tetap seperti V2 (item tunggal <1 m²
-   diblokir, sehingga 100×50 tidak bisa dipesan), atau beri pengecualian
-   FLS280 agar 100×50 boleh dan ditagih sesuai luasnya? Ini menentukan apakah
-   100×50 akan pernah sampai ke penagihan finishing.
+3. **Setujui paritas minimum order**: item tunggal di bawah 1 m² tetap
+   tersimpan dan ditagih selisihnya (seperti erpV3), menggantikan blokir V2
+   saat ini.
 4. Setelah disetujui: port migration + service + seeder + tes + JS UI ke V2
    pada branch yang ditunjuk, lalu uji ulang di staging V2.

@@ -1823,6 +1823,16 @@ let currentThumbnailPreview = null;
     // konfigurasi minimum pada kuncinya (jangan menjumlahkan item dengan basis
     // harga / minimum berbeda) - preview di sini cukup label, angka final
     // selalu dihitung ulang server.
+    // Luas TAGIHAN satu baris. Slobokan mengubah ukuran tagihan, jadi baris
+    // baru membawa p_tagihan/l_tagihan (input p/l tetap ukuran bersih yang
+    // dikirim ke server). Baris nota lama: p/l sudah = ukuran tagihan.
+    function luasTagihanBaris(it) {
+        const p = parseFloat(it.p_tagihan ?? it.p) || 0;
+        const l = parseFloat(it.l_tagihan ?? it.l) || 0;
+        const q = parseFloat(it.qty_input ?? it.qty) || 1;
+        return (p * l / 10000) * q;
+    }
+
     function grupMinKeranjang() {
         const grup = {};
         const tambahBaris = (it) => {
@@ -1831,7 +1841,7 @@ let currentThumbnailPreview = null;
             if (!(min > 0)) return;
             const label = it.kelompok_minimum || String(it.id_produk);
             if (!grup[label]) grup[label] = { label: label, min: min, total: 0, terbesar: null, areaTerbesar: 0 };
-            const area = (parseFloat(it.p) || 0) * (parseFloat(it.l) || 0) / 10000 * (parseFloat(it.qty_input) || 1);
+            const area = luasTagihanBaris(it);
             grup[label].total += area;
             if (area > grup[label].areaTerbesar) { grup[label].areaTerbesar = area; grup[label].terbesar = it; }
         };
@@ -1851,50 +1861,23 @@ let currentThumbnailPreview = null;
         });
     }
 
-    // Pengecualian mockup styrofoam (keputusan owner 21 Nov 2026): satu item
-    // FLS280 di bawah 1 m² tetap boleh disimpan bila memakai finishing
-    // Styrofoam. Penagihan cetak TIDAK dikecualikan - selisih minimum tetap
-    // ditagih ke baris itu oleh server. Deteksi berbasis nama finishing
-    // (sama dengan server), jadi finishing lain tetap diblokir.
-    function barisMockupStyrofoam(it) {
-        const daftar = Array.isArray(it.finishing) ? it.finishing : [];
-        const ada = daftar.some((f) => /styrofoam/i.test(String((f && (f.nama || f.nama_finishing)) || '')));
-        return ada || /styrofoam/i.test(String(it.nama_finishing || ''));
-    }
-
-    // Peringatan SweetAlert INFORMATIF (pemilian non-blocking): total luas
-    // kelompok masih di bawah minimum order. Dipanggil setelah item ditambah/
-    // diubah/dihapus; tidak diulang selama angkanya tidak berubah (dedup via
-    // signature). Peringatan ini TIDAK menyimpan apa-apa; penolakan terjadi
-    // saat KLIK SIMPAN (hard block) -lihat hard block di simpanTransaksi().
-    // Untuk kelompok dengan >=2 item, simpan TETAP boleh dan selisih ditagih.
+    // Peringatan SweetAlert INFORMATIF (non-blocking): total luas kelompok
+    // masih di bawah minimum order. Dipanggil setelah item ditambah/diubah/
+    // dihapus; tidak diulang selama angkanya tidak berubah (dedup via
+    // signature). Simpan TIDAK diblokir - selisih luas ditagihkan ke baris
+    // terbesar kelompok (paritas erpV3, permintaan owner 2 Des 2026).
     let __sigPeringatanMinOrder = '';
     function peringatanKelompokMinOrder() {
         const kurang = grupMinKeranjang().filter((g) => g.selisih > 0);
         if (!kurang.length) { __sigPeringatanMinOrder = ''; return; }
         const g = kurang[0];
-        const jumlahItem = cart.filter((it) => {
-            if (it.metode_hitung !== 'ukuran') return false;
-            if (!(parseFloat(it.min_luas_total) > 0)) return false;
-            return (it.kelompok_minimum || String(it.id_produk)) === g.label;
-        }).length + (ITEM_NOTA_ASAL || []).filter((it) => {
-            if (it.metode_hitung !== 'ukuran') return false;
-            if (!(parseFloat(it.min_luas_total) > 0)) return false;
-            return (it.kelompok_minimum || String(it.id_produk)) === g.label;
-        }).length;
         const sig = g.label + '|' + g.total + '|' + g.min;
         if (sig === __sigPeringatanMinOrder) return;
         __sigPeringatanMinOrder = sig;
-        const itemTunggal = (jumlahItem <= 1) ? (g.terbesar || null) : null;
-        const keterangan = jumlahItem > 1
-            ? ' Selisih akan ditagih ke baris terbesar kelompok saat simpan (pengali).'
-            : ((itemTunggal && barisMockupStyrofoam(itemTunggal))
-                ? ' Pengecualian mockup styrofoam: simpan tetap boleh, cetak ditagih minimum ' + angkaId(g.min, 2) + ' m&sup2;.'
-                : ' <b>Simpan diblokir</b> sampai minimum terpenuhi (1 item saja).');
         Swal.fire({
-            icon: 'warning',
+            icon: 'info',
             title: 'Minimum Order Belum Terpenuhi',
-            html: `Total luas pesanan saat ini adalah <b>${angkaId(g.total, 2)} m&sup2;</b>, sedangkan minimum order adalah <b>${angkaId(g.min, 2)} m&sup2;</b>. Kekurangan <b>${angkaId(g.selisih, 2)} m&sup2;</b>.${keterangan}`,
+            html: `Total luas pesanan saat ini adalah <b>${angkaId(g.total, 2)} m&sup2;</b>, sedangkan minimum order adalah <b>${angkaId(g.min, 2)} m&sup2;</b>. Kekurangan <b>${angkaId(g.selisih, 2)} m&sup2;</b> tetap ditagihkan, jadi simpan tetap boleh.`,
             confirmButtonText: 'Mengerti'
         });
     }
@@ -3059,7 +3042,7 @@ let peringatanMinDaftar = 0;
             // peringatan khusus "di bawah minimum daftar harga", bukan diam.
             peringatanMinDaftar = (hargaJual <= 0) ? (parseFloat(data.luas_min_daftar) || 0) : 0;
             await cekMinOrder(pTagihan, lTagihan, qU, qB, peringatanMinDaftar);
-            return { harga_satuan: hargaJual, subtotal: subtotal, qty_hitung: qtyCari, p: p, l: l, p_bahan: bahan.p_bahan, l_bahan: bahan.l_bahan, qty_input: (currentProduk.metode_hitung === 'ukuran') ? qU : qB, luas_min_daftar: (hargaJual <= 0) ? (parseFloat(data.luas_min_daftar) || 0) : 0 };
+            return { harga_satuan: hargaJual, subtotal: subtotal, qty_hitung: qtyCari, p: p, l: l, p_tagihan: pTagihan, l_tagihan: lTagihan, p_bahan: bahan.p_bahan, l_bahan: bahan.l_bahan, qty_input: (currentProduk.metode_hitung === 'ukuran') ? qU : qB, luas_min_daftar: (hargaJual <= 0) ? (parseFloat(data.luas_min_daftar) || 0) : 0 };
         } catch (error) { console.error('hitungSubtotalInti gagal:', error); return { fetchError: true }; }
     }
 
@@ -3126,7 +3109,7 @@ let peringatanMinDaftar = 0;
                     if (it.metode_hitung !== 'ukuran') return;
                     const labelIt = (it.kelompok_minimum || String(it.id_produk)) + '|' + String(it.kategori_produk || '0');
                     if (labelIt !== labelMin) return;
-                    luasKelompok += (parseFloat(it.p) || 0) * (parseFloat(it.l) || 0) / 10000 * (parseFloat(it.qty_input) || 0);
+                    luasKelompok += luasTagihanBaris(it);
                 });
                 if (minLuasProduk > 0
                     && Math.round(luasKelompok * 10000) / 10000 >= Math.round(minLuasProduk * 10000) / 10000) {
@@ -3535,6 +3518,11 @@ let peringatanMinDaftar = 0;
             thumbnail: currentThumbnail,
             thumbnail_preview: currentThumbnailPreview,
             p: res.p, l: res.l,
+            // Ukuran TAGIHAN (setelah slobokan) - dipakai layar untuk
+            // menghitung luas kelompok minimum & menampilkan ukuran pesanan.
+            // Yang dikirim ke server tetap p/l (ukuran bersih) supaya server
+            // tidak menambah bleed dua kali.
+            p_tagihan: res.p_tagihan, l_tagihan: res.l_tagihan,
             qty_input: res.qty_input,
             qty_hitung: res.qty_hitung,
             harga_satuan: res.harga_satuan,
@@ -3777,7 +3765,7 @@ let peringatanMinDaftar = 0;
                 if (!it.min_luas_total || it.min_luas_total <= 0) return;
                 if (it.metode_hitung !== 'ukuran') return;
                 const kelompok = it.kelompok_minimum || String(it.id_produk);
-                const area = (parseFloat(it.p) || 0) * (parseFloat(it.l) || 0) / 10000 * (parseFloat(it.qty_input) || 0);
+                const area = luasTagihanBaris(it);
                 if (!minGroups[kelompok]) minGroups[kelompok] = { min: it.min_luas_total, items: [], terbesar: null, idxTerbesar: null, areaTerbesar: 0 };
                 minGroups[kelompok].items.push({ it, area });
                 if (area > minGroups[kelompok].areaTerbesar) {
@@ -3795,7 +3783,7 @@ let peringatanMinDaftar = 0;
                 if (it.metode_hitung !== 'ukuran') return;
                 const kelompok = it.kelompok_minimum || String(it.id_produk);
                 if (!minGroups[kelompok]) return; // kelompok hanya di nota: tidak ada baris baru ditagih
-                const area = ((parseFloat(it.p) || 0) * (parseFloat(it.l) || 0) / 10000) * (parseFloat(it.qty_input ?? it.qty) || 1);
+                const area = luasTagihanBaris(it);
                 minGroups[kelompok].areaNota = (minGroups[kelompok].areaNota || 0) + area;
             });
             Object.keys(minGroups).forEach((kelompok) => {
@@ -3876,9 +3864,14 @@ let peringatanMinDaftar = 0;
             // .text-[10px], dan .text-[11px] jadi 13px !important. Jadi
             // hierarki di dalam kartu ini memakai BERAT dan WARNA, bukan
             // ukuran font.
+            const pTagihanItem = parseFloat(item.p_tagihan ?? item.p) || 0;
+            const lTagihanItem = parseFloat(item.l_tagihan ?? item.l) || 0;
+            const ukuranBerbeda = item.p_tagihan != null
+                && (parseFloat(item.p_tagihan) !== parseFloat(item.p) || parseFloat(item.l_tagihan) !== parseFloat(item.l));
             const metaBagian = [
                 (item.harga_satuan > 0) ? `Rp ${new Intl.NumberFormat('id-ID').format(Math.round(item.harga_satuan))}` : null,
-                (item.p > 0 && item.l > 0) ? `${angkaId(item.p, 0)} &times; ${angkaId(item.l, 0)} cm` : null,
+                (pTagihanItem > 0 && lTagihanItem > 0) ? `${angkaId(pTagihanItem, 0)} &times; ${angkaId(lTagihanItem, 0)} cm` : null,
+                ukuranBerbeda ? `<span class="opacity-70">(input ${angkaId(item.p, 0)} &times; ${angkaId(item.l, 0)})</span>` : null,
             ].filter(Boolean).join(' &middot; ');
 
             const adaChip = (item.finishing && item.finishing.length)
@@ -4273,24 +4266,9 @@ let peringatanMinDaftar = 0;
             const mP = parseFloat(it.min_panjang) || 0, mL = parseFloat(it.min_lebar) || 0;
             if (mP > 0 && p > 0 && p < mP) pelanggaran.push(`Baris ${i + 1} (${it.nama_produk || it.id_produk}): panjang ${p} cm di bawah minimum (${mP} cm). Ubah ke minimum order atau tambah item lain sekelompok.`);
             if (mL > 0 && l > 0 && l < mL) pelanggaran.push(`Baris ${i + 1} (${it.nama_produk || it.id_produk}): lebar ${l} cm di bawah minimum (${mL} cm). Ubah ke minimum order atau tambah item lain sekelompok.`);
-            const mLuas = parseFloat(it.min_luas_total) || 0;
-            if (!(mLuas > 0)) continue;
-            const label = it.kelompok_minimum || String(it.id_produk);
-            const sekelompok = cart.filter((r) => {
-                if (r.is_jasa || r.metode_hitung !== 'ukuran') return false;
-                if (!(parseFloat(r.min_luas_total) > 0)) return false;
-                return (r.kelompok_minimum || String(r.id_produk)) === label;
-            }).concat((ITEM_NOTA_ASAL || []).filter((r) => {
-                // Baris nota asal ikut diakumulasi ke kelompok - satu nota =
-                // satu kesatuan, selaras server ($barisNotaAda).
-                if (r.metode_hitung !== 'ukuran') return false;
-                if (!(parseFloat(r.min_luas_total) > 0)) return false;
-                return (r.kelompok_minimum || String(r.id_produk)) === label;
-            }));
-            const total = sekelompok.reduce((s, r) => s + ((parseFloat(r.p) || 0) * (parseFloat(r.l) || 0) / 10000) * (parseFloat(r.qty_input ?? r.qty) || 1), 0);
-            if (sekelompok.length === 1 && total < mLuas && !barisMockupStyrofoam(it)) {
-                pelanggaran.push(`Minimum order kelompok "${label}" belum terpenuhi (${total.toFixed(2)} m&sup2; dari ${mLuas} m&sup2;). Tambah item lain sekelompok atau ubah ukuran item ini ke minimum order.`);
-            }
+            // Paritas erpV3 (permintaan owner 2 Des 2026): kelompok di bawah
+            // minimum TIDAK diblokir saat simpan. Selisih luas ditagihkan ke
+            // baris terbesar (lihat minimumSurcharge / panel Minimum Order).
         }
         if (pelanggaran.length) {
             return Swal.fire({ icon: 'error', title: 'Minimum order belum terpenuhi', html: pelanggaran.map((x) => `<p class="text-left text-sm mb-1">• ${x}</p>`).join('') });
