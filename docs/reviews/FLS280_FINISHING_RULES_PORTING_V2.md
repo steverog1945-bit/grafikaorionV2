@@ -312,3 +312,79 @@ Dua tes baru di `tests/Feature/Fls280FinishingRulesTest.php`:
 
 Hasil gabungan enam kelas terkait: **35 tes, 256 assertion - OK**.
 `php -l`, `php artisan view:cache`, dan `git diff --check` juga PASS.
+
+---
+
+## 10. Audit lanjutan 3 Desember 2026 - sinkron layar vs server, hint, bukti visual
+
+### 10.1 Temuan: angka finishing di layar bisa beda dari nota
+
+Server (`PenjualanCheckoutService` baris 1044-1060) menambahkan ukuran
+slobokan ke `$p/$l` SEBELUM menghitung qty finishing `luas`, `keliling`, dan
+`sisi`. Layar kasir sebelumnya memakai `input_p`/`input_l` mentah untuk
+`luas`/`keliling`, sehingga order `100x50 + Slobokan Atas-Bawah`:
+
+- layar: luas finishing 0,50 m2 (Styrofoam 0,50 x Rp35.000 = Rp17.500)
+- nota tersimpan: luas 0,62 m2 (0,62 x Rp35.000 = Rp21.700)
+
+Selisih ini tidak pernah terlihat operator karena server menghitung ulang saat
+simpan. Perbaikan di `resources/views/penjualan/create.blade.php`:
+
+- `qtyAcuanFinishing()` memakai `ukuranBahanEfektif()` (ukuran tagihan setelah
+  slobokan) untuk `luas` dan `keliling`, dengan parameter `extra` untuk
+  finishing yang sedang dipilih tetapi belum masuk daftar.
+- `qtySisiDariPanel()` ikut menghitung slobokan yang sedang dipilih.
+- `qtySisiDariEntri()` (baru) menghitung ulang qty `sisi` dari SELURUH daftar
+  saat `hitungUlangFinishingStandar()` berjalan, jadi urutan penambahan
+  (sisi dulu lalu slobokan, atau sebaliknya) menghasilkan angka yang sama.
+- Entri daftar menyimpan `sisi_panjang`/`sisi_lebar` dari `data-*` option.
+
+`lebihan` tidak berubah: hanya menambah bahan, tidak mengubah luas tagihan.
+
+### 10.2 Tes regresi yang ditambahkan
+
+- `test_finishing_sisi_berbayar_memakai_ukuran_setelah_slobokan` -
+  100x50 + slobokan atas-bawah + kiri-kanan = 112x62, qty sisi 3,48 m,
+  biaya Rp8.700 (bukan 3,00 m / Rp7.500).
+- `test_finishing_luas_berbayar_memakai_luas_setelah_slobokan` - laminasi
+  Rp30.000/m2 ditagih 0,62 m2 = Rp18.600 walau slobokan ditaruh SETELAH
+  laminasi di payload.
+
+Hasil gabungan enam kelas finishing: **37 tes, 266 assertion - PASS**
+(sebelumnya 35/256). `php -l`, `php artisan view:cache`, `git diff --check`
+juga PASS.
+
+### 10.3 Hint dipersingkat (tanpa mengubah id/name/action/logika)
+
+- Papan mode edit dan susulan: paragraf panjang diringkas, makna tetap.
+- Panel Potong Manual: contoh orientasi keping yang panjang dihapus; tinggal
+  rumus + catatan produk per lembar.
+- Panel Jahit Keping: pesan awal dan teks bantuan diringkas.
+- Master Finishing: keterangan Harga Default diringkas.
+- Tooltip "File Siap Cetak" dan "Saran Total Biaya" diringkas.
+
+### 10.4 Bukti visual modal Master Bahan 390 px
+
+Dua berkas nyata (bukan tautan karangan):
+
+| Berkas | Sumber | Viewport |
+| --- | --- | --- |
+| ![](assets/modal-visual/v2-bahan-modal-390.png) | V2 live, staging terisolasi `127.0.0.1:8899`, login Administrator, commit kerja branch `feat/fls280-finishing-v2` | 390 x 844 (emulasi) |
+| ![](assets/modal-visual/erpv3-bahan-modal-390.png) | ERPv3 `docs/reviews/assets/pwa-mobile-phase2/master-bahan-modal-390-real.png`, branch `visual/pro-direction` | 390 x 844 |
+
+Kesimpulan: komponen `resources/views/components/modal.blade.php` identik di
+kedua repo; perbedaan yang terlihat hanya tema (ERPv3 navy/Command Center vs
+V2 dopelycolors) dan posisi scroll. Struktur field, urutan, label, dan
+perilaku modal sama.
+
+Catatan jujur: ERPv3 tidak dapat dijalankan ulang di mesin ini (tanpa `.env`,
+`node_modules`, `public/build`), jadi gambarnya diambil dari artefak
+screenshot nyata yang sudah ada di repo ERPv3, bukan capture baru.
+
+### 10.5 Yang belum diuji (NOT TESTED)
+
+- Simpan nota langsung di database operasional `grafikaorionv2` - sengaja
+  tidak dilakukan agar data operasional tidak tercemar.
+- Uji klik layar kasir pada rilis ini: JS diperiksa sintaksnya (node --check)
+  dan alur server diuji lewat feature test, tetapi belum ada sesi browser
+  pada DB V2 operasional.

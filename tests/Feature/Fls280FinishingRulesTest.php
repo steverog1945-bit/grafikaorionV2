@@ -341,4 +341,66 @@ class Fls280FinishingRulesTest extends TestCase
         $this->assertSame(1, (int) $row->ubah_ukuran);
         $this->assertEquals(12, (float) $row->tambah_lebar_cm);
     }
+
+    /**
+     * 8. Finishing `sisi` berbayar ditagih dari ukuran SETELAH slobokan,
+     *    bukan ukuran bersih yang diketik operator. Ini pasangan server dari
+     *    perbaikan layar kasir (qtySisiDariEntri): dengan 100x50 + slobokan
+     *    atas-bawah + kiri-kanan ukuran tagihan jadi 112x62, jadi keliling
+     *    sisinya 3,48 m - bukan 3,00 m.
+     */
+    public function test_finishing_sisi_berbayar_memakai_ukuran_setelah_slobokan(): void
+    {
+        $jahitSisi = $this->finishing([
+            'nama_finishing' => 'Jahit Sisi Berbayar', 'harga_default' => 2500, 'metode_hitung' => 'sisi',
+            'sisi_panjang' => 1, 'sisi_lebar' => 1,
+        ]);
+        $slobokanKiriKanan = $this->finishing([
+            'nama_finishing' => 'Slobokan Kiri-Kanan', 'harga_default' => 0, 'metode_hitung' => 'sisi',
+            'sisi_panjang' => 1, 'sisi_lebar' => 0, 'tambah_panjang_cm' => 12, 'ubah_ukuran' => 1,
+        ]);
+
+        $this->store([$this->item(100, 50, [
+            ['id_finishing' => $slobokanKiriKanan, 'status_finishing' => 'Standar', 'biaya' => 0, 'qty_pakai' => null],
+            ['id_finishing' => $this->slobokanAtasBawah, 'status_finishing' => 'Standar', 'biaya' => 0, 'qty_pakai' => null],
+            ['id_finishing' => $jahitSisi, 'status_finishing' => 'Standar', 'biaya' => 0, 'qty_pakai' => null],
+        ], 1, 13888)])->assertOk();
+
+        $detail = $this->detail();
+        $fin = DB::table('transaksi_detail_finishing')
+            ->where('id_detail', $detail->id_detail)->where('id_finishing', $jahitSisi)->first();
+
+        $this->assertNotNull($fin);
+        // (100 + 12) x (50 + 12) = 112 x 62 -> keliling 3,48 m.
+        $this->assertEquals(112, (float) $detail->p_ukuran, 0.0001);
+        $this->assertEquals(62, (float) $detail->l_ukuran, 0.0001);
+        $this->assertEquals(3.48, (float) $fin->qty_pakai, 0.0001);
+        $this->assertEquals(8700, (float) $fin->biaya, 0.01, '3,48 m x Rp2.500');
+    }
+
+    /**
+     * 9. Finishing `luas` berbayar juga memakai ukuran setelah slobokan, dan
+     *    hasilnya tidak bergantung urutan finishing di payload.
+     */
+    public function test_finishing_luas_berbayar_memakai_luas_setelah_slobokan(): void
+    {
+        $laminasi = $this->finishing([
+            'nama_finishing' => 'Laminasi Luas', 'harga_default' => 30000, 'metode_hitung' => 'luas',
+        ]);
+
+        // Slobokan ditaruh SETELAH laminasi: server tetap menghitung ukuran
+        // final lebih dulu, jadi luas yang ditagih tetap 0,62 m2.
+        $this->store([$this->item(100, 50, [
+            ['id_finishing' => $laminasi, 'status_finishing' => 'Standar', 'biaya' => 0, 'qty_pakai' => null],
+            ['id_finishing' => $this->slobokanAtasBawah, 'status_finishing' => 'Standar', 'biaya' => 0, 'qty_pakai' => null],
+        ], 1, 12400)])->assertOk();
+
+        $detail = $this->detail();
+        $fin = DB::table('transaksi_detail_finishing')
+            ->where('id_detail', $detail->id_detail)->where('id_finishing', $laminasi)->first();
+
+        $this->assertNotNull($fin);
+        $this->assertEquals(0.62, (float) $fin->qty_pakai, 0.0001, '100 x 62 = 0,62 m2');
+        $this->assertEquals(18600, (float) $fin->biaya, 0.01, '0,62 m2 x Rp30.000');
+    }
 }

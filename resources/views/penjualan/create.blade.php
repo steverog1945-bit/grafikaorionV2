@@ -30,7 +30,7 @@
                 = Rp {{ number_format($it->subtotal, 0, ',', '.') }}{{ $it->catatan ? ' - ' . $it->catatan : '' }}</li>
             @endforeach
         </ul>
-        <p class="text-[11px] text-amber-700 mt-3">Input item di bawah sesuai penawaran ini. Setelah order tersimpan, penawaran otomatis berstatus "Menjadi Order".</p>
+        <p class="text-[11px] text-amber-700 mt-3">Isi item sesuai penawaran. Setelah order tersimpan, status penawaran menjadi "Menjadi Order".</p>
     </div>
     @endif
 
@@ -77,12 +77,10 @@
             <div class="min-w-0">
                 <p class="text-sm font-medium text-sky-800">Mengkoreksi nota {{ $notaEdit->nomor_nota }}</p>
                 <p class="text-[13px] text-sky-700 mt-1 leading-relaxed">
-                    Item-item nota sudah terisi di keranjang di bawah dan bisa
-                    diubah seperti biasa. Item yang <b>tidak</b> Anda sentuh
-                    tidak menyentuh stok sama sekali; item yang dihapus
-                    mengembalikan stoknya; item yang baru memotong stok.
-                    Nota ini <b>tidak dibatalkan</b> dan pembayarannya tidak
-                    berubah.
+                    Item nota sudah ada di keranjang dan bisa diubah. Hanya item
+                    yang berubah yang menyentuh stok: dihapus &rarr; stok kembali,
+                    baru &rarr; stok terpotong. Nota ini <b>tidak dibatalkan</b>
+                    dan pembayaran tidak berubah.
                 </p>
             </div>
         </div>
@@ -95,11 +93,11 @@
             <div class="min-w-0">
                 <p class="text-sm font-medium text-amber-800">Menambah item ke nota yang sudah berjalan</p>
                 <p class="text-[13px] text-amber-700 mt-1 leading-relaxed">
-                    Item yang Anda susun di bawah akan ditambahkan ke nota
+                    Item di bawah ditambahkan ke nota
                     <b>{{ $notaSusulan->nomor_nota }}</b> milik
                     <b>{{ mb_strtoupper((string) ($notaSusulan->nama_konsumen)) }}</b>.
-                    Pelanggan, tanggal order, dan tipe order mengikuti nota asal dan tidak bisa diubah di sini.
-                    Total nota akan naik sesuai tambahan ini.
+                    Pelanggan, tanggal, dan tipe order ikut nota asal.
+                    Total nota naik sesuai tambahan ini.
                 </p>
             </div>
         </div>
@@ -491,7 +489,7 @@
                             <span class="truncate">Dengan Desain</span>
                         </label>
                         <label class="flex items-center justify-center gap-1.5 h-[38px] rounded-lg pil-pilih px-2 text-[11px] font-medium text-slate-700 cursor-pointer"
-                               title="File sudah jadi dari pelanggan; memakai harga File Siap Cetak, tanpa biaya desain">
+                               title="Harga File Siap Cetak, tanpa biaya desain">
                             <input type="radio" name="jenis_pengerjaan" value="siap" onchange="setSiapCetak(true)" class="sr-only">
                             <span class="truncate">File Siap Cetak</span>
                         </label>
@@ -669,8 +667,8 @@
                             </div>
                         </div>
                         <p class="col-span-3 text-[10px] leading-snug text-indigo-700/90">
-                            Biaya = meter garis potong &times; tarif master <span id="potong_manual_minimum">minimum charge dari master finishing</span>. Isi ukuran lembar yang dipotong bila produknya dijual per lembar (A3). Sistem otomatis memilih orientasi keping yang paling banyak muat (mis. 32&times;48 cm isi 2 keping 21&times;29,7 cm).
-                            <br>Harga potong manual: ubah <b>Spek Finishing</b> menjadi <b>Custom</b>, lalu isi <b>Biaya Finishing</b> (butuh hak ubah harga).
+                            Biaya = meter potong &times; tarif master <span id="potong_manual_minimum">minimum charge dari master finishing</span>. Produk per lembar (A3): isi ukuran lembarnya.
+                            <br>Harga potong manual: set <b>Spek Finishing</b> ke <b>Custom</b>, lalu isi <b>Biaya Finishing</b> (butuh hak ubah harga).
                         </p>
                     </div>
                     {{-- Panel UKURAN KEPING (KEPING_ROLL) versi 2 (keputusan
@@ -738,11 +736,11 @@
                             </div>
                             <div>
                                 <label class="block text-[9px] font-medium text-slate-400 uppercase tracking-wider mb-1 ml-1">Saran Total Biaya</label>
-                                <input type="text" id="input_keping_total" class="w-full bg-white border-none rounded-lg py-2 px-2 text-xs font-medium text-slate-700 text-center shadow-inner" disabled title="tarif per meter x meter jahit total (jumlah keping x keliling keping), dari master Finishing">
+                                <input type="text" id="input_keping_total" class="w-full bg-white border-none rounded-lg py-2 px-2 text-xs font-medium text-slate-700 text-center shadow-inner" disabled title="tarif per meter &times; meter jahit total (jumlah keping &times; keliling keping)">
                             </div>
                         </div>
                         <p id="pesan_keping_roll" class="col-span-3 text-[10px] leading-snug text-indigo-700/90">
-                            Isi ukuran &amp; jumlah keping - keping wajib muat dalam ukuran cetak (kapasitas). SUMBER ANGKA sama dengan server.
+                            Isi ukuran &amp; jumlah keping. Keping wajib muat dalam ukuran cetak; angka sama dengan server.
                         </p>
                     </div>
                     {{-- Field "Jarak (cm)" di atas sengaja dikunci.
@@ -2451,32 +2449,17 @@ let currentThumbnailPreview = null;
         if (!sel.value || finishingBiayaManualEdit || !currentProduk) return;
         const idFinishingSaatMulai = sel.value;
 
-        const p = parseFloat(document.getElementById('input_p').value) || 0;
-        const l = parseFloat(document.getElementById('input_l').value) || 0;
-        const qU = parseFloat(document.getElementById('input_qty_ukuran').value) || 0;
-        const qB = parseFloat(document.getElementById('input_qty_biasa').value) || 0;
         const metodeFinishing = (sel.selectedOptions && sel.selectedOptions[0] && sel.selectedOptions[0].dataset) ? sel.selectedOptions[0].dataset.metode : undefined;
-        const pcsProduk = (currentProduk.metode_hitung === 'ukuran') ? qU : qB;
 
-        let qtyFinishing;
-        if (metodeFinishing === 'luas') {
-            qtyFinishing = (currentProduk.metode_hitung === 'ukuran') ? (p * l / 10000) * qU : pcsProduk;
-        } else if (metodeFinishing === 'keliling') {
-            qtyFinishing = (currentProduk.metode_hitung === 'ukuran') ? (2 * (p + l) / 100) * qU : pcsProduk;
-        } else if (metodeFinishing === 'sisi') {
-            // Sama dengan server: hanya sisi yang ditandai (sisi_panjang /
-            // sisi_lebar) yang dihitung, dalam meter, dikali qty cetak.
-            qtyFinishing = qtySisiDariPanel(sel.selectedOptions[0].dataset);
-        } else if (metodeFinishing === 'KEPING_ROLL') {
-            // Keping = inputan operator (keputusan owner 2026-11-10): tarif
-            // master per METER (jasa jahit) - meter jahit total = jumlah
-            // keping x keliling keping yang diisi di panel jahit keping.
-            qtyFinishing = meterJahitKepingPanel();
-        } else {
-            // 'quantity' - dari field Jumlah Pcs Finishing (default = qty
-            // produk selama belum disentuh manual, lihat onFinishingChange()).
-            qtyFinishing = parseFloat(document.getElementById('input_qty_finishing').value) || 0;
-        }
+        const opsiTerpilih = sel.selectedOptions[0];
+        const qtyPakaiBar = metodeFinishing === 'quantity'
+            ? (parseFloat(document.getElementById('input_qty_finishing').value) || 0)
+            : (metodeFinishing === 'KEPING_ROLL'
+                ? meterJahitKepingPanel()
+                : (metodeFinishing === 'sisi' ? qtySisiDariPanel(opsiTerpilih.dataset) : null));
+        const qtyFinishing = metodeFinishing === 'sisi'
+            ? qtyPakaiBar
+            : qtyAcuanFinishing(metodeFinishing, qtyPakaiBar, finishingDariOpsi(opsiTerpilih.dataset));
         if (qtyFinishing <= 0) return;
 
         // Potong Manual (LINEAR_GRID): biaya TIDAK berasal dari tarif per pcs.
@@ -2530,15 +2513,19 @@ let currentThumbnailPreview = null;
     }
 
     // Qty acuan tarif per metode finishing (luas m2 / keliling m / jumlah pakai) - rumus sama dengan server.
-    function qtyAcuanFinishing(metode, qtyPakai) {
+    function qtyAcuanFinishing(metode, qtyPakai, extra = null) {
         if (!currentProduk) return 0;
         const p = parseFloat(document.getElementById('input_p').value) || 0;
         const l = parseFloat(document.getElementById('input_l').value) || 0;
         const qU = parseFloat(document.getElementById('input_qty_ukuran').value) || 0;
         const qB = parseFloat(document.getElementById('input_qty_biasa').value) || 0;
         const pcs = currentProduk.metode_hitung === 'ukuran' ? qU : qB;
-        if (metode === 'luas') return currentProduk.metode_hitung === 'ukuran' ? (p * l / 10000) * qU : pcs;
-        if (metode === 'keliling') return currentProduk.metode_hitung === 'ukuran' ? (2 * (p + l) / 100) * qU : pcs;
+        // Ukuran TAGIHAN (setelah slobokan), sama dengan server. Sebelumnya
+        // luas/keliling memakai P/L mentah, jadi bila slobokan ikut dipilih
+        // angka finishing di layar berbeda dari nota yang disimpan server.
+        const u = ukuranBahanEfektif(p, l, extra);
+        if (metode === 'luas') return currentProduk.metode_hitung === 'ukuran' ? (u.p * u.l / 10000) * qU : pcs;
+        if (metode === 'keliling') return currentProduk.metode_hitung === 'ukuran' ? (2 * (u.p + u.l) / 100) * qU : pcs;
         if (metode === 'sisi') return parseFloat(qtyPakai) || pcs;
         // Keping = inputan operator (keputusan owner 2026-11-10): tarif
         // master ditagih PER METER (jasa jahit) - meter jahit total =
@@ -2561,7 +2548,38 @@ let currentThumbnailPreview = null;
         const qU = parseFloat(document.getElementById('input_qty_ukuran').value) || 0;
         const pakaiP = ds && ds.sisiPanjang === '1';
         const pakaiL = ds && ds.sisiLebar === '1';
-        return ((pakaiP ? p : 0) + (pakaiL ? l : 0)) * 2 / 100 * qU;
+        // Sertakan slobokan yang sedang dipilih: server mengubah ukuran
+        // sebelum menghitung qty sisi, jadi angka di layar harus sama.
+        const u = ukuranBahanEfektif(p, l, finishingDariOpsi(ds));
+        return ((pakaiP ? u.p : 0) + (pakaiL ? u.l : 0)) * 2 / 100 * qU;
+    }
+
+    // Qty sisi untuk entri yang SUDAH ada di daftar. Dipakai saat menghitung
+    // ulang semua finishing: ukuran tagihan diambil dari seluruh daftar, jadi
+    // slobokan yang ditambahkan setelah entri ini tetap ikut dihitung.
+    function qtySisiDariEntri(f) {
+        if (!currentProduk) return 0;
+        if (currentProduk.metode_hitung !== 'ukuran') {
+            return parseFloat(document.getElementById('input_qty_biasa').value) || 0;
+        }
+        const p = parseFloat(document.getElementById('input_p').value) || 0;
+        const l = parseFloat(document.getElementById('input_l').value) || 0;
+        const qU = parseFloat(document.getElementById('input_qty_ukuran').value) || 0;
+        const u = ukuranBahanEfektif(p, l);
+        const pakaiP = f && String(f.sisi_panjang) === '1';
+        const pakaiL = f && String(f.sisi_lebar) === '1';
+        return ((pakaiP ? u.p : 0) + (pakaiL ? u.l : 0)) * 2 / 100 * qU;
+    }
+
+    // Data ukuran dari <option> finishing yang sedang dipilih, untuk
+    // menghitung ukuran tagihan sebelum finishing itu masuk daftar.
+    function finishingDariOpsi(ds) {
+        if (!ds) return null;
+        return {
+            ubah_ukuran: ds.ubahUkuran === '1',
+            tambah_panjang: parseFloat(ds.tambahPanjang) || 0,
+            tambah_lebar: parseFloat(ds.tambahLebar) || 0,
+        };
     }
 
     // Jumlah keping (KEPING_ROLL) yang diketik operator di panel jahit keping.
@@ -2633,7 +2651,7 @@ let currentThumbnailPreview = null;
             kelas = 'text-amber-600';
         } else if (lek <= 0 || pak <= 0 || jml <= 0) {
             // Keping adalah inputan operator: tampilkan contoh dari owner.
-            pesan = 'Isi keping: Lebar Keping x Panjang Keping x Jumlah Keping (mis. cetak 120 x 500 cm -> 50 x 500 = 2 keping). Sumber angka sama dengan server.';
+            pesan = 'Isi Lebar, Panjang, dan Jumlah Keping (mis. cetak 120 x 500 cm isi 2 keping 50 x 500). Angka sama dengan server.';
             kelas = 'text-amber-600';
         } else if (Math.floor(jml) !== jml) {
             pesan = 'Jumlah Keping harus bilangan bulat positif; nilai pecahan tidak dapat dipakai.';
@@ -2698,8 +2716,8 @@ let currentThumbnailPreview = null;
     // tanpa jejala kasir melihat: nota ikut under-charge. Sekarang kegagalan
     // dibiarkan terlihat sebagai "tidak terhitung" dan biaya sebelumnya
     // dipertahankan.
-    async function hargaStandarFinishing(idFinishing, metode, qtyPakai) {
-        const q = qtyAcuanFinishing(metode, qtyPakai);
+    async function hargaStandarFinishing(idFinishing, metode, qtyPakai, extra = null) {
+        const q = qtyAcuanFinishing(metode, qtyPakai, extra);
         if (q <= 0) return false;
         try {
             const res = await fetch(`{{ url('/api/penjualan/get-harga-finishing') }}/${idFinishing}/${q}`);
@@ -2720,6 +2738,14 @@ let currentThumbnailPreview = null;
     async function hitungUlangFinishingStandar() {
         const token = ++urutanHitungFinishing;
 
+        // Qty `sisi` (slobokan/lebihan) selalu dihitung ULANG dari ukuran
+        // tagihan yang berlaku sekarang, bukan dari qty saat entri ditambah.
+        // Server menagih sisi dari ukuran akhir (slobokan yang ditambahkan
+        // belakangan ikut mengubahnya); tanpa ini urutan penambahan finishing
+        // membuat angka di layar berbeda dari nota yang disimpan.
+        const qtyAcuanSisi = finishingList.map(f =>
+            f.metode === 'sisi' ? qtySisiDariEntri(f) : f.qty_pakai);
+
         // Potong Manual (LINEAR_GRID) TIDAK lewat endpoint tarif per-pcs -
         // endpoint itu mengembalikan harga_default x qty_pcs, yang untuk mode
         // ini tidak relevan (hasilnya selalu "450" per item). Biayanya dihitung
@@ -2729,9 +2755,9 @@ let currentThumbnailPreview = null;
         // begitu item masuk daftar. Akibatnya qtyCetak dinaikkan 1 -> 2, field
         // Biaya Finishing ikut berubah ke Rp9.090 tapi Total Finishing tetap
         // Rp5.000: dua angka berbeda untuk nilai yang sama di satu layar.
-        const hasil = await Promise.all(finishingList.map(f =>
+        const hasil = await Promise.all(finishingList.map((f, i) =>
             (f.status === 'Standar' && f.metode !== 'LINEAR_GRID')
-                ? hargaStandarFinishing(f.id_finishing, f.metode, f.qty_pakai)
+                ? hargaStandarFinishing(f.id_finishing, f.metode, qtyAcuanSisi[i])
                 : Promise.resolve(null)
         ));
 
@@ -2740,6 +2766,8 @@ let currentThumbnailPreview = null;
         if (token !== urutanHitungFinishing) return;
 
         finishingList.forEach((f, i) => {
+            // Qty sisi disimpan balik supaya daftar menampilkan angka terbaru.
+            if (f.metode === 'sisi') f.qty_pakai = qtyAcuanSisi[i];
             // null = Potong Manual (dihandle terpisah) atau permintaan gagal.
             if (hasil[i] === null) return;
             // Fetch gagal: JANGAN turunkan biaya jadi Rp0 (lihat
@@ -2836,7 +2864,7 @@ let currentThumbnailPreview = null;
                 ? hasilGrid.biaya
                 : cleanRupiah(document.getElementById('input_finishing_biaya').value);
         } else {
-            const hargaStandar = await hargaStandarFinishing(sel.value, metode, qtyPakai);
+            const hargaStandar = await hargaStandarFinishing(sel.value, metode, qtyPakai, finishingDariOpsi(sel.selectedOptions[0].dataset));
             if (hargaStandar === false) {
                 // Permintaan gagal: JANGAN diam-diam masukkan Rp0 ke nota.
                 if (!silent) {
@@ -2881,6 +2909,10 @@ let currentThumbnailPreview = null;
             ubah_ukuran: sel.selectedOptions[0].dataset.ubahUkuran === '1',
             tambah_panjang: parseFloat(sel.selectedOptions[0].dataset.tambahPanjang) || 0,
             tambah_lebar: parseFloat(sel.selectedOptions[0].dataset.tambahLebar) || 0,
+            // Sisi yang ditagih (metode 'sisi') ikut disimpan supaya qty bisa
+            // dihitung ulang saat ukuran tagihan berubah (slobokan menyusul).
+            sisi_panjang: sel.selectedOptions[0].dataset.sisiPanjang === '1',
+            sisi_lebar: sel.selectedOptions[0].dataset.sisiLebar === '1',
             catatan: document.getElementById('input_catatan_finishing').value.trim(),
         });
 
@@ -2941,10 +2973,11 @@ let peringatanMinDaftar = 0;
     //     bertambah (100x50 -> bahan 105x55) supaya ada sisa potong.
     // Input p/l tetap ukuran bersih pesanan dan dikirim apa adanya ke
     // server; server menghitung ulang dari master finishing.
-    function ukuranBahanEfektif(p, l) {
+    function ukuranBahanEfektif(p, l, extra = null) {
         let tambahTagihanP = 0, tambahTagihanL = 0;
         let tambahBahanP = 0, tambahBahanL = 0;
-        finishingList.forEach(f => {
+        const daftar = extra ? finishingList.concat([extra]) : finishingList;
+        daftar.forEach(f => {
             if (!f) return;
             const tp = parseFloat(f.tambah_panjang) || 0;
             const tl = parseFloat(f.tambah_lebar) || 0;

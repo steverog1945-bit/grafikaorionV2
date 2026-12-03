@@ -152,7 +152,7 @@
          subtitle="Harga jual menyesuaikan jumlah, makin banyak makin murah per pcs"
          icon="fa-layer-group" maxWidth="xl">
         <div class="mb-4 p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs text-slate-500">
-            Harga Default (<b>Rp {{ number_format($d->harga_default, 0, ',', '.') }}</b>) dipakai kalau qty tidak cocok tier manapun di bawah, atau belum ada tier sama sekali. Kasir tetap bisa menimpa manual di Input Order - ini hanya acuan/starting point.
+            Harga Default (<b>Rp {{ number_format($d->harga_default, 0, ',', '.') }}</b>) dipakai bila qty tidak masuk tier mana pun. Kasir tetap bisa menimpanya di Input Order.
         </div>
 
         @php
