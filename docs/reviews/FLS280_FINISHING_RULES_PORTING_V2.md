@@ -87,6 +87,16 @@ DB_PORT=3307 DB_DATABASE=percetakan_erp_finishing_v2_testing \
 sehingga skema V2 tervalidasi. `php -l` pada semua file PHP berubah dan
 `php artisan view:cache` juga PASS.
 
+Tes terkait rekonsiliasi susulan juga dijalankan karena blokir di
+`rekonsiliasiKelompokSusulan` ikut dihapus:
+
+```
+php vendor/bin/phpunit --filter='MinimumLuasRekonsiliasiTest'
+```
+
+**7 tes, 92 assertion — OK.** Total empat kelas terkait: **24 tes,
+208 assertion — OK**. Seluruh suite V2 tidak dijalankan pada sesi ini.
+
 ## 5. Bukti live browser — kode V2, DB staging terisolasi
 
 Server V2 dijalankan pada `127.0.0.1:8898` dengan env staging ditanam di proses
