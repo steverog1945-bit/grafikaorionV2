@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\StokReversalService;
+use Database\Seeders\Fls280FinishingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -276,5 +277,68 @@ class Fls280FinishingRulesTest extends TestCase
         $this->assertEquals(100, $this->stok($this->bahanCetak), 0.0001, 'bahan cetak termasuk bleed/hem harus kembali');
         $this->assertEquals(1000, $this->stok($this->bahanMataAyam), 0.0001, 'mata ayam otomatis harus kembali');
         $this->assertSame(0, DB::table('transaksi_detail_bahan_pakai')->where('id_detail', $detail->id_detail)->count());
+    }
+
+    /**
+     * 6. Seeder menempatkan seluruh finishing FLS280 di divisi FLORA OUTDOOR
+     *    dengan mencari NAMA mesin, bukan id numerik. Mesin sengaja diberi id
+     *    yang bukan 2 supaya test gagal bila ada hardcode id.
+     */
+    public function test_seeder_menetapkan_divisi_flora_outdoor_tanpa_hardcode_id(): void
+    {
+        DB::table('mesin')->insert(['nama_mesin' => 'MESIN PENGGANGGU', 'tipe_mesin' => 'Lain']);
+        $flora = DB::table('mesin')->insertGetId([
+            'nama_mesin' => 'flora outdoor', 'tipe_mesin' => 'Solvent', 'tampil_divisi' => 1,
+        ]);
+        $this->assertNotSame(2, $flora, 'id mesin uji sengaja bukan 2 agar hardcode id ketahuan');
+
+        (new Fls280FinishingSeeder())->run();
+
+        $nama = [
+            'Potong Press Gambar', 'Slobokan Atas-Bawah', 'Slobokan Kiri-Kanan',
+            'Slobokan 4 Sisi', 'Lebihan 2,5 cm', 'Mata Ayam Pojok (Standar)',
+            'Mata Ayam Tambahan',
+        ];
+        $rows = DB::table('finishing')->whereIn('nama_finishing', $nama)->get();
+
+        $this->assertCount(7, $rows);
+        foreach ($rows as $row) {
+            $this->assertSame(
+                $flora,
+                (int) $row->id_mesin,
+                'finishing "' . $row->nama_finishing . '" harus masuk divisi FLORA OUTDOOR'
+            );
+        }
+    }
+
+    /**
+     * 7. Baris finishing 'sisi' (slobokan) bisa diperbaiki divisinya lewat
+     *    halaman master. Sebelumnya validasi menolak metode 'sisi', sehingga
+     *    satu-satunya jalan adalah SQL - persis kondisi yang membuat data
+     *    tanpa divisi tertinggal.
+     */
+    public function test_finishing_metode_sisi_bisa_diubah_divisinya_lewat_master(): void
+    {
+        $flora = DB::table('mesin')->insertGetId([
+            'nama_mesin' => 'FLORA OUTDOOR', 'tipe_mesin' => 'Solvent', 'tampil_divisi' => 1,
+        ]);
+
+        $res = $this->put('/finishing/' . $this->slobokanAtasBawah, [
+            'nama_finishing' => 'Slobokan Atas-Bawah',
+            'harga_default' => 0,
+            'metode_hitung' => 'sisi',
+            'id_mesin' => $flora,
+            'minimum_charge' => 0,
+        ]);
+
+        $res->assertRedirect();
+        $res->assertSessionHasNoErrors();
+        $row = DB::table('finishing')->where('id_finishing', $this->slobokanAtasBawah)->first();
+        $this->assertSame($flora, (int) $row->id_mesin);
+        $this->assertSame('sisi', $row->metode_hitung);
+        // Sifat slobokan (ubah ukuran + tambahan cm) tidak boleh hilang saat
+        // operator hanya mengganti divisi.
+        $this->assertSame(1, (int) $row->ubah_ukuran);
+        $this->assertEquals(12, (float) $row->tambah_lebar_cm);
     }
 }

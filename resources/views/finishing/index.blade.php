@@ -48,11 +48,9 @@
                 <label class="block text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-2 ml-2">Metode Hitung</label>
                 <select name="metode_hitung" class="select2-filter w-full">
                     <option value="">Semua Metode</option>
-                    <option value="luas" @selected(request('metode_hitung') === 'luas')>Luas (m²)</option>
-                    <option value="keliling" @selected(request('metode_hitung') === 'keliling')>Keliling (m)</option>
-                    <option value="KEPING_ROLL" @selected(request('metode_hitung') === 'KEPING_ROLL')>Jahit Keping (m)</option>
-                    <option value="quantity" @selected(request('metode_hitung') === 'quantity')>Satuan (Pcs)</option>
-                    <option value="LINEAR_GRID" @selected(request('metode_hitung') === 'LINEAR_GRID')>Potong Manual (meter potong)</option>
+                    @foreach(\App\Models\Finishing::METODE_HITUNG_LABEL_PENDEK as $nilaiMetode => $labelMetode)
+                        <option value="{{ $nilaiMetode }}" @selected(request('metode_hitung') === $nilaiMetode)>{{ $labelMetode }}</option>
+                    @endforeach
                 </select>
             </div>
             <button type="submit" class="h-[38px] px-6 bg-indigo-600 text-white rounded-xl text-[11px] font-medium uppercase tracking-widest hover:bg-indigo-700">Filter</button>
@@ -98,7 +96,7 @@
                 </td>
                 <td class="px-4 py-5 text-center">
                     <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-[10px] font-medium uppercase tracking-wider bg-slate-100 text-slate-600 border border-slate-200">
-                        {{ match($d->metode_hitung) { 'luas' => 'Luas (m²)', 'keliling' => 'Keliling (m)', 'KEPING_ROLL' => 'Jahit Keping (m)', 'LINEAR_GRID' => 'Potong Manual (m)', default => 'Satuan (Pcs)' } }}
+                        {{ \App\Models\Finishing::METODE_HITUNG_LABEL_PENDEK[$d->metode_hitung] ?? 'Satuan (Pcs)' }}
                     </span>
                 </td>
                 <td class="px-4 py-5 text-right">
@@ -163,7 +161,7 @@
             // ('luas'/'keliling'/'quantity' - lihat perbaikan qty acuan
             // finishing sesi sebelumnya), sama seperti Daftar Harga produk -
             // luas m² & keliling meter boleh pecahan, Pcs wajib bulat.
-            $satuanRentangFinishing = match($d->metode_hitung) { 'luas' => 'm²', 'keliling' => 'm', 'KEPING_ROLL' => 'm', 'LINEAR_GRID' => 'meter', default => 'Pcs' };
+            $satuanRentangFinishing = \App\Models\Finishing::METODE_SATUAN[$d->metode_hitung] ?? 'Pcs';
             $stepRentangFinishing = $d->metode_hitung === 'quantity' ? '1' : '0.01';
         @endphp
 
@@ -230,11 +228,9 @@
                 </x-form.group>
                 <x-form.group label="Metode Hitung" name="metode_hitung" required dalam>
                     <x-form.select name="metode_hitung" required>
-                        <option value="luas">Luas (m²)</option>
-                        <option value="keliling">Keliling (m) - mis. jahit tepi</option>
-                        <option value="KEPING_ROLL">Jahit Keping (m) - keping input operator (muat dalam ukuran cetak), tarif per meter jahit</option>
-                        <option value="quantity">Satuan (Pcs)</option>
-                        <option value="LINEAR_GRID">Potong Manual - tarif per meter potong</option>
+                        @foreach(\App\Models\Finishing::METODE_HITUNG_LABEL as $nilaiMetode => $labelMetode)
+                            <option value="{{ $nilaiMetode }}">{{ $labelMetode }}</option>
+                        @endforeach
                     </x-form.select>
                 </x-form.group>
             </div>
@@ -303,11 +299,9 @@
                 </x-form.group>
                 <x-form.group label="Metode Hitung" dalam>
                     <x-form.select name="metode_hitung" id="edit_metode_hitung" required>
-                        <option value="luas">Luas (m²)</option>
-                        <option value="keliling">Keliling (m) - mis. jahit tepi</option>
-                        <option value="KEPING_ROLL">Jahit Keping (m) - keping input operator (muat dalam ukuran cetak), tarif per meter jahit</option>
-                        <option value="quantity">Satuan (Pcs)</option>
-                        <option value="LINEAR_GRID">Potong Manual - tarif per meter potong</option>
+                        @foreach(\App\Models\Finishing::METODE_HITUNG_LABEL as $nilaiMetode => $labelMetode)
+                            <option value="{{ $nilaiMetode }}">{{ $labelMetode }}</option>
+                        @endforeach
                     </x-form.select>
                 </x-form.group>
             </div>

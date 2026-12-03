@@ -6,6 +6,7 @@ use App\Models\Finishing;
 use App\Services\AuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class FinishingController extends Controller
 {
@@ -54,10 +55,13 @@ class FinishingController extends Controller
             // di daftar, padahal master Potong Manual memakainya - artinya
             // finishing Potong Manual tidak bisa dibuat maupun diubah tarifnya
             // lewat halaman ini, harus lewat SQL.
+            // 'sisi' = tarif per meter sisi (slobokan/lebihan). Tanpa nilai
+            // ini di daftar, baris slobokan tidak bisa diperbaiki (mis. ganti
+            // divisi) lewat halaman master - perubahan jatuh ke validasi.
             // KEPING_ROLL = jahit berbasis keping dari lebar roll bahan utama BOM
             // (bendera TC roll 1,20 m bisa terbagi 2/3 keping sesuai lebar
             // barang). Rumus: keping x panjang barang x qty = meter jahit.
-            'metode_hitung'  => 'required|in:luas,keliling,quantity,LINEAR_GRID,KEPING_ROLL',
+            'metode_hitung'  => ['required', Rule::in(Finishing::METODE_HITUNG)],
             // Lantai biaya finishing per item (dipakai mode Potong Manual).
             // 0 = tidak ada minimum charge.
             'minimum_charge' => 'nullable|numeric|min:0',
@@ -85,10 +89,11 @@ class FinishingController extends Controller
             'id_mesin'       => 'nullable|exists:mesin,id_mesin',
             'id_kategori'    => 'nullable|exists:kategori,id_kategori',
             // Sama seperti store() - LINEAR_GRID (Potong Manual) boleh.
+            // 'sisi' wajib ikut supaya slobokan/lebihan bisa diedit dari UI.
             // KEPING_ROLL = jahit berbasis keping dari lebar roll bahan utama BOM
             // (bendera TC roll 1,20 m bisa terbagi 2/3 keping sesuai lebar
             // barang). Rumus: keping x panjang barang x qty = meter jahit.
-            'metode_hitung'  => 'required|in:luas,keliling,quantity,LINEAR_GRID,KEPING_ROLL',
+            'metode_hitung'  => ['required', Rule::in(Finishing::METODE_HITUNG)],
             'minimum_charge' => 'nullable|numeric|min:0',
             // Sama seperti store(): bahan baku opsional + faktor pemakaian
             // per satuan hitung. Kosong = tidak memotong stok.

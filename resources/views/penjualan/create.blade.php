@@ -591,7 +591,7 @@
                         <select id="select_finishing" onchange="onFinishingChange()" class="w-full bg-slate-50 border-none rounded-lg py-2.5 px-3 text-sm font-medium text-slate-600 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                             <option value="">-- Tanpa Finishing --</option>
                             @foreach($finishing as $f)
-                                <option value="{{ $f->id_finishing }}" data-harga="{{ $f->harga_default ?? 0 }}" data-minimum="{{ $f->minimum_charge ?? 0 }}" data-metode="{{ $f->metode_hitung }}" data-kategori="{{ $f->id_kategori ?? '' }}" data-ubah-ukuran="{{ !empty($f->ubah_ukuran) ? 1 : 0 }}" data-tambah-panjang="{{ $f->tambah_panjang_cm ?? 0 }}" data-tambah-lebar="{{ $f->tambah_lebar_cm ?? 0 }}" data-auto-kelompok="{{ $f->otomatis_kelompok ?? '' }}" data-qty-auto="{{ $f->qty_otomatis_per_unit ?? 0 }}">{{ $f->nama_finishing }}</option>
+                                <option value="{{ $f->id_finishing }}" data-harga="{{ $f->harga_default ?? 0 }}" data-minimum="{{ $f->minimum_charge ?? 0 }}" data-metode="{{ $f->metode_hitung }}" data-kategori="{{ $f->id_kategori ?? '' }}" data-ubah-ukuran="{{ !empty($f->ubah_ukuran) ? 1 : 0 }}" data-sisi-panjang="{{ !empty($f->sisi_panjang) ? 1 : 0 }}" data-sisi-lebar="{{ !empty($f->sisi_lebar) ? 1 : 0 }}" data-tambah-panjang="{{ $f->tambah_panjang_cm ?? 0 }}" data-tambah-lebar="{{ $f->tambah_lebar_cm ?? 0 }}" data-auto-kelompok="{{ $f->otomatis_kelompok ?? '' }}" data-qty-auto="{{ $f->qty_otomatis_per_unit ?? 0 }}">{{ $f->nama_finishing }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -2463,6 +2463,10 @@ let currentThumbnailPreview = null;
             qtyFinishing = (currentProduk.metode_hitung === 'ukuran') ? (p * l / 10000) * qU : pcsProduk;
         } else if (metodeFinishing === 'keliling') {
             qtyFinishing = (currentProduk.metode_hitung === 'ukuran') ? (2 * (p + l) / 100) * qU : pcsProduk;
+        } else if (metodeFinishing === 'sisi') {
+            // Sama dengan server: hanya sisi yang ditandai (sisi_panjang /
+            // sisi_lebar) yang dihitung, dalam meter, dikali qty cetak.
+            qtyFinishing = qtySisiDariPanel(sel.selectedOptions[0].dataset);
         } else if (metodeFinishing === 'KEPING_ROLL') {
             // Keping = inputan operator (keputusan owner 2026-11-10): tarif
             // master per METER (jasa jahit) - meter jahit total = jumlah
@@ -2535,12 +2539,29 @@ let currentThumbnailPreview = null;
         const pcs = currentProduk.metode_hitung === 'ukuran' ? qU : qB;
         if (metode === 'luas') return currentProduk.metode_hitung === 'ukuran' ? (p * l / 10000) * qU : pcs;
         if (metode === 'keliling') return currentProduk.metode_hitung === 'ukuran' ? (2 * (p + l) / 100) * qU : pcs;
+        if (metode === 'sisi') return parseFloat(qtyPakai) || pcs;
         // Keping = inputan operator (keputusan owner 2026-11-10): tarif
         // master ditagih PER METER (jasa jahit) - meter jahit total =
         // jumlah keping x keliling keping. Entri daftar menyimpan meter
         // di f.qty_pakai; bar isian menghitung dari keping di panel.
         if (metode === 'KEPING_ROLL') return parseFloat(qtyPakai) || meterJahitKepingPanel();
         return parseFloat(qtyPakai) || pcs;
+    }
+
+    // Qty meter sisi untuk finishing 'sisi' (slobokan/lebihan), sama dengan
+    // server: hanya sisi yang ditandai di master yang dihitung. Produk bukan
+    // berbasis ukuran memakai qty input (per pcs).
+    function qtySisiDariPanel(ds) {
+        if (!currentProduk) return 0;
+        if (currentProduk.metode_hitung !== 'ukuran') {
+            return parseFloat(document.getElementById('input_qty_biasa').value) || 0;
+        }
+        const p = parseFloat(document.getElementById('input_p').value) || 0;
+        const l = parseFloat(document.getElementById('input_l').value) || 0;
+        const qU = parseFloat(document.getElementById('input_qty_ukuran').value) || 0;
+        const pakaiP = ds && ds.sisiPanjang === '1';
+        const pakaiL = ds && ds.sisiLebar === '1';
+        return ((pakaiP ? p : 0) + (pakaiL ? l : 0)) * 2 / 100 * qU;
     }
 
     // Jumlah keping (KEPING_ROLL) yang diketik operator di panel jahit keping.
@@ -2766,7 +2787,8 @@ let currentThumbnailPreview = null;
         const metode = (sel.selectedOptions && sel.selectedOptions[0] && sel.selectedOptions[0].dataset) ? sel.selectedOptions[0].dataset.metode : undefined;
         const status = document.getElementById('input_status_finishing').value === 'Custom' ? 'Custom' : 'Standar';
         const qtyPakai = metode === 'quantity' ? (parseFloat(document.getElementById('input_qty_finishing').value) || 0)
-            : (metode === 'KEPING_ROLL' ? meterJahitKepingPanel() : null);
+            : (metode === 'KEPING_ROLL' ? meterJahitKepingPanel()
+                : (metode === 'sisi' ? qtySisiDariPanel(sel.selectedOptions[0].dataset) : null));
         // Keping wajib lengkap SEBELUM lanjut - server menolak nota untuk
         // keping kosong, tapi cek di sini supaya pesannya langsung terbaca
         // operator (jalur silent saat "Tambah" item membenamkan pesan server).

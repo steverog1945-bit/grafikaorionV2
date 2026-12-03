@@ -19,10 +19,17 @@ use Illuminate\Support\Facades\DB;
  *   Mata Ayam Tambahan      qty sesuai permintaan konsumen
  *
  * Aman dijalankan berulang: baris dicari lewat nama_finishing.
+ * Divisi diambil dari nama mesin "FLORA OUTDOOR" di master, bukan id numerik.
  * Seeder ini menolak database produksi `oriondb`.
  */
 class Fls280FinishingSeeder extends Seeder
 {
+    /** Kunci kelompok produk yang memakai aturan ini (kolom produk.kelompok_minimum). */
+    private const KELOMPOK = 'FLS280';
+
+    /** Nama divisi di master mesin - dicari lewat nama, bukan id numerik. */
+    private const DIVISI = 'FLORA OUTDOOR';
+
     public function run(): void
     {
         $database = DB::connection()->getDatabaseName();
@@ -48,8 +55,23 @@ class Fls280FinishingSeeder extends Seeder
         $idKategori = DB::table('bom_detail')
             ->join('bahan_baku', 'bahan_baku.id_bahan', '=', 'bom_detail.id_bahan')
             ->join('produk', 'produk.id_produk', '=', 'bom_detail.id_produk')
-            ->where('produk.kelompok_minimum', 'FLS280')
+            ->where('produk.kelompok_minimum', self::KELOMPOK)
             ->value('bahan_baku.id_kategori');
+
+        // Divisi ditentukan dari NAMA mesin di master, bukan angka id yang
+        // di-hardcode: id_mesin berbeda antar database (lokal/staging).
+        // Bila mesinnya belum ada, hentikan seeder - lebih baik gagal jelas
+        // daripada menyimpan finishing tanpa divisi (yang membuat pekerjaan
+        // itu tidak terlihat di divisi mana pun).
+        $idMesinFlora = DB::table('mesin')
+            ->whereRaw('UPPER(TRIM(nama_mesin)) = ?', [self::DIVISI])
+            ->value('id_mesin');
+        if (!$idMesinFlora) {
+            throw new \RuntimeException(
+                'Fls280FinishingSeeder: mesin "FLORA OUTDOOR" tidak ditemukan di master mesin. '
+                . 'Lengkapi master mesin lebih dulu; seeder tidak menebak id.'
+            );
+        }
 
         // Mata ayam memakai bahan yang sudah ada di master V2 (RING MATA AYAM)
         // supaya stok ikut terpotong. Faktor pemakaian finishing dikonversi ke
@@ -156,7 +178,7 @@ class Fls280FinishingSeeder extends Seeder
                 'keterangan' => 'Standar FLS280: 4 mata ayam di setiap pojok, otomatis masuk nota.',
                 'id_bahan' => $idBahanMataAyam,
                 'qty_bahan_per_satuan' => $idBahanMataAyam ? $faktorMataAyam : null,
-                'otomatis_kelompok' => 'FLS280',
+                'otomatis_kelompok' => self::KELOMPOK,
                 'qty_otomatis_per_unit' => 4,
                 'sisi_panjang' => 0,
                 'sisi_lebar' => 0,
@@ -183,6 +205,10 @@ class Fls280FinishingSeeder extends Seeder
         ];
 
         foreach ($aturan as $baris) {
+            // Semua aturan FLS280 adalah pekerjaan divisi FLORA OUTDOOR.
+            // Diisi di sini (satu tempat) supaya tidak ada id_mesin numerik
+            // yang tersebar/hardcode di tiap baris.
+            $baris['id_mesin'] = $idMesinFlora;
             $baris['id_kategori'] = $idKategori;
             $id = DB::table('finishing')->where('nama_finishing', $baris['nama_finishing'])->value('id_finishing');
             $data = $baris + ['updated_at' => now()];

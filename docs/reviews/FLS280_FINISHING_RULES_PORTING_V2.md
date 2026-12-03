@@ -84,6 +84,10 @@ agar stok terpotong. Produk FLS280 juga harus memiliki
   produk FLS280, supaya tidak muncul sebagai opsi gratis di produk
   indoor/stiker. Penyuntikan mata ayam standar tetap server-side lewat
   `otomatis_kelompok`, tidak bergantung filter kategori.
+- Ketujuh baris juga sudah ditempatkan di divisi **FLORA OUTDOOR**
+  (`id_mesin` mesin bernama FLORA OUTDOOR). Sebelumnya `id_mesin` kosong,
+  sehingga baris finishing ini tampil sebagai "Tanpa Divisi" dan pekerjaan
+  finishing FLS280 tidak punya penanggung jawab divisi.
 - Bahan mata ayam memakai master yang sudah ada: `RING MATA AYAM` (id 96).
   Stok RING dilacak dalam **pack** (`nilai_konversi = 1000`, 1 pack = 1000
   pcs), sedangkan jalur finishing mengurangi `bahan_baku.stok` langsung.
@@ -228,3 +232,83 @@ Angka tagihan, ukuran, dan pemotongan stok identik.
 - Tidak mengubah `.env`, database produksi, RBAC, route, atau controller.
 - Branch `feat/thermal-font-ui-20261130` tidak diubah; porting berada di
   branch terpisah `feat/fls280-finishing-v2`.
+
+## 9. Penetapan divisi FLORA OUTDOOR & audit hardcode (3 Desember 2026)
+
+### 9.1 Penyebab "bocor ke divisi lain"
+
+`finishing.id_mesin` adalah kolom divisi (divisi = mesin di master). Tujuh
+baris finishing FLS280 dibuat tanpa `id_mesin`, sehingga:
+
+- halaman Master Finishing menampilkannya sebagai `-` / "Umum";
+- filter divisi tidak menemukannya di divisi mana pun;
+- pekerjaan finishing FLS280 tidak punya divisi penanggung jawab.
+
+Ini **bukan** hardcode yang mengarahkan finishing ke divisi lain; ini data
+yang belum lengkap. Namun cara memperbaikinya menentukan apakah solusinya
+menjadi hardcode baru atau tidak.
+
+### 9.2 Perbaikan tanpa id numerik
+
+`Fls280FinishingSeeder` sekarang mencari mesin lewat **nama**:
+
+```php
+$idMesinFlora = DB::table('mesin')
+    ->whereRaw('UPPER(TRIM(nama_mesin)) = ?', [self::DIVISI])
+    ->value('id_mesin');
+```
+
+Jika mesin `FLORA OUTDOOR` tidak ada, seeder berhenti dengan pesan jelas -
+tidak menebak `id_mesin = 2`. Nama divisi dan kunci kelompok disimpan sebagai
+konstanta di seeder (`DIVISI`, `KELOMPOK`), bukan tersebar sebagai angka.
+
+Hasil di `grafikaorionv2`:
+
+| id | Finishing | Divisi |
+|---|---|---|
+| 23 | Potong Press Gambar | FLORA OUTDOOR |
+| 24 | Slobokan Atas-Bawah | FLORA OUTDOOR |
+| 25 | Slobokan Kiri-Kanan | FLORA OUTDOOR |
+| 26 | Slobokan 4 Sisi | FLORA OUTDOOR |
+| 27 | Lebihan 2,5 cm | FLORA OUTDOOR |
+| 28 | Mata Ayam Pojok (Standar) | FLORA OUTDOOR |
+| 29 | Mata Ayam Tambahan | FLORA OUTDOOR |
+
+`tanpa divisi = 0` untuk ketujuh baris.
+
+### 9.3 Hardcode yang ditemukan dan diperbaiki
+
+1. **`metode_hitung` ganda.** Perhitungan checkout sudah mendukung `sisi`,
+   tetapi validasi `FinishingController` dan form master hanya mengenal
+   `luas, keliling, quantity, LINEAR_GRID, KEPING_ROLL`. Akibatnya baris
+   slobokan tidak bisa diedit lewat UI (selalu gagal validasi) dan hanya bisa
+   diperbaiki lewat SQL - kondisi yang mempertahankan data tanpa divisi.
+   Sekarang daftar metode menjadi satu sumber di
+   `App\Models\Finishing::METODE_HITUNG`; controller memakai
+   `Rule::in(Finishing::METODE_HITUNG)` dan form/filter/badge membaca
+   konstanta label yang sama.
+2. **Menambah `sisi` di UI.** Form tambah/edit, filter, badge, satuan tier
+   harga, dan perhitungan qty di layar kasir sekarang mengenali `sisi`
+   (qty = meter sisi yang ditandai di master × qty cetak).
+3. **Sebelumnya seeder memakai angka `id_kategori`/`id_bahan`.** Sekarang
+   kategori diturunkan dari BOM produk FLS280, bahan dicari lewat
+   `kode_bahan`, satuan lewat nama, dan divisi lewat nama mesin.
+
+Yang tetap berupa konstanta domain (bukan hardcode lingkungan): teks
+`FLS280` sebagai kunci `kelompok_minimum`/`otomatis_kelompok` dan nama
+`FLORA OUTDOOR` sebagai divisi aturan ini. Keduanya adalah aturan bisnis yang
+memang diminta owner, bukan id database yang berubah antar environment.
+
+### 9.4 Bukti uji
+
+Dua tes baru di `tests/Feature/Fls280FinishingRulesTest.php`:
+
+- `test_seeder_menetapkan_divisi_flora_outdoor_tanpa_hardcode_id` - mesin
+  FLORA OUTDOOR sengaja diberi id bukan 2; ketujuh baris tetap harus
+  menunjuk id tersebut.
+- `test_finishing_metode_sisi_bisa_diubah_divisinya_lewat_master` - PUT
+  `/finishing/{id}` dengan `metode_hitung=sisi` dan `id_mesin` FLORA OUTDOOR
+  berhasil, dan sifat slobokan (`ubah_ukuran`, tambahan 12 cm) tidak hilang.
+
+Hasil gabungan enam kelas terkait: **35 tes, 256 assertion - OK**.
+`php -l`, `php artisan view:cache`, dan `git diff --check` juga PASS.
