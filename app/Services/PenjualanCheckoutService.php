@@ -817,8 +817,13 @@ class PenjualanCheckoutService
 
     public function pakaiBahanItem(array $item, int $idDetail, string $referensiKartu, string $keteranganKartu, $jumlah_order): float
     {
+        // Bahan dipotong memakai ukuran bahan (bersih + bleed/hem finishing),
+        // bukan ukuran tagihan. Tanpa finishing, p_bahan/l_bahan = p/l.
+        $pBahan = (float) ($item['p_bahan'] ?? $item['p']);
+        $lBahan = (float) ($item['l_bahan'] ?? $item['l']);
+
         $boms = \App\Services\BomCalculationService::komponen(
-            (int) $item['id_produk'], (float) $item['p'], (float) $item['l'], (float) $jumlah_order
+            (int) $item['id_produk'], $pBahan, $lBahan, (float) $jumlah_order
         );
 
         $hppItemIni = 0;
@@ -910,40 +915,6 @@ class PenjualanCheckoutService
         return round($hppItemIni, 2);
     }
 
-    /**
-     * Baris ini memakai finishing Styrofoam (mockup)?
-     *
-     * Dipakai untuk pengecualian minimum order (keputusan owner 21 Nov 2026):
-     * satu item di bawah min_luas_total tetap boleh disimpan bila item itu
-     * memakai finishing Styrofoam, karena mockup memang berukuran kecil.
-     * Penagihan TIDAK berubah - cetak tetap ditagih minimum kelompok
-     * (selisih digulung ke baris ini), styrofoam tetap dihitung luas aktual.
-     *
-     * Sengaja berbasis NAMA master finishing (bukan id hardcode) supaya
-     * berlaku juga di database lain; hanya finishing yang namanya memuat
-     * "styrofoam" yang membuka pengecualian, finishing lain tetap diblokir.
-     */
-    private function barisMockupStyrofoam(array $item, $finishingRows): bool
-    {
-        $daftar = is_array($item['finishing'] ?? null) ? $item['finishing'] : [];
-        if (!$daftar && !empty($item['id_finishing'])) {
-            $daftar = [['id_finishing' => $item['id_finishing']]];
-        }
-
-        foreach ($daftar as $fin) {
-            $idF = (int) ($fin['id_finishing'] ?? 0);
-            if ($idF <= 0) {
-                continue;
-            }
-            $row = $finishingRows->get($idF);
-            if ($row && stripos((string) $row->nama_finishing, 'styrofoam') !== false) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     public function validasiItems(Request $request, int $idGolongan, bool $hargaTerkunci, bool $bolehInputBiayaDesain, ?\Illuminate\Support\Collection $itemsLama = null, ?callable $itemBerubah = null, ?\Illuminate\Support\Collection $barisNotaAda = null): array
     {
         $itemsTervalidasi = [];
@@ -966,6 +937,13 @@ class PenjualanCheckoutService
     $jasaRows = $idJasaReq ? DB::table('jasa')->whereIn('id_jasa', $idJasaReq)->get()->keyBy('id_jasa') : collect();
     $produkRows = $idProdukReq ? DB::table('produk')->whereIn('id_produk', $idProdukReq)->get()->keyBy('id_produk') : collect();
     $finishingRows = $idFinishingReq ? DB::table('finishing')->whereIn('id_finishing', $idFinishingReq)->get()->keyBy('id_finishing') : collect();
+
+    // Finishing standar per kelompok produk (FLS280: mata ayam 4 pojok).
+    // Di-prefetch sekali per request, bukan per baris keranjang.
+    $kelompokAuto = $produkRows->pluck('kelompok_minimum')->filter()->unique()->values()->all();
+    $autoFinishingRows = $kelompokAuto
+        ? DB::table('finishing')->whereIn('otomatis_kelompok', $kelompokAuto)->get()->groupBy('otomatis_kelompok')
+        : collect();
 
     // Pengelompokan minimum luas outdoor (per kelompok_minimum) dikumpulkan
     // di sini selama loop, lalu diproses setelah semua item tervalidasi
@@ -1062,6 +1040,25 @@ class PenjualanCheckoutService
         $p = (float) ($item['p'] ?? 0);
         $l = (float) ($item['l'] ?? 0);
         $qtyInput = (float) ($item['qty_input'] ?? 0);
+
+        // SLOBOKAN mengubah ukuran pesanan secara eksplisit sesuai permintaan
+        // owner: 100x50 + slobokan atas-bawah = 100x62, kiri-kanan = 112x50.
+        // Ditambahkan SEBELUM harga/minimum/stok supaya seluruh jalur memakai
+        // ukuran bahan yang benar. Ini BUKAN koreksi minimum otomatis -
+        // ukuran hanya berubah bila operator memilih finishing slobokan.
+        // Lebihan 2,5 cm TIDAK mengubah ukuran/tagihan (hanya p_bahan).
+        $finishingAwal = is_array($item['finishing'] ?? null) ? $item['finishing'] : [];
+        if (!$finishingAwal && !empty($item['id_finishing'])) {
+            $finishingAwal = [['id_finishing' => $item['id_finishing']]];
+        }
+        foreach ($finishingAwal as $finAwal) {
+            $rowAwal = $finishingRows->get((int) ($finAwal['id_finishing'] ?? 0));
+            if ($rowAwal && !empty($rowAwal->ubah_ukuran)) {
+                $p += (float) ($rowAwal->tambah_panjang_cm ?? 0);
+                $l += (float) ($rowAwal->tambah_lebar_cm ?? 0);
+            }
+        }
+
         // Ukuran TIDAK pernah diubah otomatis (keputusan owner 2026-11-15,
         // menggantikan Pass 0 lantai 2026-11-14): baris di bawah minimum
         // produk DITOLAK di blok validasi T4 di bawah.
@@ -1148,9 +1145,6 @@ class PenjualanCheckoutService
                 'p' => $p,
                 'l' => $l,
                 'qty' => $qtyInput,
-                // Pengecualian mockup styrofoam: satu baris di bawah minimum
-                // tetap boleh disimpan (lihat blok penagihan di bawah).
-                'mockup_styrofoam' => $this->barisMockupStyrofoam($item, $finishingRows),
             ];
             if ($areaIni > $minLuasGroups[$kunciKelompok]['areaTerbesar']) {
                 $minLuasGroups[$kunciKelompok]['areaTerbesar'] = $areaIni;
@@ -1215,7 +1209,32 @@ class PenjualanCheckoutService
                 'biaya' => $item['biaya_finishing'] ?? 0, 'qty_pakai' => null, 'catatan' => null,
             ]];
         }
-        if (count($daftarFinishingMentah) > 5) {
+
+        // Finishing standar kelompok (FLS280: mata ayam 4 pojok) WAJIB masuk
+        // nota walau operator tidak memilihnya. Disuntikkan sebelum validasi
+        // dan penagihan supaya ikut tercatat di transaksi_detail_finishing,
+        // SPK, produksi, pemakaian bahan, dan reversal - bukan hanya tampilan.
+        $autoKelompok = !empty($produk->kelompok_minimum)
+            ? $autoFinishingRows->get($produk->kelompok_minimum, collect())
+            : collect();
+        if ($autoKelompok->isNotEmpty()) {
+            $sudahDipilih = array_map(fn ($f) => (int) ($f['id_finishing'] ?? 0), $daftarFinishingMentah);
+            foreach ($autoKelompok as $auto) {
+                if (in_array((int) $auto->id_finishing, $sudahDipilih, true)) {
+                    continue;
+                }
+                $finishingRows->put($auto->id_finishing, $auto);
+                $daftarFinishingMentah[] = [
+                    'id_finishing' => (int) $auto->id_finishing,
+                    'status_finishing' => 'Standar',
+                    'biaya' => 0,
+                    'qty_pakai' => (float) ($auto->qty_otomatis_per_unit ?? 0) * $qtyInput,
+                    'catatan' => 'Standar ' . $produk->kelompok_minimum,
+                ];
+            }
+        }
+
+        if (count($daftarFinishingMentah) > 5 + $autoKelompok->count()) {
             throw new \App\Exceptions\ValidasiNotaException('Maksimal 5 finishing per item (baris ' . ($index + 1) . ').');
         }
         $daftarFinishing = [];
@@ -1233,6 +1252,12 @@ class PenjualanCheckoutService
             $qtyF = match ($rowF->metode_hitung) {
                 'luas' => $qtyHitung,
                 'keliling' => $produk->metode_hitung === 'ukuran' ? (2 * ($p + $l) / 100) * $qtyInput : $qtyInput,
+                // Finishing per sisi (slobokan/lebihan): tarif per meter sisi
+                // yang dipilih saja. Slobokan atas-bawah = 2 x lebar, kiri-kanan
+                // = 2 x panjang; lebihan = keliling penuh.
+                'sisi' => $produk->metode_hitung === 'ukuran'
+                    ? (((float) ($rowF->sisi_panjang ?? 0) > 0 ? $p : 0) + ((float) ($rowF->sisi_lebar ?? 0) > 0 ? $l : 0)) * 2 / 100 * $qtyInput
+                    : $qtyInput,
                 // Finishing jahit keping (keputusan owner 2026-11-10): keping
                 // adalah INPUTAN operator - lebar x panjang x jumlah keping.
                 // Yang menentukan input itu masuk akal atau tidak adalah
@@ -1331,7 +1356,7 @@ class PenjualanCheckoutService
                 'qty_pakai' => match ($rowF->metode_hitung) {
                     'quantity' => $qtyPakai ?? $qtyInput,
                     'KEPING_ROLL' => $qtyF,
-                    'luas', 'keliling' => $qtyF > 0 ? round((float) $qtyF, 4) : null,
+                    'luas', 'keliling', 'sisi' => $qtyF > 0 ? round((float) $qtyF, 4) : null,
                     default => null,
                 },
                 // Qty acuan tarif (tidak disimpan di transaksi_detail_finishing;
@@ -1367,6 +1392,22 @@ class PenjualanCheckoutService
             $biayaFinishing += $biayaF;
         }
         $idFinishing = $daftarFinishing[0]['id_finishing'] ?? null;
+
+        // Tambahan bahan dari finishing terpilih (data master):
+        //   slobokan = 6 cm per sisi, SUDAH masuk ke $p/$l di atas (ubah_ukuran),
+        //   lebihan  = 2,5 cm per sisi, hanya menambah bahan tanpa ubah tagihan.
+        // Karena itu baris ber-ubah_ukuran dilewati di sini agar tidak dihitung
+        // dua kali. HANYA luas bahan yang dipotong yang bertambah untuk lebihan.
+        $tambahPanjang = 0.0;
+        $tambahLebar = 0.0;
+        foreach ($daftarFinishing as $finBaris) {
+            $masterFin = $finishingRows->get($finBaris['id_finishing']);
+            if (!empty($masterFin?->ubah_ukuran)) {
+                continue;
+            }
+            $tambahPanjang += (float) ($masterFin?->tambah_panjang_cm ?? 0);
+            $tambahLebar += (float) ($masterFin?->tambah_lebar_cm ?? 0);
+        }
 
         // Role tanpa hak ubah harga: biaya cetak & desain juga dihitung server (finishing sudah dihitung di atas).
         // CATATAN PENTING - dua kunci yang TIDAK boleh digabung lagi:
@@ -1460,6 +1501,11 @@ class PenjualanCheckoutService
             'catatan_produksi' => $catatanProduksi !== '' ? $catatanProduksi : null,
             'p' => $p,
             'l' => $l,
+            // Ukuran bahan yang BENAR-BENAR dipotong: sudah termasuk
+            // bleed/hem dari finishing (slobokan 6 cm/sisi, lebihan 2,5
+            // cm/sisi). Dipakai BOM di pakaiBahanItem(), bukan untuk tagihan.
+            'p_bahan' => $p + $tambahPanjang,
+            'l_bahan' => $l + $tambahLebar,
             'qty_input' => $qtyInput,
             'qty_hitung' => $qtyHitung,
             'id_finishing' => $idFinishing,
@@ -1502,20 +1548,13 @@ class PenjualanCheckoutService
         if ($selisih <= 0) {
             continue;
         }
-        // Keputusan owner 2026-11-15: kelompok minimum yang hanya berisi SATU
-        // item TETAPI di bawah minimum TIDAK BISA DISIMPAN. Kelompok dengan
-        // >=2 item boleh disimpan (selisih tetap ditagih ke baris terbesar).
-        //
-        // Pengecualian mockup styrofoam (keputusan owner 21 Nov 2026): satu
-        // item FLS280 di bawah 1 m² yang memakai finishing Styrofoam tetap
-        // boleh disimpan. Penagihan tidak dikecualikan - selisih tetap
-        // ditagih ke baris ini di bawah, jadi cetak tetap minimal 1 m².
-        $satuItemKelompok = count($minLuasGroups[$kunci]['items']) === 1;
-        $mockupStyrofoam = $satuItemKelompok
-            && !empty($minLuasGroups[$kunci]['items'][0]['mockup_styrofoam']);
-        if ($satuItemKelompok && !$mockupStyrofoam) {
-            throw new \App\Exceptions\ValidasiNotaException('Minimum order belum terpenuhi untuk kelompok "' . $kelompok . '": ' . angka($selisih, 2) . ' m2 lagi. Ubah ukuran item ini ke minimum order atau tambah item lain sekelompok.');
-        }
+        // Perilaku disamakan dengan repo erpV3 (permintaan owner 2 Des 2026):
+        // pesanan di bawah minimum TIDAK diblokir. Satu item sekalipun tetap
+        // boleh disimpan; selisih luas ditagihkan ke baris terbesar kelompok
+        // di bawah (cetak minimal sebesar min_luas_total).
+        // Ini menggantikan hard-block "1 item di bawah minimum" yang berlaku
+        // di V2 (keputusan 2026-11-15) dan pengecualian styrofoam 21 Nov 2026
+        // yang tidak lagi diperlukan.
         // Tarif diambil dari produk dengan luas aktual terbesar di kelompok, di tier qty = selisih.
         $idProdukHarga = $minLuasGroups[$kunci]['produkTerbesar'];
         $hargaSatuan = 0.0;
@@ -1706,12 +1745,8 @@ class PenjualanCheckoutService
             $totalAktual = round($totalAktual, 4);
             $selisih = \App\Support\MinimumLuas::selisih($totalAktual, $minLuas);
 
-            // Keputusan owner 2026-11-15: kelompok yang hanya berisi SATU item
-            // TETAP di bawah minimum TIDAK BISA DISIMPAN. Kelompok >=2 item
-            // boleh disimpan (selisih tetap ditagih ke baris terbesar).
-            if (count($g['items']) === 1 && $selisih > 0) {
-                throw new \App\Exceptions\ValidasiNotaException('Minimum order belum terpenuhi untuk kelompok "' . $label . '": ' . angka($selisih, 2) . ' m2 lagi. Tambah item lain sekelompok atau ubah ukuran item yang ditambahkan ke minimum order.');
-            }
+            // Tidak ada hard-block untuk kelompok 1 item (paritas erpV3):
+            // selisih tetap ditagih ke baris terbesar di bawah.
 
             // 1) CABUT surcharge lama dari SEMUA baris lama kelompok ini
             //    (termasuk yang dulu carrier): biaya_minimum kolomnya eksak.
