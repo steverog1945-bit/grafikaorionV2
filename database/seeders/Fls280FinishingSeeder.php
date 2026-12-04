@@ -218,5 +218,21 @@ class Fls280FinishingSeeder extends Seeder
                 DB::table('finishing')->insert($data + ['created_at' => now()]);
             }
         }
+
+        // Alias pendek untuk rekonsiliasi nama berkas: kasir menulis
+        // "100x50 lebihan", bukan "Lebihan 2,5 cm". Didaftarkan di sini juga
+        // (bukan hanya di migrasi 2026_12_04_090000) supaya instalasi baru
+        // yang menyemai master setelah migrasi tetap punya aliasnya.
+        if (\Illuminate\Support\Facades\Schema::hasTable('finishing_alias')) {
+            $idLebihan = DB::table('finishing')->where('nama_finishing', 'Lebihan 2,5 cm')->value('id_finishing');
+            if ($idLebihan && !DB::table('finishing_alias')->where('id_finishing', $idLebihan)->where('alias', 'lebihan')->exists()) {
+                DB::table('finishing_alias')->insert([
+                    'id_finishing' => $idLebihan,
+                    'alias' => 'lebihan',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+        }
     }
 }

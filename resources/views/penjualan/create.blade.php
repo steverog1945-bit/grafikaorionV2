@@ -1209,6 +1209,11 @@ let currentThumbnailPreview = null;
         const el = document.getElementById('nama_file');
         el.value = (fallback || '').trim();
         el.dataset.auto = '1';
+        // Berkas baru = deskripsi baru: perilaku prefill finishing dari
+        // deskripsi (mis. "100x50 lebihan") harus jalan walau kasir tidak
+        // menyunting kolomnya manual. Listener di-daftar setelah script ini
+        // dimuat, jadi panggil event biasa.
+        el.dispatchEvent(new Event('change'));
     }
 
     document.getElementById('nama_file').addEventListener('input', function () {
@@ -1949,6 +1954,10 @@ let currentThumbnailPreview = null;
                 if (metode === 'ukuran') { $('#input_p').focus().select(); }
                 else { $('#input_qty_biasa').focus().select(); }
             }, 100);
+            // Deskripsi berkas ("100x50 lebihan") sudah diisi kasir SEBELUM
+            // produk dipilih - isi finishing yang disebut deskripsi sekarang
+            // karena opsi finishing baru tersaring setelah produk diketahui.
+            await isiFinishingDariDeskripsi();
             hitungSubtotal();
         } catch (e) {
             console.error("Gagal ambil produk:", e);
@@ -3423,6 +3432,78 @@ let peringatanMinDaftar = 0;
             && lain.alias.length > h.alias.length
             && new RegExp('(?<![a-z0-9])' + esc(h.alias) + '(?![a-z0-9])').test(lain.alias)));
     }
+
+    // ---- Prefill finishing dari deskripsi berkas (owner 2026-12-04) ----
+    // Deskripsi berkas "100x50 lebihan" berarti margin bahan, bukan Mata Ayam
+    // Standar. Alias pendek ("lebihan") sudah terdaftar di finishing_alias,
+    // jadi kamus rekonsiliasi yang SAMA dipakai untuk mengisi dropdown
+    // finishing lebih dulu - operator hanya perlu memastikan, dan hard block
+    // "berkas menyebut pekerjaan yang belum ditagih" tidak lagi menyergap
+    // item yang sebenarnya sudah sesuai deskripsi.
+    //
+    // Aturan aman:
+    //  - HANYA mengisi bila dropdown finishing masih kosong (pilihan operator
+    //    tidak pernah ditimpa),
+    //  - hanya finishing yang tersedia untuk kategori produk ini,
+    //  - hanya alias yang menang PENJAGA negasi/tergabung/subsumsi,
+    //  - urutan deskripsi dipakai bila ada lebih dari satu temuan.
+    let finishingPrefillDariDeskripsi = null;
+
+    function finishingIdDariDeskripsi(teks) {
+        const sel = document.getElementById('select_finishing');
+        if (!sel || !sel.options || !sel.options.length || sel.value) return null;
+        const norm = normalisasiRekonsiliasi(teks);
+        if (!norm) return null;
+
+        const tertagih = finishingList.map((f) => Number(f.id_finishing)).filter(Boolean);
+        // Hanya opsi yang TERLIHAT (filter kategori produk aktif).
+        const tersedia = new Set(Array.from(sel.options).filter((o) => !o.hidden).map((o) => Number(o.value)));
+        const temuan = temuanRekonsiliasiJs(teks, tertagih);
+        if (!temuan.length) return null;
+
+        const urut = temuan
+            .map((t) => ({ t, pos: norm.indexOf(t.alias) }))
+            .filter((x) => x.pos >= 0)
+            .sort((a, b) => a.pos - b.pos);
+
+        for (const { t } of urut) {
+            const kandidat = (t.id_kandidat || []).map(Number)
+                .find((id) => tersedia.has(id) && !tertagih.includes(id));
+            if (kandidat) return { id: kandidat, nama: t.nama_finishing, alias: t.alias };
+        }
+        return null;
+    }
+
+    async function isiFinishingDariDeskripsi() {
+        const el = document.getElementById('nama_file');
+        if (!el) return;
+        // Mode EDIT item keranjang: jangan suntik finishing baru diam-diam ke
+        // item yang sudah pernah disimpan - operator memutuskan.
+        if (editIndex !== null) return;
+        const hasil = finishingIdDariDeskripsi(el.value);
+        if (!hasil) { finishingPrefillDariDeskripsi = null; return; }
+
+        const kunci = hasil.id + '|' + normalisasiRekonsiliasi(el.value);
+        if (finishingPrefillDariDeskripsi === kunci) return;
+        finishingPrefillDariDeskripsi = kunci;
+
+        const sel = document.getElementById('select_finishing');
+        sel.value = String(hasil.id);
+        await onFinishingChange();
+
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                toast: true, position: 'top-end', timer: 5000, showConfirmButton: false,
+                icon: 'info',
+                title: 'Finishing "' + hasil.nama + '" diisi dari deskripsi berkas',
+                text: 'Deskripsi menyebut "' + hasil.alias + '". Periksa kolom finishing sebelum menambah ke keranjang.'
+            });
+        }
+    }
+
+    document.getElementById('nama_file').addEventListener('change', function () {
+        isiFinishingDariDeskripsi();
+    });
 
     async function tambahKeKeranjang() {
         const idKonsumen = $('#id_konsumen').val();
