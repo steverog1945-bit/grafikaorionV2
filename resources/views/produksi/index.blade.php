@@ -14,6 +14,12 @@
                 <i class="fas fa-list-check"></i>
                 Lihat SPK
             </x-button>
+            @if($bisaUbah)
+            <x-button type="button" variant="secondary" onclick="openModal('modalPemakaianBersama')">
+                <i class="fas fa-fill-drip"></i>
+                Catat Pemakaian Bersama
+            </x-button>
+            @endif
         </x-slot:actions>
     </x-page-header>
 
@@ -160,6 +166,9 @@
                                 <i class="fas fa-clipboard-list text-xs"></i>
                             </x-button>
                         @elseif($bisaUbah && !in_array($item->status_spk, ['Selesai', 'Batal']))
+                            <x-button type="button" size="icon" variant="ghost" onclick="bukaBahanAktual({{ $item->id_detail }})" class="border border-slate-100 hover:text-indigo-600" title="Bahan aktual produksi">
+                                <i class="fas fa-boxes-packing text-xs"></i>
+                            </x-button>
                             <x-button type="button" size="icon" variant="ghost" onclick="selesaiProduksi({{ $item->id_detail }})" class="border border-slate-100 hover:text-emerald-600" title="Tandai Selesai">
                                 <i class="fas fa-check text-xs"></i>
                             </x-button>
@@ -181,6 +190,60 @@
     </x-table>
 
     <x-table.pagination :paginator="$produksi" />
+
+    @php
+        $bahanBersama = \Illuminate\Support\Facades\DB::table('bahan_baku')->where('status', 'aktif')->orderBy('nama_bahan')->get(['id_bahan','nama_bahan','satuan_stok','stok']);
+    @endphp
+
+    {{-- Pemakaian bahan aktual: koreksi estimasi BOM -> aktual (stok + kartu stok). --}}
+    <x-modal id="modalBahanAktual" title="Bahan Aktual Produksi" maxWidth="lg">
+        <form id="formBahanAktual" method="POST" action="" class="space-y-4">
+            @csrf
+            @method('PATCH')
+            <div id="bahanAktualInfo" class="text-[12px] text-slate-500"></div>
+            <div id="bahanAktualRows" class="space-y-2"></div>
+            <div>
+                <button type="button" id="bahanAktualTambah" class="text-[12px] font-medium text-indigo-600 hover:underline">
+                    <i class="fas fa-plus"></i> Tambah bahan
+                </button>
+            </div>
+            <div>
+                <label class="block text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-1.5">Catatan produksi (opsional)</label>
+                <textarea name="catatan" rows="2" maxlength="500" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm" placeholder="mis. FLS280 3.2m dipakai, bukan 1.1m"></textarea>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <x-button type="button" variant="secondary" onclick="closeModal('modalBahanAktual')">Batal</x-button>
+                <x-button type="submit">Simpan pemakaian aktual</x-button>
+            </div>
+        </form>
+    </x-modal>
+
+    {{-- Bahan bersama / konsumabel (lem, solvent, dll.) di luar BOM order. --}}
+    <x-modal id="modalPemakaianBersama" title="Catat Pemakaian Bersama" maxWidth="md">
+        <form method="POST" action="{{ route('produksi.pemakaian-bersama') }}" class="space-y-4">
+            @csrf
+            <div>
+                <label class="block text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-1.5">Bahan</label>
+                <select name="id_bahan" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                    @foreach($bahanBersama as $b)
+                        <option value="{{ $b->id_bahan }}">{{ $b->nama_bahan }} (stok {{ angka($b->stok, 2) }} {{ $b->satuan_stok }})</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
+                <label class="block text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-1.5">Qty (satuan stok)</label>
+                <input type="number" name="qty" step="0.0001" min="0.0001" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm" placeholder="0,00">
+            </div>
+            <div>
+                <label class="block text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-1.5">Keterangan</label>
+                <input type="text" name="keterangan" maxlength="500" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm" placeholder="mis. lem china per shift / solvent pembersih Flora">
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <x-button type="button" variant="secondary" onclick="closeModal('modalPemakaianBersama')">Batal</x-button>
+                <x-button type="submit">Catat pemakaian</x-button>
+            </div>
+        </form>
+    </x-modal>
 
 </div>
 @endsection
@@ -257,6 +320,55 @@
             }
         });
     }
+
+    // Modal bahan aktual produksi.
+    window.__bahanList = [];
+    function bukaBahanAktual(id) {
+        fetch(`{{ url('produksi') }}/${id}/bahan`, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+                var form = document.getElementById('formBahanAktual');
+                form.action = `{{ url('produksi') }}/${id}/bahan-aktual`;
+                var info = document.getElementById('bahanAktualInfo');
+                info.innerHTML = '<b>SPK #' + j.id_detail + '</b> · ' + escapeHtml(j.nota || '') + ' · ' + escapeHtml(j.nama_produk || '') +
+                    (j.nama_file ? ' · ' + escapeHtml(j.nama_file) : '') +
+                    '<br><span class="text-[11px]">Sesuaikan bahan &amp; qty aktual. Angka awal = estimasi BOM. Selisih menyesuaikan stok.</span>';
+                var wadah = document.getElementById('bahanAktualRows');
+                wadah.textContent = '';
+                window.__bahanList = j.bahan || [];
+                var estimasi = (j.estimasi && j.estimasi.length) ? j.estimasi : [];
+                if (!estimasi.length) estimasi = [{ id_bahan: 0, qty_pakai: 0 }];
+                estimasi.forEach(function (e) {
+                    tambahBarisBahanAktual(wadah, { id_bahan: e.id_bahan, qty: (e.qty_pakai !== null ? e.qty_pakai : 0), satuan_stok: e.satuan_stok || '' });
+                });
+                if (typeof openModal === 'function') openModal('modalBahanAktual');
+            })
+            .catch(function (err) { Swal.fire({ icon: 'error', title: 'Gagal memuat bahan', text: err.message || String(err) }); });
+    }
+
+    function tambahBarisBahanAktual(wadah, sel) {
+        var idx = wadah.querySelectorAll('.bahan-aktual-row').length;
+        var row = document.createElement('div');
+        row.className = 'bahan-aktual-row flex items-end gap-2';
+        var options = (window.__bahanList || []).map(function (b) {
+            var selected = Number(sel.id_bahan) === Number(b.id_bahan) ? ' selected' : '';
+            return '<option value="' + b.id_bahan + '"' + selected + '>' + escapeHtml(b.nama_bahan) + ' (stok ' + escapeHtml(String(b.stok)) + ' ' + escapeHtml(b.satuan_stok || '') + ')</option>';
+        }).join('');
+        row.innerHTML =
+            '<div class="flex-1 min-w-0">' +
+                '<select name="bahan[' + idx + '][id_bahan]" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-2 text-[12px]">' + options + '</select>' +
+            '</div>' +
+            '<div class="w-28">' +
+                '<input type="number" name="bahan[' + idx + '][qty]" step="0.0001" min="0" value="' + escapeHtml(String(sel.qty ?? 0)) + '" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-2 text-[12px] text-center" placeholder="0">' +
+            '</div>' +
+            '<button type="button" class="w-8 h-8 rounded-lg bg-slate-100 text-slate-500 hover:text-rose-600" title="Hapus baris" onclick="this.parentNode.remove()"><i class="fas fa-times text-xs"></i></button>';
+        wadah.appendChild(row);
+    }
+
+    (function () {
+        var btn = document.getElementById('bahanAktualTambah');
+        if (btn) btn.addEventListener('click', function () { tambahBarisBahanAktual(document.getElementById('bahanAktualRows'), { id_bahan: 0, qty: 0 }); });
+    })();
 
     // Escape HTML sebelum ditaruh di Swal.fire({html:...}). catatan berasal
     // dari input bebas operator (alasan pembatalan SPK) yang disimpan apa

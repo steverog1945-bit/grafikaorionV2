@@ -335,6 +335,110 @@ class ProduksiController extends Controller
         ));
     }
 
+    /**
+     * Simpan pemakaian bahan AKTUAL produksi untuk satu order-item.
+     *
+     * Selisih (aktual - estimasi BOM) dikoreksi ke stok + kartu stok lewat
+     * PemakaianAktualService. Mode aman (default): hpp_snapshot dan jurnal
+     * TIDAK diubah; selisih nilai ditutup lewat Stock Opname.
+     */
+    public function simpanBahanAktual(Request $request, $id)
+    {
+        abort_unless(\App\Support\Izin::boleh(auth()->user(), [23], 'edit'), 403);
+
+        $data = $request->validate([
+            'bahan' => ['array'],
+            'bahan.*.id_bahan' => ['required', 'integer', 'exists:bahan_baku,id_bahan'],
+            'bahan.*.qty' => ['nullable', 'numeric', 'min:0'],
+            'catatan' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $baris = [];
+        foreach (($data['bahan'] ?? []) as $b) {
+            $baris[] = [
+                'id_bahan' => (int) $b['id_bahan'],
+                'qty' => isset($b['qty']) ? (float) $b['qty'] : 0.0,
+            ];
+        }
+
+        try {
+            $hasil = \App\Services\PemakaianAktualService::simpan((int) $id, $baris, $data['catatan'] ?? null, auth()->id());
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        $jumlah = count($hasil['ringkasan'] ?? []);
+
+        return back()->with('success', $jumlah > 0
+            ? "Pemakaian bahan aktual disimpan. {$jumlah} baris disesuaikan."
+            : 'Pemakaian bahan aktual disimpan; tidak ada selisih stok.');
+    }
+
+    /**
+     * Catat bahan bersama / konsumabel (lem, solvent, dll.) yang tidak ada di
+     * BOM order: potong stok + kartu stok tanpa mengubah jurnal/HPP item.
+     */
+    public function pemakaianBersama(Request $request)
+    {
+        abort_unless(\App\Support\Izin::boleh(auth()->user(), [23], 'edit'), 403);
+
+        $data = $request->validate([
+            'id_bahan' => ['required', 'integer', 'exists:bahan_baku,id_bahan'],
+            'qty' => ['required', 'numeric', 'min:0.0001'],
+            'keterangan' => ['nullable', 'string', 'max:500'],
+            'id_detail' => ['nullable', 'integer', 'exists:transaksi_detail,id_detail'],
+        ]);
+
+        try {
+            $hasil = \App\Services\PemakaianAktualService::pemakaianBersama(
+                (int) $data['id_bahan'],
+                (float) $data['qty'],
+                (string) ($data['keterangan'] ?? 'Pemakaian bersama'),
+                isset($data['id_detail']) ? (int) $data['id_detail'] : null,
+                auth()->id()
+            );
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Pemakaian bersama disimpan: ' . $hasil['qty'] . ' ' . ($hasil['referensi'] ?? ''));
+    }
+
+    /**
+     * Data JSON untuk modal bahan aktual satu order-item: estimasi snapshot,
+     * daftar bahan aktif, dan identitas item. Read-only.
+     */
+    public function dataBahanAktual(Request $request, $id)
+    {
+        abort_unless(\App\Support\Izin::boleh(auth()->user(), [23], 'view'), 403);
+
+        $detail = DB::table('transaksi_detail')->where('id_detail', $id)->first();
+        if (! $detail) {
+            return response()->json(['message' => 'Item SPK tidak ditemukan.'], 404);
+        }
+
+        $estimasi = DB::table('transaksi_detail_bahan_pakai as p')
+            ->leftJoin('bahan_baku as b', 'b.id_bahan', '=', 'p.id_bahan')
+            ->where('p.id_detail', $id)
+            ->select('p.*', 'b.nama_bahan', 'b.satuan_stok', 'b.stok', 'b.harga_rata_rata')
+            ->orderBy('p.id_bahan')->get();
+
+        $bahanAktif = DB::table('bahan_baku')
+            ->where('status', 'aktif')->orderBy('nama_bahan')
+            ->get(['id_bahan', 'nama_bahan', 'satuan_stok', 'stok', 'harga_rata_rata']);
+
+        $nota = DB::table('transaksi')->where('id_transaksi', $detail->id_transaksi)->value('nomor_nota');
+
+        return response()->json([
+            'id_detail' => (int) $id,
+            'nota' => $nota,
+            'nama_produk' => DB::table('produk')->where('id_produk', $detail->id_produk)->value('nama_produk'),
+            'nama_file' => $detail->nama_file,
+            'estimasi' => $estimasi,
+            'bahan' => $bahanAktif,
+        ]);
+    }
+
     public function cancel(Request $request, $id)
     {
         // Sebelumnya "Batalkan SPK" MURNI berarti status_spk = 'Batal' - status

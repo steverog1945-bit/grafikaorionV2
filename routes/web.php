@@ -684,6 +684,11 @@ Route::match(['post', 'patch'], '/pembelian-bahan/pelunasan/{id}', [PembelianBah
     // Selesai. Bukan nota/surat jalan; lihat catatan di ProduksiController.
     Route::get('/produksi/{id}/bukti-selesai/{format?}', [ProduksiController::class, 'buktiSelesai'])
         ->whereNumber('id')->name('produksi.bukti-selesai');
+    // Pemakaian bahan aktual: koreksi estimasi BOM -> aktual (stok + kartu stok),
+    // dan pencatatan bahan bersama/konsumabel di luar BOM.
+    Route::get('/produksi/{id}/bahan', [ProduksiController::class, 'dataBahanAktual'])->whereNumber('id')->name('produksi.bahan-data');
+    Route::patch('/produksi/{id}/bahan-aktual', [ProduksiController::class, 'simpanBahanAktual'])->whereNumber('id')->name('produksi.bahan-aktual');
+    Route::post('/produksi/pemakaian-bersama', [ProduksiController::class, 'pemakaianBersama'])->name('produksi.pemakaian-bersama');
     Route::get('/produksi/cek-antrian-baru', [ProduksiController::class, 'cekAntrianBaru'])->middleware('throttle:polling')->name('produksi.cek-antrian-baru');
 
     Route::get('/collecting', [CollectingController::class, 'index'])->name('collecting.index');
