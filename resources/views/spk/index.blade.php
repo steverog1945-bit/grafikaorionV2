@@ -177,8 +177,28 @@
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-50">
+                {{-- Nota multi-item dibaca sebagai SATU blok order: baris-barisnya
+                     diberi kelas grup (spk-nota-start/mid/end) dan tombol cetaknya
+                     hanya satu, di kolom Aksi baris pertama. Lihat CSS
+                     mobile-spk.css (min-width 768px) untuk penyatuan visualnya. --}}
+                @php
+                    $jumlahBarisNota = $spk->getCollection()->countBy('id_transaksi')->all();
+                    $barisKeNota = [];
+                    $notaCetakSudah = [];
+                @endphp
                 @forelse($spk as $i => $item)
-                <tr class="group hover:bg-slate-50/50 transition-all {{ $item->status_urgent ? 'bg-rose-50/40' : '' }}">
+                @php
+                    $idNota = (int) $item->id_transaksi;
+                    $totalBarisNota = max(1, (int) ($jumlahBarisNota[$idNota] ?? 1));
+                    $barisKeNota[$idNota] = ($barisKeNota[$idNota] ?? 0) + 1;
+                    $barisKe = $barisKeNota[$idNota];
+                    $jumlahNotaIni = (int) ($jumlahItemNota[$idNota] ?? $totalBarisNota);
+                    $grupNota = $totalBarisNota > 1;
+                    $kelasGrup = ! $grupNota ? ''
+                        : ($barisKe === 1 ? 'spk-nota-start'
+                        : ($barisKe === $totalBarisNota ? 'spk-nota-end' : 'spk-nota-mid'));
+                @endphp
+                <tr class="spk-nota-row {{ $kelasGrup }} group hover:bg-slate-50/50 transition-all {{ $item->status_urgent ? 'bg-rose-50/40' : '' }}">
                     <td class="px-6 py-5 text-center">
                         <input type="checkbox" name="ids[]" value="{{ $item->id_detail }}" class="row-checkbox rounded-md border-slate-200 text-indigo-600 focus:ring-indigo-500">
                     </td>
@@ -189,14 +209,7 @@
                             <a href="{{ route('berkas-order.show', $item->id_transaksi) }}" title="Rekonsiliasi: ada pekerjaan di berkas/catatan yang tidak tertagih di nota ini" class="text-amber-600 hover:text-amber-800 no-print"><i class="fas fa-triangle-exclamation text-[10px]"></i></a>
                             @endif
                         </div>
-                        <div class="spk-work-number text-[10px] text-slate-400 mt-0.5">Nota: {{ $item->nomor_nota }} &middot; SPK #{{ $item->id_detail }}
-                            @if(($jumlahItemNota[$item->id_transaksi] ?? 1) > 1)
-                            <a href="{{ route('spk.print-nota', ['id' => $item->id_transaksi, 'format' => 'thermal']) }}" target="_blank"
-                               class="no-print text-indigo-500 hover:text-indigo-700" title="Daftar kerja semua item nota ini dalam satu lembar">
-                                <i class="fas fa-list-check text-[10px]"></i> daftar SPK
-                            </a>
-                            @endif
-                        </div>
+                        <div class="spk-work-number text-[10px] text-slate-400 mt-0.5">Nota: {{ $item->nomor_nota }} &middot; SPK #{{ $item->id_detail }}</div>
                     </td>
                     <td data-label="Konsumen" class="px-4 py-5">
                         <span class="text-[12px] font-medium text-slate-700 uppercase">{{ mb_strtoupper((string) ($item->nama_konsumen)) }}</span>
@@ -228,6 +241,16 @@
                         <x-badge :status="$item->status_spk" />
                     </td>
                     <td class="px-8 py-5 text-center">
+                        @if($grupNota && !isset($notaCetakSudah[$idNota]))
+                            @php $notaCetakSudah[$idNota] = true; @endphp
+                            {{-- Satu-satunya aksi cetak untuk nota multi-item. Baris
+                                 lain dalam grup ini tidak mengulanginya. --}}
+                            <a href="{{ route('spk.print-nota', ['id' => $item->id_transaksi, 'format' => 'thermal']) }}" target="_blank"
+                               class="spk-order-print no-print items-center gap-1 rounded-md bg-indigo-50 px-2 py-1 text-[10px] font-medium text-indigo-700 hover:bg-indigo-100"
+                               title="Cetak daftar kerja seluruh {{ $jumlahNotaIni }} item nota ini (thermal)">
+                                <i class="fas fa-print text-[10px]"></i> Cetak {{ $jumlahNotaIni }} item
+                            </a>
+                        @endif
                         <div class="spk-row-actions flex items-center justify-center gap-2">
                             @if(!$bisaUbah)
                                 <span class="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Hanya lihat</span>
@@ -249,11 +272,15 @@
                                     <span class="spk-mobile-action-label">Batalkan</span>
                                 </x-button>
                             @endif
+                            {{-- Nota multi-item: cetak per item disembunyikan supaya tidak
+                                 dobel dengan satu tombol "Cetak N item" di grup nota. --}}
+                            @if(! $grupNota)
                             <x-button href="{{ route('spk.print', ['id' => $item->id_detail, 'format' => 'thermal']) }}" target="_blank" size="icon" variant="ghost" class="border border-slate-100 hover:text-slate-800" title="Cetak SPK (Thermal)">
                                 <i class="fas fa-print text-xs spk-desktop-icon"></i>
                                 <svg class="spk-mobile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 8V4h10v4M7 17H5a2 2 0 0 1-2-2v-4a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v4a2 2 0 0 1-2 2h-2" /><path stroke-linecap="round" stroke-linejoin="round" d="M7 14h10v6H7z" /><path stroke-linecap="round" d="M17 11h.01" /></svg>
                                 <span class="spk-mobile-action-label">Cetak</span>
                             </x-button>
+                            @endif
                             @if($item->spk_lengkap && in_array(optional(auth()->user()->role)->nama_role, ['Operator Desain', 'Administrator'], true))
                             <x-button href="{{ route('spk.desain', $item->id_detail) }}" target="_blank" size="icon" variant="ghost" class="border border-indigo-100 text-indigo-500 hover:text-indigo-700" title="Cetak SPK Desain (gambar, konsumen, bahan, finishing)">
                                 <i class="fas fa-file-image text-xs spk-desktop-icon"></i>

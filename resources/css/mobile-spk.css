@@ -362,6 +362,22 @@
         text-decoration: none;
     }
 
+    /* Satu aksi cetak untuk nota multi-item, di kolom Aksi baris pertama.
+       Di layar sentuh harus tetap 44px agar tidak salah tekan. */
+    .spk-workqueue-table .spk-order-print {
+        display: inline-flex;
+        min-height: 44px;
+        align-items: center;
+        gap: 6px;
+        margin: 0 0 8px;
+        padding: 0 8px;
+        border: 1px solid color-mix(in srgb, var(--color-indigo-500) 22%, transparent);
+        border-radius: 10px;
+        font-size: 12px;
+        line-height: 1.2;
+        text-decoration: none;
+    }
+
     .spk-row-actions .spk-mobile-icon {
         display: inline-block;
         width: 16px;
@@ -392,5 +408,77 @@
 @media screen and (max-width: 359.98px) {
     .spk-page .spk-filter-date {
         flex-basis: 100%;
+    }
+}
+
+/* ==========================================================================
+   DESKTOP (>=768px): satu nota multi-item dibaca sebagai satu blok order.
+   Barisnya TIDAK di-rowspan - checkbox, status, dan aksi tetap milik tiap
+   item (penting karena tiap SPK punya mesin/status sendiri, dan di HP tiap
+   baris menjadi kartu sendiri). Yang disatukan hanya tampilannya: latar
+   senada, garis pemisah dihapus, rel aksen kiri, dan satu tombol cetak nota
+   di baris pertama. Mobile tidak tersentuh oleh aturan ini.
+   ========================================================================== */
+@media screen and (min-width: 768px) {
+    .spk-workqueue-table tbody tr.spk-nota-start:not([class*="bg-rose-50"]),
+    .spk-workqueue-table tbody tr.spk-nota-mid:not([class*="bg-rose-50"]),
+    .spk-workqueue-table tbody tr.spk-nota-end:not([class*="bg-rose-50"]) {
+        background-color: color-mix(in srgb, var(--color-indigo-500) 5%, transparent);
+    }
+
+    .spk-workqueue-table tbody tr.spk-nota-start:hover,
+    .spk-workqueue-table tbody tr.spk-nota-mid:hover,
+    .spk-workqueue-table tbody tr.spk-nota-end:hover {
+        background-color: color-mix(in srgb, var(--color-indigo-500) 9%, transparent);
+    }
+
+    html.dark .spk-workqueue-table tbody tr.spk-nota-start:not([class*="bg-rose-50"]),
+    html.dark .spk-workqueue-table tbody tr.spk-nota-mid:not([class*="bg-rose-50"]),
+    html.dark .spk-workqueue-table tbody tr.spk-nota-end:not([class*="bg-rose-50"]) {
+        background-color: color-mix(in srgb, var(--color-indigo-400) 8%, transparent);
+    }
+
+    html.dark .spk-workqueue-table tbody tr.spk-nota-start:hover,
+    html.dark .spk-workqueue-table tbody tr.spk-nota-mid:hover,
+    html.dark .spk-workqueue-table tbody tr.spk-nota-end:hover {
+        background-color: color-mix(in srgb, var(--color-indigo-400) 12%, transparent);
+    }
+
+    /* Baris dalam satu nota tidak dipisah garis. */
+    .spk-workqueue-table tbody tr.spk-nota-mid,
+    .spk-workqueue-table tbody tr.spk-nota-end {
+        border-top-width: 0;
+    }
+
+    /* Rel kiri: penanda bahwa baris-baris ini satu order. */
+    .spk-workqueue-table tbody tr.spk-nota-start > td:first-child,
+    .spk-workqueue-table tbody tr.spk-nota-mid > td:first-child,
+    .spk-workqueue-table tbody tr.spk-nota-end > td:first-child {
+        box-shadow: inset 3px 0 0 color-mix(in srgb, var(--color-indigo-500) 55%, transparent);
+    }
+
+    /* Garis atas/bawah grup: satu blok, bukan tiga baris terpisah. */
+    .spk-workqueue-table tbody tr.spk-nota-start > td {
+        border-top: 1px solid color-mix(in srgb, var(--color-indigo-500) 22%, transparent);
+    }
+
+    .spk-workqueue-table tbody tr.spk-nota-end > td {
+        border-bottom: 1px solid color-mix(in srgb, var(--color-indigo-500) 22%, transparent);
+    }
+
+    /* Tombol cetak nota: ringkas, menempel di kolom Aksi baris pertama. */
+    .spk-workqueue-table .spk-order-print {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0 0 8px;
+        padding: 4px 10px;
+        border: 1px solid color-mix(in srgb, var(--color-indigo-500) 22%, transparent);
+        border-radius: 8px;
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1.2;
+        text-decoration: none;
+        white-space: nowrap;
     }
 }
