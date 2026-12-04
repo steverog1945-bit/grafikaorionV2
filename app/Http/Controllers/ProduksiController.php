@@ -232,7 +232,107 @@ class ProduksiController extends Controller
         }
 
         \App\Support\JalurLanjut::set('Berikutnya: QC / serah-terima ke pelanggan', 'collecting.index', 'Buka Pengambilan');
-        return back()->with('success', 'Item produksi ditandai selesai.');
+        return back()->with('success', 'Item produksi ditandai selesai. Bukti cetak ada di filter Status Produksi = Selesai.');
+    }
+
+    /**
+     * Bukti Penyelesaian SPK (thermal).
+     *
+     * Dokumen ini BUKAN nota dan BUKAN surat jalan: isinya bukti bahwa tim
+     * produksi sudah menyelesaikan item, dipakai untuk serah-terima ke QC /
+     * collecting dan arsip lembar kerja. Hanya boleh dicetak untuk SPK yang
+     * benar-benar berstatus Selesai pada order yang masih aktif - supaya
+     * tidak ada "bukti selesai" untuk pekerjaan yang belum selesai.
+     *
+     * Waktu & operator penyelesaian diambil dari audit_logs transisi Selesai
+     * (tidak ada kolom khusus di transaksi_detail). Bila log lama tidak ada,
+     * dipakai updated_at dengan operator "-" agar dokumen tetap bisa dicetak.
+     */
+    public function buktiSelesai(Request $request, $id, $format = 'thermal')
+    {
+        if (! in_array($format, ['thermal', 'a4'], true)) {
+            abort(404);
+        }
+
+        $detail = DB::table('transaksi_detail as d')
+            ->join('transaksi as t', 'd.id_transaksi', '=', 't.id_transaksi')
+            ->join('konsumen as k', 't.id_konsumen', '=', 'k.id_konsumen')
+            ->join('produk as p', 'd.id_produk', '=', 'p.id_produk')
+            ->leftJoin('mesin as m', 'p.id_mesin', '=', 'm.id_mesin')
+            ->where('d.id_detail', $id)
+            ->select(
+                'd.id_detail',
+                'd.id_transaksi',
+                'd.nama_file',
+                'd.qty',
+                'd.qty_cetak',
+                'd.p_ukuran',
+                'd.l_ukuran',
+                'd.catatan_produksi',
+                'd.status_spk',
+                'd.updated_at',
+                't.nomor_nota',
+                't.status_nota',
+                't.status_order',
+                'k.nama_konsumen',
+                'p.nama_produk',
+                'p.metode_hitung',
+                'p.id_mesin',
+                'm.nama_mesin as divisi'
+            )
+            ->first();
+
+        abort_if(! $detail, 404);
+
+        $mesinDiizinkan = \App\Services\DivisiService::mesinDiizinkan($request->user());
+        if ($mesinDiizinkan && ! $mesinDiizinkan->contains($detail->id_mesin)) {
+            abort(403, 'Anda tidak punya akses ke divisi pekerjaan ini.');
+        }
+
+        if ($detail->status_nota !== 'Aktif' || $detail->status_order !== 'Diterima Kasir') {
+            abort(403, 'Order ini sudah tidak aktif.');
+        }
+
+        if ($detail->status_spk !== 'Selesai') {
+            abort(403, 'Bukti penyelesaian hanya tersedia untuk SPK berstatus Selesai.');
+        }
+
+        $jejakSelesai = DB::table('audit_logs')
+            ->where('auditable_type', 'transaksi_detail')
+            ->where('auditable_id', (int) $id)
+            ->where('keterangan', "SPK item #{$id} diselesaikan")
+            ->orderByDesc('created_at')
+            ->first();
+
+        $waktuSelesai = $jejakSelesai->created_at ?? $detail->updated_at;
+        $operatorSelesai = $jejakSelesai->user_label ?? null;
+
+        // Snapshot pemakaian bahan yang tercatat saat order dibuat. Duplikat
+        // per id_bahan (finishing + BOM) digabung supaya struk tidak
+        // menampilkan bahan yang sama dua kali.
+        $bahan = DB::table('transaksi_detail_bahan_pakai as bp')
+            ->join('bahan_baku as b', 'bp.id_bahan', '=', 'b.id_bahan')
+            ->where('bp.id_detail', $id)
+            ->get(['bp.id_bahan', 'b.nama_bahan', 'b.satuan_stok', 'bp.qty_pakai', 'bp.is_tinta'])
+            ->groupBy('id_bahan')
+            ->map(function ($baris) {
+                $awal = $baris->first();
+                $awal->qty_pakai = $baris->sum(fn ($r) => (float) $r->qty_pakai);
+
+                return $awal;
+            })
+            ->sortBy('nama_bahan')
+            ->values();
+
+        $qc = DB::table('qc_inspeksi')
+            ->where('id_detail', $id)
+            ->orderByDesc('tanggal')
+            ->orderByDesc('id')
+            ->first();
+
+        return view('produksi.bukti-selesai', compact(
+            'detail', 'format', 'waktuSelesai', 'operatorSelesai', 'bahan', 'qc'
+        ));
     }
 
     public function cancel(Request $request, $id)

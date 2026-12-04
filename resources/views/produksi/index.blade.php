@@ -142,6 +142,13 @@
                         <x-button href="{{ route('spk.print', ['id' => $item->id_detail, 'format' => 'thermal']) }}" target="_blank" size="icon" variant="ghost" class="border border-slate-100 hover:text-slate-800" title="Cetak SPK (Thermal)">
                             <i class="fas fa-print text-xs"></i>
                         </x-button>
+                        @if($item->status_spk === 'Selesai')
+                        {{-- Bukti fisik penyelesaian: dipakai serah-terima ke QC /
+                             collecting dan arsip. Hanya muncul saat item Selesai. --}}
+                        <x-button href="{{ route('produksi.bukti-selesai', ['id' => $item->id_detail, 'format' => 'thermal']) }}" target="_blank" size="icon" variant="ghost" class="border border-emerald-100 text-emerald-600 hover:text-emerald-700" title="Cetak Bukti Penyelesaian SPK (Thermal)">
+                            <i class="fas fa-receipt text-xs"></i>
+                        </x-button>
+                        @endif
                         @if($item->spk_lengkap && in_array(optional(auth()->user()->role)->nama_role, ['Operator Desain', 'Administrator'], true))
                         <x-button href="{{ route('spk.desain', $item->id_detail) }}" target="_blank" size="icon" variant="ghost" class="border border-indigo-100 text-indigo-500 hover:text-indigo-700" title="Cetak SPK Desain (gambar, konsumen, bahan, finishing)">
                             <i class="fas fa-file-image text-xs"></i>

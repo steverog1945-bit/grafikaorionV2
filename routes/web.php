@@ -680,6 +680,10 @@ Route::match(['post', 'patch'], '/pembelian-bahan/pelunasan/{id}', [PembelianBah
     Route::patch('/produksi/{id}/simpan-qty', [ProduksiController::class, 'simpanQty'])->name('produksi.simpan-qty');
     Route::patch('/produksi/{id}/selesai', [ProduksiController::class, 'selesai'])->name('produksi.selesai');
     Route::patch('/produksi/{id}/cancel', [ProduksiController::class, 'cancel'])->name('produksi.cancel');
+    // Bukti fisik penyelesaian SPK (thermal) - hanya untuk item berstatus
+    // Selesai. Bukan nota/surat jalan; lihat catatan di ProduksiController.
+    Route::get('/produksi/{id}/bukti-selesai/{format?}', [ProduksiController::class, 'buktiSelesai'])
+        ->whereNumber('id')->name('produksi.bukti-selesai');
     Route::get('/produksi/cek-antrian-baru', [ProduksiController::class, 'cekAntrianBaru'])->middleware('throttle:polling')->name('produksi.cek-antrian-baru');
 
     Route::get('/collecting', [CollectingController::class, 'index'])->name('collecting.index');
