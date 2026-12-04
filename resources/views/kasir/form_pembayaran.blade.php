@@ -835,6 +835,15 @@
     function pilihSubMetode(mode) {
         const radio = document.getElementById('metode-transfer');
         radio.value = mode === 'qris' ? 'QRIS BRI' : 'Transfer';
+        // PILIH radio metode-transfer sungguhan.
+        // Bug lama: `submetode-btn` adalah <button> di dalam <label>, dan
+        // konten interaktif di dalam <label> TIDAK mengaktifkan kontrol
+        // yang dilabeli - `metode-transfer` tak pernah dicentang. Tunai
+        // (checked awal) tetap terpilih; metode-label menampilkan "Tunai"
+        // dan proses-bayar mengirim metode Tunai padahal kasir memilih
+        // Transfer/QRIS. `.checked=true` TIDAK memicu event `change`
+        // bawaan, jadi onMetodePembayaranChange() dipanggil eksplisit.
+        radio.checked = true;
         document.getElementById('panel-bank-transfer').classList.toggle('hidden', mode !== 'transfer');
         document.getElementById('panel-bank-qris').classList.toggle('hidden', mode !== 'qris');
         document.querySelectorAll('.submetode-btn').forEach(function (b) {
@@ -853,7 +862,8 @@
                 c.setAttribute('aria-pressed', 'false');
             });
         }
-        setTimeout(calculateInvoice, 0);
+        // Sinkron pill style + wrapper-bank + rekalkulasi (metode-label ikut).
+        onMetodePembayaranChange();
     }
 
     function toggleBankField() {
