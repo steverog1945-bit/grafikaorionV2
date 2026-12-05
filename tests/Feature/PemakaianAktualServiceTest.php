@@ -11,8 +11,9 @@ use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * POINT 3 STAGING: ketimpangan pengurangan stok FLS280 + bahan lain + lem/solvent.
- * Additive + non-destructive. Tidak menyentuh lokal V2 / produksi.
+ * POINT 3 (V2): ketimpangan pengurangan stok FLS280 + bahan lain + lem/solvent.
+ * Additive + non-destructive. Hanya DB uji sintetis terisolasi; tidak menyentuh
+ * produksi, `oriondb`, `.env`, atau kredensial.
  *
  * Menguji `PemakaianAktualService::simpan` + `pemakaianBersama`, stok, kartu_stok,
  * `qty_estimasi`/`is_aktual`, `hpp_snapshot`, pembatalan `StokReversalService`,
