@@ -1004,6 +1004,8 @@ Route::match(['post', 'patch'], '/pembelian-bahan/pelunasan/{id}', [PembelianBah
         Route::get('/{order}/edit-lines', [\App\Http\Controllers\Jersey\JerseyOrderController::class, 'editLines'])->middleware('restrict.input-only')->name('orders.edit-lines');
         Route::put('/{order}/lines', [\App\Http\Controllers\Jersey\JerseyOrderController::class, 'updateLines'])->middleware('restrict.input-only')->name('orders.update-lines');
         Route::post('/{order}/lines/susulan', [\App\Http\Controllers\Jersey\JerseyOrderController::class, 'storeLineSusulan'])->middleware('restrict.input-only')->name('orders.lines.susulan');
+        // Additive: pemakaian Sublime Paper + Tinta Sublime per order.
+        Route::post('/{order}/sublime-usage', [\App\Http\Controllers\Jersey\JerseyOrderController::class, 'storeSublimeUsage'])->name('orders.sublime-usage');
         Route::get('/{order}/print/{format?}', [\App\Http\Controllers\Jersey\JerseyOrderController::class, 'print'])->name('orders.print');
         Route::get('/{order}/spk', [\App\Http\Controllers\Jersey\JerseyOrderController::class, 'printSpkSemua'])->name('orders.spk-semua');
         Route::get('/{order}/lines/{line}/spk', [\App\Http\Controllers\Jersey\JerseyOrderController::class, 'printLine'])->name('orders.lines.spk');

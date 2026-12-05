@@ -303,6 +303,70 @@
         </form>
     </x-card>
 
+    @if($sublimeSiap ?? false)
+    <x-card class="mt-6" title="Pemakaian Sublime Paper &amp; Tinta Sublime"
+            subtitle="Catat pemakaian aktual produksi. Stok dipotong sekali saat status order diproses/selesai.">
+        @if($sublimeUsage->isNotEmpty())
+            <div class="overflow-x-auto mb-5">
+                <table class="w-full text-xs">
+                    <thead>
+                        <tr class="text-left text-slate-400 border-b border-slate-100">
+                            <th class="py-2 pr-3 font-medium">Bahan</th>
+                            <th class="py-2 pr-3 font-medium text-right">Qty</th>
+                            <th class="py-2 pr-3 font-medium text-right">Estimasi</th>
+                            <th class="py-2 pr-3 font-medium">Sumber</th>
+                            <th class="py-2 font-medium">Catatan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($sublimeUsage as $u)
+                            <tr class="border-b border-slate-50 text-slate-600">
+                                <td class="py-2 pr-3 font-medium text-slate-700">{{ $u->nama_bahan ?: ('Bahan #' . $u->id_bahan) }}</td>
+                                <td class="py-2 pr-3 text-right">{{ number_format((float) $u->qty, 2, ',', '.') }} {{ $u->satuan_stok }}</td>
+                                <td class="py-2 pr-3 text-right">{{ $u->qty_estimasi !== null ? number_format((float) $u->qty_estimasi, 2, ',', '.') : '-' }}</td>
+                                <td class="py-2 pr-3">{{ $u->sumber ?: '-' }}</td>
+                                <td class="py-2">{{ $u->catatan ?: '-' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @else
+            <p class="text-xs text-slate-400 mb-5">Belum ada pemakaian sublime dicatat untuk order ini.</p>
+        @endif
+
+        @if($bahanSublime->isEmpty())
+            <p class="text-xs text-amber-600">Belum ada bahan aktif berkode/nama SUBLIME di Master Bahan.</p>
+        @else
+            <form action="{{ route('jersey.orders.sublime-usage', $order->id) }}" method="POST" class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                @csrf
+                <x-form.group label="Bahan">
+                    <select name="id_bahan" required class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                        <option value="">Pilih bahan sublime...</option>
+                        @foreach($bahanSublime as $b)
+                            <option value="{{ $b->id_bahan }}">{{ $b->nama_bahan }} ({{ $b->satuan_stok }}, stok {{ number_format((float) $b->stok, 2, ',', '.') }})</option>
+                        @endforeach
+                    </select>
+                </x-form.group>
+                <x-form.group label="Qty Aktual">
+                    <input type="number" name="qty" min="0.0001" step="0.0001" required class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                </x-form.group>
+                <x-form.group label="Qty Estimasi (opsional)">
+                    <input type="number" name="qty_estimasi" min="0" step="0.0001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                </x-form.group>
+                <div class="flex items-end">
+                    <x-button type="submit" class="w-full">Catat Pemakaian</x-button>
+                </div>
+                <div class="md:col-span-4">
+                    <x-form.group label="Catatan (opsional)">
+                        <input type="text" name="catatan" maxlength="500" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                    </x-form.group>
+                </div>
+            </form>
+        @endif
+    </x-card>
+    @endif
+
     <x-modal id="tambah-susulan" title="Tambah Barang Susulan" maxWidth="4xl">
     <x-hint tip="Barang lama pada order ini tidak akan berubah/terhapus - cocok untuk kasus qty/jenis barang bertambah setelah order awal berjalan (mis. panitia bertambah, butuh jersey tambahan)." icon="box-open" />
         <form id="form-tambah-susulan" action="{{ route('jersey.orders.lines.susulan', $order->id) }}" method="POST">

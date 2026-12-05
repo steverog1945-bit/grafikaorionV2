@@ -302,10 +302,44 @@
     }
     perbaruiTombolSuara();
 
+    /* ---------------- NOTIFIKASI ----------------
+       Notice "kalau ada chat masuk" saat tidak membuka aplikasi:
+       - judul tab + badge taskbar (Badging API) menampilkan angka belum dibaca;
+       - notifikasi browser (OS) muncul kalau tab tidak fokus; hilang saat dibaca;
+       - polling tetap berjalan di background agar angka tetap update.
+       Lihat setBadge() + kabari(). */
+
+    var judulAsli = '';
+    var notifAktif = [];
+
+    function setAppBadge(n) {
+        try {
+            if (!navigator) return;
+            if (n > 0 && typeof navigator.setAppBadge === 'function') navigator.setAppBadge(n);
+            else if (navigator.clearAppBadge && typeof navigator.clearAppBadge === 'function') navigator.clearAppBadge();
+        } catch (e) { /* Badging API tidak wajib */ }
+    }
+
+    function perbaruiJudul(n) {
+        try {
+            var asli = judulAsli || document.title;
+            document.title = n > 0 ? '(' + (n > 99 ? '99+' : n) + ') Chat Tim - ' + asli : asli;
+        } catch (e) {}
+    }
+
+    function tutupNotifAktif() {
+        notifAktif.forEach(function (n) { try { n.close(); } catch (e) {} });
+        notifAktif = [];
+    }
+
     function kabari(judul, isi) {
         if (!('Notification' in window) || Notification.permission !== 'granted') return;
         if (document.visibilityState === 'visible') return;
-        try { new Notification(judul, { body: isi || '', tag: 'orion-chat-sticky' }); } catch (e) { /* abaikan */ }
+        try {
+            var n = new Notification(judul, { body: isi || '', tag: 'orion-chat-sticky', renotify: true });
+            n.onclick = function () { try { window.focus(); } catch (e) {} bukaChat(); try { n.close(); } catch (e) {} };
+            notifAktif.push(n);
+        } catch (e) { /* abaikan */ }
     }
 
     /* ---------------- CHAT ---------------- */
@@ -334,6 +368,9 @@
             el.textContent = n > 99 ? '99+' : String(n);
             el.hidden = n <= 0;
         });
+        perbaruiJudul(n);
+        setAppBadge(n);
+        if (n <= 0) tutupNotifAktif();
     }
 
     function pasangAvatar(ava, p) {
@@ -447,12 +484,26 @@
 
         wrap.appendChild(bubble);
         wrap.appendChild(waktu);
+        if (p.saya) {
+            var baca = document.createElement('div');
+            baca.className = 'sk-baca' + (p.sudah_dibaca ? ' sk-baca-semua' : '');
+            baca.textContent = labelBaca(p);
+            wrap.appendChild(baca);
+        }
         var aksi = aksiPesan(baris, p);
         if (aksi.childNodes.length) wrap.appendChild(aksi);
         baris.appendChild(ava);
         baris.appendChild(wrap);
 
         return baris;
+    }
+
+    function labelBaca(p) {
+        var total = Number(p.dibaca_total) || 0;
+        var dibaca = Number(p.dibaca) || 0;
+        if (total <= 0) return 'Terkirim';
+        if (total === 1) return p.sudah_dibaca ? '✓ Dibaca' : '✓ Terkirim';
+        return p.sudah_dibaca ? '✓✓ Dibaca semua' : '✓✓ Dibaca ' + dibaca + '/' + total;
     }
 
     function dekatBawah(el) {
@@ -566,17 +617,18 @@
     }
 
     function muatChat() {
-        if (document.visibilityState !== 'visible') return;
+        // Sengaja tetap jalan saat tab tersembunyi (app tidak dibuka) supaya
+        // badge + notifikasi tetap update; mark-as-read hanya saat terlihat.
         var idLama = chatId;
         api(SUMBER.chat).then(function (j) {
             var daftar = j.pesan || [];
             var terlihat = {};
             var idTerkecil = 0;
             chatGagal = false;
+            var pertama = !chatSiap;
             if (!chatSiap) {
                 chatSiap = true;
                 if (!daftar.length) keadaan($('skChatList'), 'Belum ada pesan. Tulis pesan pertama untuk tim.');
-                if (typeof j.belum === 'number' && j.belum > 0 && !chatBuka) setBadge(j.belum);
             }
 
             daftar.forEach(function (p) {
@@ -588,13 +640,12 @@
                     if (JSON.stringify(lama) !== JSON.stringify(p)) gantiPesanDiData(p);
                 } else {
                     var baru = renderPesan(p, true);
-                    if (baru && chatSiap && !p.saya && id > idLama) {
-                        if (!chatBuka) {
-                            setBadge(chatBelum + 1);
-                            tampilGelembung(p);
-                            kabari('Pesan dari ' + (p.nama || 'Tim'), p.isi || (p.berkas ? 'Mengirim file' : 'Mengirim gambar'));
-                            bip();
-                        }
+                    var aktif = document.visibilityState === 'visible' && chatBuka;
+                    // pesan baru yang bukan milik sendiri + bukan saat initial load
+                    if (baru && !pertama && !p.saya && id > idLama && !aktif) {
+                        tampilGelembung(p);
+                        kabari('Pesan dari ' + (p.nama || 'Tim'), p.isi || (p.berkas ? 'Mengirim file' : 'Mengirim gambar'));
+                        bip();
                     }
                 }
                 chatId = Math.max(chatId, id);
@@ -614,10 +665,18 @@
                     keadaan(listKosong, 'Belum ada pesan. Tulis pesan pertama untuk tim.');
                 }
             }
-            if (chatBuka && chatId > 0) tandaiBaca();
-            if (chatBuka) {
+
+            // Badge selalu dari hitungan server "belum dibaca". Reset hanya
+            // kalau user benar-benar melihat chat (tab fokus + panel terbuka).
+            var __cp = $('skChat');
+            var aktifTerlihat = document.visibilityState === 'visible' && chatBuka && !!(__cp && __cp.classList.contains('sk-open'));
+            if (aktifTerlihat) {
+                setBadge(0);
+                if (chatId > 0) tandaiBaca();
                 var list = $('skChatList');
                 if (list) list.scrollTop = list.scrollHeight;
+            } else if (typeof j.belum === 'number') {
+                setBadge(j.belum);
             }
         }).catch(function (e) {
             if (!chatSiap) {
@@ -634,6 +693,9 @@
         clearTimeout(bacaTimer);
         bacaTimer = setTimeout(function () {
             if (!chatId) return;
+            // Jangan tandai dibaca kalau user tidak melihat chat.
+            var __c = $('skChat');
+            if (!chatBuka || !(__c && __c.classList.contains('sk-open')) || document.visibilityState !== 'visible') return;
             api(SUMBER.baca, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -670,6 +732,8 @@
         pemicuTerakhir = document.activeElement;
         tutupGelembung();
         c.inert = false;
+        c.classList.remove('sk-closing');
+        if (c.__closeTimer) { clearTimeout(c.__closeTimer); c.__closeTimer = null; }
         c.classList.add('sk-open');
         c.setAttribute('aria-hidden', 'false');
         chatBuka = true;
@@ -683,10 +747,20 @@
     function tutupChat() {
         var c = $('skChat');
         if (!c) return;
-        c.classList.remove('sk-open');
-        c.setAttribute('aria-hidden', 'true');
-        c.inert = true;
         chatBuka = false;
+        clearTimeout(bacaTimer);
+        c.setAttribute('aria-hidden', 'true');
+        // Animasi tutup: kelas sementara, setelah transisi lepas sk-open & inert.
+        c.classList.add('sk-closing');
+        var selesai = function () {
+            c.classList.remove('sk-open');
+            c.classList.remove('sk-closing');
+            c.inert = true;
+            if (c.__closeTimer) { clearTimeout(c.__closeTimer); c.__closeTimer = null; }
+        };
+        var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reduced) { selesai(); }
+        else { c.__closeTimer = setTimeout(selesai, 240); }
         if (pemicuTerakhir && typeof pemicuTerakhir.focus === 'function') pemicuTerakhir.focus();
     }
 
@@ -1158,6 +1232,7 @@
 
     /* ---------------- INISIALISASI ---------------- */
     function siapkan() {
+        judulAsli = document.title;
         var pasang = function (id, fn) { var el = $(id); if (el) el.addEventListener('click', fn); };
         pasang('skRailNote', bukaCatatan);
         pasang('skFabNote', bukaCatatan);

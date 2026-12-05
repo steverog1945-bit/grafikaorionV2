@@ -43,6 +43,11 @@ class ChatController extends Controller
     /** target unggah gambar chat: maksimal ~100 KB setelah dikompresi. */
     private const MAKS_BYTE_GAMBAR = 102400;
 
+    /** Cache per-request status baca supaya 50 pesan tidak query 50 kali. */
+    private ?array $petaBacaCache = null;
+
+    private ?array $penerimaBacaCache = null;
+
     public function index(Request $request): JsonResponse
     {
         if (! $this->siap()) {
@@ -446,6 +451,9 @@ class ChatController extends Controller
         }
 
         $saya = (int) $pesan->id_pengirim === (int) $user->id_user;
+        // Status "sudah dibaca" hanya relevan untuk pengirim. Angka dihitung
+        // dari watermark per pengguna di chat_baca; lihat statusBaca().
+        $baca = $saya ? $this->statusBaca($pesan) : null;
 
         return [
             'id' => (int) $pesan->id_pesan,
@@ -461,7 +469,85 @@ class ChatController extends Controller
             'saya' => $saya,
             'bisa_ubah' => $saya,
             'bisa_hapus' => $saya || Izin::adalahAdmin($user),
+            // Read receipt untuk pengirim:
+            'dibaca' => $baca['dibaca'] ?? 0,
+            'dibaca_total' => $baca['total'] ?? 0,
+            'sudah_dibaca' => $baca['sudah_dibaca'] ?? false,
         ];
+    }
+
+    /**
+     * Status baca untuk satu pesan pengirim kita: berapa dari total penerima
+     * relevan yang sudah memajukan watermark chat_baca.id_pesan_terakhir
+     * sampai atau melewati id pesan ini. Broadcast/role menghitung semua user
+     * aktif kecuali pengirim; DM menghitung penerima; role menghitung anggota
+     * role kecuali pengirim. total=0 => belum ada penerima yang bisa menandai.
+     *
+     * @return array{dibaca:int,total:int,sudah_dibaca:bool}
+     */
+    private function statusBaca(ChatPesan $pesan): array
+    {
+        $id = (int) $pesan->id_pesan;
+        $sender = (int) $pesan->id_pengirim;
+        [$bacaPerUser, $penerima] = $this->dataBaca();
+
+        if ($pesan->id_penerima) {
+            $kandidat = [(int) $pesan->id_penerima];
+        } elseif ($pesan->id_role_target) {
+            $role = (int) $pesan->id_role_target;
+            $kandidat = array_values(array_filter(
+                $penerima,
+                fn (array $p) => $p['role'] === $role && $p['id'] !== $sender
+            ));
+            $kandidat = array_map(fn (array $p) => $p['id'], $kandidat);
+        } else {
+            $kandidat = array_values(array_filter(
+                array_map(fn (array $p) => $p['id'], $penerima),
+                fn (int $idUser) => $idUser !== $sender
+            ));
+        }
+
+        // Penerima yang sama jangan dihitung dua kali.
+        $kandidat = array_values(array_unique($kandidat));
+        $total = count($kandidat);
+        $dibaca = 0;
+        foreach ($kandidat as $idUser) {
+            if (($bacaPerUser[$idUser] ?? 0) >= $id) {
+                $dibaca++;
+            }
+        }
+
+        return [
+            'dibaca' => $dibaca,
+            'total' => $total,
+            'sudah_dibaca' => $total > 0 && $dibaca >= $total,
+        ];
+    }
+
+    /**
+     * @return array{0: array<int,int>, 1: array<int,array{id:int,role:int}>}
+     */
+    private function dataBaca(): array
+    {
+        if ($this->petaBacaCache !== null && $this->penerimaBacaCache !== null) {
+            return [$this->petaBacaCache, $this->penerimaBacaCache];
+        }
+
+        $this->petaBacaCache = ChatBaca::query()
+            ->pluck('id_pesan_terakhir', 'id_user')
+            ->map(fn ($v) => (int) $v)
+            ->all();
+
+        $query = User::query();
+        if (Schema::hasColumn('users', 'is_active')) {
+            $query->where('is_active', 1);
+        }
+        $this->penerimaBacaCache = $query
+            ->get(['id_user', 'id_role'])
+            ->map(fn (User $u) => ['id' => (int) $u->id_user, 'role' => (int) $u->id_role])
+            ->all();
+
+        return [$this->petaBacaCache, $this->penerimaBacaCache];
     }
 
     /** @return array<string,mixed>|null */

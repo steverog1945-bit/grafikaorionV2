@@ -753,3 +753,30 @@ html.dark .sk-chip.sk-wa { color: #8FD9C0; border-color: #0B6E58; background: rg
 @media print {
     .sk-rail, .sk-fab-group, .sk-panel, .sk-chat, .sk-gelembung, .sk-sticky-float, .sk-toast { display: none !important; }
 }
+
+/* ============ READ RECEIPT ============ */
+.sk-baca { font-size: 10px; color: var(--text-tertiary, #5F7167); margin-top: 3px; align-self: flex-end; }
+.sk-mine .sk-baca { text-align: right; }
+.sk-baca-semua { color: #16A34A; font-weight: 600; }
+
+/* ============ MOTION: buka/tutup ============ */
+/* Chat panel pop scale + slide dari pojok kanan-bawah. */
+.sk-chat { transform-origin: bottom right; will-change: transform, opacity; }
+.sk-chat.sk-open { display: flex; animation: sk-chat-in 240ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+.sk-chat.sk-open.sk-closing { animation: sk-chat-out 200ms cubic-bezier(0.4, 0, 1, 1) both; pointer-events: none; }
+@keyframes sk-chat-in { from { opacity: 0; transform: translateY(18px) scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes sk-chat-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(18px) scale(0.94); } }
+
+/* Sticky/catatan panel slide + fade, dengan micro-spring pada buka. */
+.sk-panel { opacity: 0; transition: transform 260ms cubic-bezier(0.23, 1, 0.32, 1), visibility 260ms, opacity 220ms; will-change: transform, opacity; }
+.sk-panel.sk-open { opacity: 1; }
+
+/* Sticky note float memiliki animasi island sendiri (sk-islanda). */
+
+@media (prefers-reduced-motion: reduce) {
+  .sk-chat.sk-open,
+  .sk-chat.sk-open.sk-closing,
+  .sk-panel,
+  .sk-panel.sk-open,
+  .sk-sticky-float > * { animation: none !important; transition: none !important; }
+}

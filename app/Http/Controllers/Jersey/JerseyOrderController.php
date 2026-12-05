@@ -15,6 +15,7 @@ use App\Models\JerseySleeveType;
 use App\Models\Konsumen;
 use App\Services\JerseyMaterialEstimationService;
 use App\Services\JerseyOrderPricingService;
+use App\Services\JerseySublimeStokService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -1128,7 +1129,35 @@ class JerseyOrderController extends Controller
         // Master data (termasuk designers) dari formData() yang sama dipakai
         // create/edit-lines - dibutuhkan form modal "Tambah Barang Susulan"
         // yang reuse partial _line-card-fields di halaman ini.
-        return view('jersey.orders.show', $this->formData() + compact('order'));
+
+        // Additive: pemakaian Sublime Paper + Tinta Sublime per order.
+        // Tabel boleh belum ada di instalasi lama (migration belum jalan) -
+        // halaman tetap tampil tanpa kartu pencatatan.
+        $sublimeSiap = \Illuminate\Support\Facades\Schema::hasTable('jersey_sublime_usage');
+        $sublimeUsage = $sublimeSiap
+            ? DB::table('jersey_sublime_usage as u')
+                ->leftJoin('bahan_baku as b', 'b.id_bahan', '=', 'u.id_bahan')
+                ->where('u.jersey_order_id', $order->id)
+                ->orderBy('u.id')
+                ->get([
+                    'u.id', 'u.id_bahan', 'u.qty', 'u.qty_estimasi', 'u.is_aktual',
+                    'u.sumber', 'u.catatan', 'u.created_at',
+                    'b.nama_bahan', 'b.satuan_stok',
+                ])
+            : collect();
+        $bahanSublime = collect();
+        if ($sublimeSiap) {
+            $bahanSublime = DB::table('bahan_baku')
+                ->where('status', 'aktif')
+                ->where(function ($q) {
+                    $q->where('kode_bahan', 'like', '%SUBLIME%')
+                        ->orWhere('nama_bahan', 'like', '%SUBLIME%');
+                })
+                ->orderBy('nama_bahan')
+                ->get(['id_bahan', 'kode_bahan', 'nama_bahan', 'satuan_stok', 'stok']);
+        }
+
+        return view('jersey.orders.show', $this->formData() + compact('order', 'sublimeUsage', 'bahanSublime', 'sublimeSiap'));
     }
 
     public function update(Request $request, JerseyOrder $order)
@@ -1373,6 +1402,37 @@ class JerseyOrderController extends Controller
      * baru ini yang ditandai is_susulan=true supaya jelas terlihat beda
      * dari pesanan awal di halaman detail & cetak.
      */
+    public function storeSublimeUsage(Request $request, JerseyOrder $order)
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('jersey_sublime_usage')) {
+            return back()->with('error', 'Tabel pemakaian sublime belum ada. Jalankan migration lebih dulu.');
+        }
+
+        $data = $request->validate([
+            'id_bahan' => ['required', 'integer', 'exists:bahan_baku,id_bahan'],
+            'qty' => ['required', 'numeric', 'min:0.0001'],
+            'qty_estimasi' => ['nullable', 'numeric', 'min:0'],
+            'is_aktual' => ['nullable', 'boolean'],
+            'sumber' => ['nullable', 'string', 'max:50'],
+            'catatan' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        DB::transaction(function () use ($data, $order) {
+            JerseySublimeStokService::catatUsage(
+                (int) $order->id,
+                (int) $data['id_bahan'],
+                (float) $data['qty'],
+                isset($data['qty_estimasi']) ? (float) $data['qty_estimasi'] : null,
+                (bool) ($data['is_aktual'] ?? true),
+                $data['sumber'] ?? 'produksi',
+                $data['catatan'] ?? null,
+                auth()->id()
+            );
+        });
+
+        return back()->with('success', 'Pemakaian sublime dicatat.');
+    }
+
     public function storeLineSusulan(Request $request, JerseyOrder $order)
     {
         $request->attributes->set('jersey.order_id', $order->id);

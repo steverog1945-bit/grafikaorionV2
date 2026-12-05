@@ -76,6 +76,11 @@ class JerseyStokService
         }
         DB::table('jersey_orders')->where('id', $order->id)->update(['stok_dipotong_at' => now()]);
 
+        // Additive; tidak mengubah logic kain di atas: potong Sublime Paper +
+        // Tinta Sublime bila ada baris jersey_sublime_usage. Exception membuat
+        // transaksi pemanggil rollback (kain + sublime).
+        $peringatan = array_merge($peringatan, JerseySublimeStokService::potong($order));
+
         return $peringatan;
     }
 
@@ -93,6 +98,8 @@ class JerseyStokService
         $rows = DB::table('jersey_order_potong_stok')->where('jersey_order_id', $order->id)->lockForUpdate()->get();
         if ($rows->isEmpty()) {
             DB::table('jersey_orders')->where('id', $order->id)->update(['stok_dipotong_at' => null]);
+            // Kembalikan sublime walau kain kosong.
+            JerseySublimeStokService::kembalikan($order);
 
             return;
         }
@@ -119,6 +126,8 @@ class JerseyStokService
         }
         DB::table('jersey_order_potong_stok')->where('jersey_order_id', $order->id)->delete();
         DB::table('jersey_orders')->where('id', $order->id)->update(['stok_dipotong_at' => null]);
+        // Additive: kembalikan Sublime Paper + Tinta Sublime.
+        JerseySublimeStokService::kembalikan($order);
     }
 
     /** Barang order berubah setelah stok dipotong: kembalikan lalu potong ulang sesuai estimasi baru. */
