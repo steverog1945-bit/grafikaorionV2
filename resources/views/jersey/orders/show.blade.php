@@ -304,7 +304,7 @@
     </x-card>
 
     @if($sublimeSiap ?? false)
-    <x-card class="mt-6" title="Pemakaian Sublime Paper &amp; Tinta Sublime"
+    <x-card class="mt-6" title="Pemakaian Sublime Paper & Tinta Sublime"
             subtitle="Catat pemakaian aktual produksi. Stok dipotong sekali saat status order diproses/selesai.">
         @if($sublimeUsage->isNotEmpty())
             <div class="overflow-x-auto mb-5">
@@ -322,7 +322,11 @@
                         @foreach($sublimeUsage as $u)
                             <tr class="border-b border-slate-50 text-slate-600">
                                 <td class="py-2 pr-3 font-medium text-slate-700">{{ $u->nama_bahan ?: ('Bahan #' . $u->id_bahan) }}</td>
-                                <td class="py-2 pr-3 text-right">{{ number_format((float) $u->qty, 2, ',', '.') }} {{ $u->satuan_stok }}</td>
+                                <td class="py-2 pr-3 text-right">{{ number_format((float) $u->qty, 2, ',', '.') }} {{ $u->satuan_stok }}
+                                    @if($u->satuan_stok === 'roll' && (float) $u->nilai_konversi > 0)
+                                        <span class="text-slate-400">(&asymp; {{ number_format((float) $u->qty * (float) $u->nilai_konversi, 2, ',', '.') }} m&sup2;)</span>
+                                    @endif
+                                </td>
                                 <td class="py-2 pr-3 text-right">{{ $u->qty_estimasi !== null ? number_format((float) $u->qty_estimasi, 2, ',', '.') : '-' }}</td>
                                 <td class="py-2 pr-3">{{ $u->sumber ?: '-' }}</td>
                                 <td class="py-2">{{ $u->catatan ?: '-' }}</td>
@@ -338,13 +342,18 @@
         @if($bahanSublime->isEmpty())
             <p class="text-xs text-amber-600">Belum ada bahan aktif berkode/nama SUBLIME di Master Bahan.</p>
         @else
+            <p class="text-xs text-slate-500 mb-3">
+                Qty mengikuti satuan stok Master Bahan: <strong>SUBLIME PAPER</strong> dihitung <strong>roll</strong>
+                (1 roll = 1,6 m &times; 100 m = 160 m&sup2;) dan <strong>TINTA SUBLIME</strong> dihitung <strong>liter</strong>.
+                Cocokkan pemakaian dengan total halaman <strong>Monitoring Cetak ESPON F7270</strong>.
+            </p>
             <form action="{{ route('jersey.orders.sublime-usage', $order->id) }}" method="POST" class="grid grid-cols-1 md:grid-cols-4 gap-3">
                 @csrf
                 <x-form.group label="Bahan">
                     <select name="id_bahan" required class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                         <option value="">Pilih bahan sublime...</option>
                         @foreach($bahanSublime as $b)
-                            <option value="{{ $b->id_bahan }}">{{ $b->nama_bahan }} ({{ $b->satuan_stok }}, stok {{ number_format((float) $b->stok, 2, ',', '.') }})</option>
+                            <option value="{{ $b->id_bahan }}">{{ $b->nama_bahan }} ({{ $b->satuan_stok }}@if($b->satuan_stok === 'roll' && (float) $b->nilai_konversi > 0), 1 roll = {{ number_format((float) $b->nilai_konversi, 0, ',', '.') }} m&sup2;@endif, stok {{ number_format((float) $b->stok, 2, ',', '.') }})</option>
                         @endforeach
                     </select>
                 </x-form.group>

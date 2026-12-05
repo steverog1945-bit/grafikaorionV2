@@ -1,7 +1,8 @@
 # Chat Taskbar/Read/Motion + Jersey Sublime — Port V2 (5 Des 2026)
 
-Status: **SELESAI untuk scope kode & uji otomatis**; visual browser dan migrasi database
-belum dijalankan (NOT TESTED / menunggu operator).
+Status: **SELESAI untuk scope kode, uji otomatis, dan bukti browser live di demo terisolasi**;
+migrasi database di V2/produksi belum dijalankan (NOT TESTED / menunggu operator).
+Bukti visual: `docs/reviews/VISUAL_EVIDENCE_LIVE_20261205.md`.
 
 ## Ringkasan
 
@@ -14,7 +15,8 @@ Dua kelompok fitur yang sebelumnya hanya ada di staging kini diport ke V2:
 
 Pekerjaan dilakukan dengan urutan wajib owner: **staging dulu → uji → port V2**.
 Staging (`orion-fls280-staging`) menjalankan 4/4 test Jersey Sublime (50 assertion) sebelum
-port. V2 menjalankan hasil yang sama 4/4 (50 assertion).
+port. V2 menjalankan hasil yang sama 4/4 (50 assertion). Koreksi satuan (5 Des 2026) diuji
+ulang di staging pada commit `741021ae`, lalu di V2: 4/4 (50 assertion) di kedua tempat.
 
 ## 1. Chat (taskbar + status baca + motion)
 
@@ -57,6 +59,12 @@ membutuhkan Web Push + service worker; itu **belum** diimplementasikan.
 
 ### Perilaku
 
+- **Satuan mengikuti Master Bahan** (diverifikasi dari `grafikaorionv2`): `SUBLIME PAPER`
+  (SB) = **roll** dengan `nilai_konversi = 160` (1 roll = 1,6 m × 100 m = 160 m²) dan
+  harga Rp 656.886,34/roll; `TINTA SUBLIME` = **liter**. Demo lama yang memakai
+  lembar/ml sudah dikoreksi.
+- UI kartu menampilkan satuan stok + padanan m² (`0,25 roll (≈ 40,00 m²)`) dan opsi
+  `1 roll = 160 m²`, serta mengarahkan pencocokan ke Monitoring Cetak ESPON F7270.
 - Sumber pemakaian eksplisit per order (`jersey_sublime_usage`); tidak ada rasio yang ditebak.
 - Tanpa baris usage: tidak ada perubahan stok/jurnal (test Jersey lama tetap lulus).
 - Saat order `proses/selesai/diambil` dan `JerseyStokService::potong()` jalan:
@@ -85,13 +93,17 @@ membutuhkan Web Push + service worker; itu **belum** diimplementasikan.
 | `npm run build` (Vite) | **PASS** |
 | `php -l` berkas PHP yang berubah | **PASS** |
 | `git diff --check` (V2 & staging) | bersih |
-| Browser visual (badge taskbar, motion, kartu sublime) | **NOT TESTED** |
+| Browser visual (badge taskbar, motion, kartu sublime) | **PASS** — 10 PNG di `docs/reviews/assets/live-20261205/`, lihat `VISUAL_EVIDENCE_LIVE_20261205.md` |
 | Migrasi di V2/produksi | **NOT TESTED** — operator harus menjalankan `php artisan migrate` di lingkungan terisolasi |
 
 ## Risiko / batasan
 
 - Migrasi belum dijalankan oleh agen (sesuai batas keselamatan). Sebelum migrasi, UI sublime
   tidak muncul dan route menolak dengan pesan.
+- Pemetaan halaman Monitoring F7270 → m² memakai asumsi 1 m panjang per halaman
+  (lebar roll 1,6 m). Monitoring tidak menyimpan dimensi halaman; jika panjang aktual
+  berbeda, qty m²/roll diskalakan dengan rumus yang sama.
+- Uji browser memakai viewport emulasi 390×844, bukan ponsel fisik.
 - Notifikasi saat aplikasi benar-benar tertutup tetap butuh Web Push + service worker.
 - Perubahan chat menyentuh file yang sama dengan fitur sticky; diff desktop = penambahan
   fitur yang diminta owner, bukan perubahan layout lain.

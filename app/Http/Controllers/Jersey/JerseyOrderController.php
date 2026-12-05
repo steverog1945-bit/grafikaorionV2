@@ -1142,7 +1142,7 @@ class JerseyOrderController extends Controller
                 ->get([
                     'u.id', 'u.id_bahan', 'u.qty', 'u.qty_estimasi', 'u.is_aktual',
                     'u.sumber', 'u.catatan', 'u.created_at',
-                    'b.nama_bahan', 'b.satuan_stok',
+                    'b.nama_bahan', 'b.satuan_stok', 'b.nilai_konversi',
                 ])
             : collect();
         $bahanSublime = collect();
@@ -1154,7 +1154,7 @@ class JerseyOrderController extends Controller
                         ->orWhere('nama_bahan', 'like', '%SUBLIME%');
                 })
                 ->orderBy('nama_bahan')
-                ->get(['id_bahan', 'kode_bahan', 'nama_bahan', 'satuan_stok', 'stok']);
+                ->get(['id_bahan', 'kode_bahan', 'nama_bahan', 'satuan_stok', 'stok', 'nilai_konversi']);
         }
 
         return view('jersey.orders.show', $this->formData() + compact('order', 'sublimeUsage', 'bahanSublime', 'sublimeSiap'));

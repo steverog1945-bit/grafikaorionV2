@@ -20,7 +20,10 @@ return new class extends Migration
                 $table->id();
                 $table->unsignedBigInteger('jersey_order_id')->index();
                 $table->unsignedBigInteger('id_bahan')->index();
-                // Qty dalam SATUAN STOK bahan (lembar / ml / ...); bukan kg kain.
+                // Qty dalam SATUAN STOK bahan (roll / liter / ...), bukan kg kain.
+                // SUBLIME PAPER: roll (1 roll = 1,6 m x 100 m = 160 m2).
+                // TINTA SUBLIME: liter. Konversi produksi -> stok memakai
+                // nilai_konversi master bahan.
                 $table->decimal('qty', 15, 4);
                 $table->decimal('qty_estimasi', 15, 4)->nullable();
                 $table->boolean('is_aktual')->default(true);

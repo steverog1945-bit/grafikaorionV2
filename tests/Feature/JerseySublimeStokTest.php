@@ -39,8 +39,8 @@ class JerseySublimeStokTest extends TestCase
         $kat = DB::table('kategori')->insertGetId(['nama_kategori' => 'Sublime']);
 
         $this->idKain = $this->bahan($mesin, $kat, 'KAIN-TEST', 'KAIN TEST', 'kg', 100, 2000);
-        $this->idSublimePaper = $this->bahan($mesin, $kat, 'SUBLIME-PAPER', 'SUBLIME PAPER', 'lembar', 100, 500);
-        $this->idTintaSublime = $this->bahan($mesin, $kat, 'TNT-SUBLIME', 'TINTA SUBLIME (CMYK)', 'ml', 10000, 20);
+        $this->idSublimePaper = $this->bahan($mesin, $kat, 'SUBLIME-PAPER', 'SUBLIME PAPER', 'roll', 100, 500);
+        $this->idTintaSublime = $this->bahan($mesin, $kat, 'TNT-SUBLIME', 'TINTA SUBLIME (CMYK)', 'liter', 10, 20000);
 
         $mat = DB::table('jersey_materials')->insertGetId(['name' => 'KAIN TEST', 'is_active' => 1, 'id_bahan' => $this->idKain, 'created_at' => now(), 'updated_at' => now()]);
         $this->idOrder = DB::table('jersey_orders')->insertGetId([
@@ -73,9 +73,9 @@ class JerseySublimeStokTest extends TestCase
 
     public function test_status_selesai_memotong_sublime_paper_dan_tinta_sublime_plus_laporan_pengeluaran_dan_pemakaian(): void
     {
-        // Produksi mencatat pemakaian aktual (satuan stok: lembar + ml). Tidak menambah kg kain.
+        // Produksi mencatat pemakaian aktual (satuan stok: roll + liter). Tidak menambah kg kain.
         JerseySublimeStokService::catatUsage($this->idOrder, $this->idSublimePaper, 2, 2, true, 'produksi', 'sublime paper test');
-        JerseySublimeStokService::catatUsage($this->idOrder, $this->idTintaSublime, 100, 100, true, 'produksi', 'tinta sublime test');
+        JerseySublimeStokService::catatUsage($this->idOrder, $this->idTintaSublime, 0.1, 0.1, true, 'produksi', 'tinta sublime test');
 
         // Jersey accounting pendapatan (existing; tidak diubah).
         DB::table('jersey_orders')->where('id', $this->idOrder)->update(['total' => 100000]);
@@ -93,26 +93,26 @@ class JerseySublimeStokTest extends TestCase
         $this->assertNotNull(DB::table('jersey_orders')->where('id', $this->idOrder)->value('stok_dipotong_at'));
 
         // stok sublime terpotong; kain tidak karena tidak ada kg kain
-        $this->assertEqualsWithDelta(98.0, $this->stok($this->idSublimePaper), 0.0001);   // 100 - 2 lembar
-        $this->assertEqualsWithDelta(9900.0, $this->stok($this->idTintaSublime), 0.0001);  // 10000 - 100 ml
+        $this->assertEqualsWithDelta(98.0, $this->stok($this->idSublimePaper), 0.0001);   // 100 - 2 roll
+        $this->assertEqualsWithDelta(9.9, $this->stok($this->idTintaSublime), 0.0001);  // 10 - 0,1 liter
         $this->assertEqualsWithDelta(100.0, $this->stok($this->idKain), 0.0001);
 
         // laporan pengeluaran: kartu_stok OUT
         $this->assertSame(1, DB::table('kartu_stok')->where('tipe', 'OUT')->where('id_bahan', $this->idSublimePaper)->where('referensi', 'JRS-SUBLIME-1-SUBLIME')->count());
         $this->assertSame(1, DB::table('kartu_stok')->where('tipe', 'OUT')->where('id_bahan', $this->idTintaSublime)->where('referensi', 'JRS-SUBLIME-1-SUBLIME')->count());
         $this->assertEqualsWithDelta(2.0, (float) DB::table('kartu_stok')->where('tipe', 'OUT')->where('id_bahan', $this->idSublimePaper)->value('qty'), 0.0001);
-        $this->assertEqualsWithDelta(100.0, (float) DB::table('kartu_stok')->where('tipe', 'OUT')->where('id_bahan', $this->idTintaSublime)->value('qty'), 0.0001);
+        $this->assertEqualsWithDelta(0.1, (float) DB::table('kartu_stok')->where('tipe', 'OUT')->where('id_bahan', $this->idTintaSublime)->value('qty'), 0.0001);
 
         // snapshot pengeluaran sublime + biaya; kain `jersey_order_potong_stok` tidak dimodifikasi oleh sublime
         $this->assertEqualsWithDelta(1000.0, (float) DB::table('jersey_sublime_potong_stok')->where('jersey_order_id', $this->idOrder)->where('id_bahan', $this->idSublimePaper)->value('biaya'), 0.01); // 2*500
-        $this->assertEqualsWithDelta(2000.0, (float) DB::table('jersey_sublime_potong_stok')->where('jersey_order_id', $this->idOrder)->where('id_bahan', $this->idTintaSublime)->value('biaya'), 0.01); // 100*20
+        $this->assertEqualsWithDelta(2000.0, (float) DB::table('jersey_sublime_potong_stok')->where('jersey_order_id', $this->idOrder)->where('id_bahan', $this->idTintaSublime)->value('biaya'), 0.01); // 0,1*20000
         $this->assertSame(0, DB::table('jersey_order_potong_stok')->where('id_bahan', $this->idSublimePaper)->count());
         $this->assertSame(0, DB::table('jersey_order_potong_stok')->where('id_bahan', $this->idTintaSublime)->count());
 
         // tidak potong dobel
         DB::transaction(fn () => JerseyStokService::selaraskan(JerseyOrder::find($this->idOrder)));
         $this->assertEqualsWithDelta(98.0, $this->stok($this->idSublimePaper), 0.0001);
-        $this->assertEqualsWithDelta(9900.0, $this->stok($this->idTintaSublime), 0.0001);
+        $this->assertEqualsWithDelta(9.9, $this->stok($this->idTintaSublime), 0.0001);
 
         // laporan pemakaian bahan: kartu_stok OUT, qty_total tidak nol; nilai_susut (RW/WS) tetap 0
         $dari = Carbon::today();
@@ -122,9 +122,9 @@ class JerseySublimeStokTest extends TestCase
         $this->assertTrue($pakai->has('TINTA SUBLIME (CMYK)'));
         $this->assertEqualsWithDelta(2.0, (float) $pakai->get('SUBLIME PAPER')->qty_total, 0.0001);
         $this->assertEqualsWithDelta(2.0, (float) $pakai->get('SUBLIME PAPER')->qty_pemakaian, 0.0001);
-        $this->assertEqualsWithDelta(100.0, (float) $pakai->get('TINTA SUBLIME (CMYK)')->qty_total, 0.0001);
+        $this->assertEqualsWithDelta(0.1, (float) $pakai->get('TINTA SUBLIME (CMYK)')->qty_total, 0.0001);
         $this->assertEqualsWithDelta(500.0, (float) $pakai->get('SUBLIME PAPER')->harga_rata_rata, 0.01);
-        $this->assertEqualsWithDelta(20.0, (float) $pakai->get('TINTA SUBLIME (CMYK)')->harga_rata_rata, 0.01);
+        $this->assertEqualsWithDelta(20000.0, (float) $pakai->get('TINTA SUBLIME (CMYK)')->harga_rata_rata, 0.01);
 
         // pembukuan: sublime Dr HPP/Cr Persediaan; jersey pendapatan Cr 4300; tidak double-count kain
         $this->assertEqualsWithDelta(3000.0, $this->saldoAkun('5000'), 0.01);   // 1000 + 2000
@@ -139,7 +139,7 @@ class JerseySublimeStokTest extends TestCase
     public function test_batal_dari_selesai_mengembalikan_sublime_dan_mereversal_hpp(): void
     {
         JerseySublimeStokService::catatUsage($this->idOrder, $this->idSublimePaper, 3, 3, true, 'produksi');
-        JerseySublimeStokService::catatUsage($this->idOrder, $this->idTintaSublime, 50, 50, true, 'produksi');
+        JerseySublimeStokService::catatUsage($this->idOrder, $this->idTintaSublime, 0.05, 0.05, true, 'produksi');
 
         DB::transaction(function () {
             $order = JerseyOrder::find($this->idOrder);
@@ -148,13 +148,13 @@ class JerseySublimeStokTest extends TestCase
         });
 
         $this->assertEqualsWithDelta(97.0, $this->stok($this->idSublimePaper), 0.0001);
-        $this->assertEqualsWithDelta(9950.0, $this->stok($this->idTintaSublime), 0.0001);
+        $this->assertEqualsWithDelta(9.95, $this->stok($this->idTintaSublime), 0.0001);
         $this->assertEqualsWithDelta(2500.0, $this->saldoAkun('5000'), 0.01); // 1500 + 1000
 
         DB::transaction(fn () => JerseyStokService::kembalikan(JerseyOrder::find($this->idOrder)));
 
         $this->assertEqualsWithDelta(100.0, $this->stok($this->idSublimePaper), 0.0001);
-        $this->assertEqualsWithDelta(10000.0, $this->stok($this->idTintaSublime), 0.0001);
+        $this->assertEqualsWithDelta(10.0, $this->stok($this->idTintaSublime), 0.0001);
         $this->assertSame(1, DB::table('kartu_stok')->where('tipe', 'IN')->where('id_bahan', $this->idSublimePaper)->where('referensi', 'JRS-SUBLIME-1-SUBLIME-KEMBALI')->count());
         $this->assertSame(0, DB::table('jersey_sublime_potong_stok')->where('jersey_order_id', $this->idOrder)->count());
         $this->assertEqualsWithDelta(0.0, $this->saldoAkun('5000'), 0.01);
@@ -207,7 +207,7 @@ class JerseySublimeStokTest extends TestCase
         // kain existing terpotong; sublime tidak karena tidak ada usage
         $this->assertEqualsWithDelta(99.0, $this->stok($this->idKain), 0.0001);
         $this->assertEqualsWithDelta(100.0, $this->stok($this->idSublimePaper), 0.0001);
-        $this->assertEqualsWithDelta(10000.0, $this->stok($this->idTintaSublime), 0.0001);
+        $this->assertEqualsWithDelta(10.0, $this->stok($this->idTintaSublime), 0.0001);
         $this->assertSame(0, DB::table('jersey_sublime_potong_stok')->count());
         $this->assertSame(1, DB::table('jersey_order_potong_stok')->where('id_bahan', $this->idKain)->count());
     }
