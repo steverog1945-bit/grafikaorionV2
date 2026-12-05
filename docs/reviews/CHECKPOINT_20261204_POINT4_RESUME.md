@@ -50,6 +50,19 @@ Tanggal: 2026-12-04 (hari ini). Sesi berikutnya mulai dari sini, **jangan mulai 
 - Baca `docs/reviews/POINT3_BAHAN_AKTUAL_AMAN_V2.md`, `docs/reviews/FLS280_LEBIHAN_PREFILL.md`,
   `docs/reviews/METODE_PEMBAYARAN_SUBMETODE_SYNC.md`, dan `docs/reviews/KOREKSI_METODE_PEMBAYARAN_NOTA.md`.
 
+## Uji silang staging (2026-12-05)
+- Point 3 dibandingkan dengan staging HEAD `fade139d` / commit Point 3 `8bba631a`: service,
+  migrasi, controller, route, dan test **identik secara logika** (beda komentar/whitespace saja).
+- Test staging di DB sintetis terpisah `percetakan_erp_staging_testing` (127.0.0.1:3307):
+  `PemakaianAktualServiceTest` 4/4 (49), `KasSesiTest` 7/7 (50), `Tahap3OutdoorMinTest` 10/10 (56).
+- Satu perbaikan data uji diport ke V2: `KasSesiTest` helper `bayar()` sekarang menulis
+  `status_order = 'Diterima Kasir'` (penyebab kegagalan closing-test sebelumnya). V2 `KasSesiTest`
+  kini **7/7 (50)**. Tidak ada perubahan kode aplikasi.
+- Divergensi di luar Point 3 yang **belum** diubah: V2 masih menguji hard-block 422 minimum order,
+  staging sudah memakai minimum digilir ke baris (paritas erpV3). Perlu keputusan owner; jangan ubah
+  business logic tanpa instruksi.
+- Alur yang diminta owner untuk lanjutan: **uji di staging dulu, baru port ke V2**.
+
 ## Hygiene
 - Untracked pre-existing tidak disentuh & tidak di-commit: `public/grafikaorionV2/` (banyak nested kopi),
   `storage/app/public/profil/*.jpg`, `tools/monitoring-agent/installing.txt`, docs rekonsiliasi/laporan

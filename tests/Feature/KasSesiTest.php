@@ -57,6 +57,11 @@ class KasSesiTest extends TestCase
     {
         $idT = DB::table('transaksi')->insertGetId([
             'nomor_nota' => $nomor, 'tipe_order' => 'Reguler', 'id_konsumen' => $this->idKonsumen, 'id_user_kasir' => $this->kasir->id_user,
+            // Nota historis untuk uji hitung sesi: sudah diterima kasir. Tanpa ini
+            // kolom status_order memakai default 'Menunggu Kasir' dan pagar
+            // closing (antrean masih berisi nota) menolak closing - perilaku
+            // yang benar untuk order nyata, tetapi bukan yang diuji di sini.
+            'status_order' => 'Diterima Kasir',
             'tgl_order' => $waktu, 'total_bayar' => $nominal, 'status_pembayaran' => 'Lunas', 'status_nota' => 'Aktif', 'status_collecting' => 'Belum Diambil',
         ]);
         DB::table('pembayaran_riwayat')->insert(['id_transaksi' => $idT, 'nominal' => $nominal, 'metode' => $metode, 'tgl_bayar' => $waktu]);

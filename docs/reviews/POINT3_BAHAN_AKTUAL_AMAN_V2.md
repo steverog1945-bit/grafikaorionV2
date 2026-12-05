@@ -142,3 +142,45 @@ koreksi dokumentasi berikut.
 - `migrate` produksi tetap **belum** dijalankan dan menjadi kewenangan owner.
   Verifikasi data nyata/nota produksi tetap **NOT TESTED** (tidak ada akses
   `oriondb`/`.env`).
+
+## Uji silang staging 2026-12-05
+Staging acuan: `C:\Users\User\AppData\Local\Temp\opencode\orion-fls280-staging`
+HEAD `fade139d`; implementasi Point 3 ada di commit `8bba631a`.
+
+### Paritas source
+Dibandingkan langsung staging HEAD vs V2 HEAD:
+- `app/Services/PemakaianAktualService.php`: **logika identik**; beda hanya
+  komentar header (staging "PROTOTYPE STAGING"/"HANYA untuk staging" vs V2
+  deskripsi produksi).
+- `database/migrations/2026_12_03_150000_bahan_aktual_produksi.php`: **identik**
+  selain komentar header.
+- `tests/Feature/PemakaianAktualServiceTest.php`: **identik** selain komentar
+  header (ditambah catatan DB sintetis).
+- `ProduksiController` (`simpanBahanAktual`, `pemakaianBersama`,
+  `dataBahanAktual`): **logika identik**; V2 hanya memakai `DB::` yang sudah
+  di-import (staging memakai FQCN) dan komentar yang lebih jelas.
+- `routes/web.php`: tiga route sama persis (beda nomor baris karena komentar).
+
+### Hasil test staging (DB sintetis terpisah `percetakan_erp_staging_testing`, 127.0.0.1:3307)
+- `PemakaianAktualServiceTest` **OK 4/4 (49)**
+- `KasSesiTest` **OK 7/7 (50)**
+- `Tahap3OutdoorMinTest` **OK 10/10 (56)**
+
+### Temuan yang diport ke V2 (test saja)
+`tests/Feature/KasSesiTest.php` helper `bayar()` di staging (commit Point 3)
+menambahkan `status_order => 'Diterima Kasir'`. Tanpa itu, nota historis uji
+masuk hitungan "Antrean Baru" dan pagar `simpanClosing()` menolak closing —
+inilah penyebab satu kegagalan `KasSesiTest` di V2 yang sebelumnya dilaporkan
+"bukan regresi". Setelah diport: **V2 `KasSesiTest` OK 7/7 (50)**.
+**Tidak ada perubahan kode aplikasi/business logic.**
+
+### Divergensi di luar Point 3 (belum diubah)
+`tests/Feature/Tahap3OutdoorMinTest.php`: staging sudah memakai perilaku
+minimum order **digulung ke baris** (paritas erpV3), sedangkan V2 masih
+mengharapkan **hard-block 422** untuk satu item di bawah minimum. Ini
+keputusan bisnis terpisah, bukan Point 3, dan **tidak** diubah tanpa
+instruksi owner.
+
+### Kesimpulan
+Point 3 **tidak memerlukan perubahan fungsional**. Yang perlu diubah hanyalah
+data uji `KasSesiTest` (sudah diport) agar suite V2 jujur hijau.
