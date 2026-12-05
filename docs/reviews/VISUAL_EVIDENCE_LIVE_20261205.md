@@ -18,7 +18,7 @@ hasil generasi), memakai data sintetis di database uji terisolasi.
 | Guard | Skrip demo menolak jika nama DB/host/port tidak cocok |
 | Peran login | Administrator (`demo`), rekan produksi (`rekan`) |
 | Data | Sintetis: 1 order jersey, 2 bahan sublime, 3+1 pesan chat, 50 halaman monitoring |
-| Commit source | `67006517` + perubahan satuan pada commit bukti ini |
+| Commit source | `f200d275` (branch `feat/fls280-finishing-v2`; dasar `67006517`) |
 | Browser | Microsoft Edge terhubung lewat browse/CDP; viewport 1440×900 dan 390×844 (emulasi) |
 
 Tidak ada akses ke `oriondb`, `.env` produksi, `C:\xampp\htdocs\grafikaorion`, sertifikat,
@@ -111,6 +111,7 @@ masuk `kartu_stok`, dan dijurnal tanpa menyentuh logika kain.
 |---|---|
 | Staging `JerseySublimeStokTest` (satuan roll/liter) | **PASS** 4/4, 50 assertion (warning manifest build staging) |
 | V2 `JerseySublimeStokTest` (satuan roll/liter) | **PASS** 4/4, 50 assertion |
+| V2 `JerseyOrderHttpTest` (regresi halaman detail) | **PASS** 15/15, 81 assertion |
 | `php -l` controller/migration | **PASS** |
 | Browser live desktop + mobile | **PASS** (10 PNG di atas) |
 | Migrasi di V2/produksi | **NOT TESTED** — operator |
