@@ -996,8 +996,9 @@ public function riwayat(Request $request)
     // server saat menyimpan (NotaEditService), jadi tombol Edit di daftar dan
     // penolakan saat disimpan tidak bisa berbeda pendapat.
     $transaksis->getCollection()->each(function ($t) {
-        $t->boleh_edit = \App\Services\NotaEditService::penandaRiwayat($t)['boleh'];
-        $t->alasan_edit = \App\Services\NotaEditService::penandaRiwayat($t)['alasan'];
+        $penanda = \App\Services\NotaEditService::penandaRiwayat($t);
+        $t->boleh_edit = $penanda['boleh'];
+        $t->alasan_edit = $penanda['alasan'];
     });
 
     return view('penjualan.riwayat', compact('transaksis', 'from', 'to', 'konsumenTerpilih', 'isAdmin', 'pendingEditCount'));

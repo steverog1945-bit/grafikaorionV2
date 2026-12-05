@@ -130,8 +130,8 @@ Route::middleware(['auth', 'throttle:polling'])->get('/sinyal', [\App\Http\Contr
 
 // Profil: upload/hapus foto profil sendiri (real-time, per pengguna).
 Route::middleware(['auth'])->group(function () {
-    Route::post('/profil/foto', [\App\Http\Controllers\UserController::class, 'uploadFoto'])->name('profil.foto.upload');
-    Route::delete('/profil/foto', [\App\Http\Controllers\UserController::class, 'hapusFoto'])->name('profil.foto.hapus');
+    Route::post('/profil/foto', [\App\Http\Controllers\UserController::class, 'uploadFoto'])->name('profil.foto.upload')->middleware('throttle:10,1');
+    Route::delete('/profil/foto', [\App\Http\Controllers\UserController::class, 'hapusFoto'])->name('profil.foto.hapus')->middleware('throttle:10,1');
 });
 
 /*

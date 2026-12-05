@@ -16,4 +16,8 @@
 
 return [
     'enabled' => (bool) env('MONITORING_CETAK_AGENT_ENABLED', false),
+
+    // Event cetak lebih lama dari ini dihapus terjadwal (monitoring-cetak:bersihkan). Tanpa retensi,
+    // tabel monitoring_events tumbuh tanpa batas (event per halaman/progres dari tiap mesin).
+    'retensi_hari' => (int) env('MONITORING_CETAK_RETENSI_HARI', 90),
 ];

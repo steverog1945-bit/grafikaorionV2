@@ -4,6 +4,9 @@
 return [
     'mysqldump_path' => env('MYSQLDUMP_PATH', 'mysqldump'),
 
+    // Batas waktu mysqldump (detik). Database ratusan ribu nota butuh jauh lebih dari 5 menit.
+    'timeout' => (int) env('BACKUP_TIMEOUT_DETIK', 3600),
+
     'disk_path' => storage_path('app/backups'),
 
     // Hardening P2-2: salinan KEDUA di luar server (syarat deploy yang

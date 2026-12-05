@@ -26,11 +26,29 @@ return new class extends Migration
                 ->update(['id_unique' => (string) Str::uuid()]);
         }
 
-        // 3. Pastikan TIDAK ADA konsumen ganda tersisa. Di database ini
-        //    HANYA ada 1 pasangan nama+telepon duplikat: "Yanuar" (id 24 &
-        //    25), tanpa referensi FK atau transaksi. Owner 2026-11-11:
-        //    "Guard by nama+telepon, bukan nama saja". Hapus id 25 dulu.
-        DB::table('konsumen')->where('id_konsumen', 25)->delete();
+        // 3. Singkirkan konsumen ganda (nama+telepon sama setelah normalisasi) SEBELUM unique dipasang.
+        //    Sebelumnya baris ini menghapus id_konsumen = 25 secara paksa (ID spesifik database lama),
+        //    sehingga di database lain - instalasi baru, staging, hasil restore - ia bisa menghapus
+        //    konsumen NYATA yang bukan duplikat. Sekarang hanya duplikat sungguhan yang dihapus, dan
+        //    hanya yang TIDAK dirujuk tabel mana pun; duplikat yang sudah punya data menghentikan
+        //    migrasi dengan pesan jelas agar digabung manual.
+        $duplikat = DB::select(
+            'SELECT k.id_konsumen, k.nama_konsumen FROM konsumen k
+             JOIN (SELECT LOWER(TRIM(nama_konsumen)) n, TRIM(telepon) t, MIN(id_konsumen) keep_id
+                   FROM konsumen GROUP BY n, t HAVING COUNT(*) > 1) d
+               ON LOWER(TRIM(k.nama_konsumen)) = d.n AND TRIM(k.telepon) = d.t
+             WHERE k.id_konsumen <> d.keep_id'
+        );
+        foreach ($duplikat as $d) {
+            try {
+                DB::table('konsumen')->where('id_konsumen', $d->id_konsumen)->delete();
+            } catch (\Throwable $e) {
+                throw new \RuntimeException(
+                    "Konsumen ganda #{$d->id_konsumen} ({$d->nama_konsumen}) sudah dirujuk data lain dan tidak dihapus otomatis. "
+                    . 'Gabungkan manual ke konsumen yang sama, lalu jalankan migrasi lagi.'
+                );
+            }
+        }
 
         // 4. Kunci: id_unique tidak boleh NULL; unique pair (nama_norm,
         //    telp_norm); unique id_unique.
@@ -43,6 +61,7 @@ return new class extends Migration
             $table->char('id_unique', 36)->nullable(false)->change();
             $table->unique('id_unique', 'uq_konsumen_id_unique');
         });
+        DB::statement('ALTER TABLE konsumen MODIFY id_unique CHAR(36) NOT NULL DEFAULT (UUID())');
     }
 
     public function down(): void

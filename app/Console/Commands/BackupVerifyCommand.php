@@ -10,7 +10,7 @@ use Illuminate\Console\Command;
  * dengan log, dan dump berisi struktur tabel inti (transaksi, bahan_baku,
  * users). BUKAN restore penuh - hanya bukti backup tidak kosong/rusak.
  *
- * Diport dari erpV3 (2026-11-13). Untuk backup JLA1 terenkripsi, file
+ * Diport dari erpV3 (2026-11-13). Untuk backup JLA1/JLA2 terenkripsi, file
  * didekripsi di memori hanya untuk pembacaan sekilas; tidak ada file
  * plain yang ditulis ke disk.
  */

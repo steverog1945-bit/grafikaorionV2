@@ -505,11 +505,15 @@ Hasilnya harus tercatat "Sukses" di menu Backup aplikasi.
 **Uji restore (wajib sekali sebelum GO, di server uji — bukan di database produksi):**
 
 ```bash
-# 1. Pastikan berkas backup terenkripsi diawali "JLA1".
+# 1. Pastikan berkas backup terenkripsi diawali "JLA1" (format lama) atau
+#    "JLA2" (format streaming per potongan, versi terbaru).
 head -c 4 storage/app/backups/daily/<berkas>.sql* ; echo
 
 # 2. Dekripsi memakai BACKUP_ENCRYPTION_KEY dari password manager (AES-256-GCM),
 #    impor ke database uji kosong, lalu buka aplikasi dan periksa jumlah nota.
+#    JLA1 = satu blok IV(12)+tag(16)+ciphertext. JLA2 = rangkaian potongan
+#    4 MB: IV(12)+tag(16)+panjang(4)+ciphertext; AAD tiap potongan = nomor urut
+#    big-endian. Gunakan BackupService::dekripsiBerkas() untuk JLA2.
 ```
 
 Tanpa uji restore, keberhasilan "Sukses" di menu Backup belum membuktikan data dapat dipulihkan.

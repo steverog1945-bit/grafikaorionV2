@@ -43,7 +43,10 @@ class LacakNotaController extends Controller
         // bisa muncul lagi bila nota lama dibatalkan lalu dibuat ulang).
         $kandidat = DB::table('transaksi')
             ->join('konsumen', 'konsumen.id_konsumen', '=', 'transaksi.id_konsumen')
-            ->whereRaw('LOWER(TRIM(transaksi.nomor_nota)) = ?', [strtolower(trim((string) $data['nomor_nota']))])
+            // Kolom nomor_nota memakai collation *_ci (tak peka huruf besar/kecil): pembandingan langsung
+            // sudah cukup dan MEMAKAI index. Sebelumnya LOWER(TRIM(kolom)) memaksa pemindaian seluruh
+            // tabel (~840 ms per permintaan pada 1 juta nota) pada halaman PUBLIK tanpa login.
+            ->where('transaksi.nomor_nota', trim((string) $data['nomor_nota']))
             ->orderByDesc('transaksi.id_transaksi')
             ->limit(5)
             ->get([

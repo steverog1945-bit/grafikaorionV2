@@ -358,9 +358,17 @@ class SpkController extends Controller
         // §9: guard transisi SPK dari Pending ke Antre/Batal.
         \App\Services\StatusTransitionGuard::validateStatusSpk((string) $detail->status_spk, $statusBaru);
 
-        DB::table('transaksi_detail')->where('id_detail', $id)->update([
-            'status_spk' => $statusBaru,
-        ]);
+        // Perubahan bersyarat: hanya bila item MASIH Pending saat ditulis. Pemeriksaan di atas dan UPDATE
+        // ini tidak atomik; tanpa syarat, dua operator yang menekan tombol bersamaan saling menimpa
+        // (satu 'antre', satu 'batal') dan hasil akhirnya ditentukan siapa yang menulis terakhir.
+        $diubah = DB::table('transaksi_detail')
+            ->where('id_detail', $id)
+            ->where('status_spk', 'Pending')
+            ->update(['status_spk' => $statusBaru]);
+
+        if ($diubah === 0) {
+            return back()->with('error', 'Item ini baru saja diproses pengguna lain. Muat ulang halaman untuk melihat status terbaru.');
+        }
 
         $pesan = $tindakan === 'antre'
             ? 'Item dikembalikan ke antrian SPK.'
