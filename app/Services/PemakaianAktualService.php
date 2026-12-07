@@ -91,6 +91,11 @@ class PemakaianAktualService
                     continue;
                 }
                 $qty = max(0.0, (float) ($b['qty'] ?? $b['qty_aktual'] ?? 0));
+                // Tolak nilai non-finite (mis. string "1e999" -> INF) yang lolos
+                // numeric tetapi akan merusak kolom decimal.
+                if (! is_finite($qty)) {
+                    throw new \RuntimeException('Qty pemakaian aktual tidak valid (terlalu besar).');
+                }
                 $baru[$idBahan] = ($baru[$idBahan] ?? 0.0) + $qty;
             }
 
@@ -216,7 +221,7 @@ class PemakaianAktualService
      */
     public static function pemakaianBersama(int $idBahan, float $qty, string $keterangan, ?int $idDetail = null, ?int $idUser = null): array
     {
-        if ($qty <= 0) {
+        if (! is_finite($qty) || $qty <= 0) {
             throw new \RuntimeException('Qty pemakaian harus lebih dari 0.');
         }
         $idUser ??= Auth::id();
@@ -235,20 +240,25 @@ class PemakaianAktualService
         $nilaiKonversi = (float) ($bahan->nilai_konversi ?? 1);
         // Qty input diisi dalam satuan HITUNG kecuali operator memilih satuan stok;
         // prototipe ini meminta satuan stok agar tidak ambigu.
-        $biaya = DB::transaction(function () use ($idBahan, $qty, $keterangan, $referensi, $idUser, $idDetail) {
-            return StokKeluarService::keluarkan($idBahan, $qty, $referensi, $keterangan);
+        //
+        // Stok + kartu_stok (StokKeluarService) DAN audit log ditulis dalam SATU
+        // transaksi: sebelumnya audit dipanggil setelah transaksi stok commit,
+        // sehingga kegagalan audit membuat operator melihat error padahal stok
+        // sudah berubah. Audit ikut rollback = stok & jejak audit selalu konsisten.
+        return DB::transaction(function () use ($idBahan, $qty, $keterangan, $referensi, $idUser, $idDetail, $nilaiKonversi) {
+            $biaya = StokKeluarService::keluarkan($idBahan, $qty, $referensi, $keterangan);
+
+            \App\Services\AuditLogger::log(
+                'created',
+                'bahan_baku',
+                $idBahan,
+                null,
+                ['qty' => $qty, 'id_detail' => $idDetail, 'keterangan' => $keterangan, 'referensi' => $referensi],
+                "Pemakaian bahan bersama {$qty}"
+            );
+
+            return ['id_bahan' => $idBahan, 'qty' => $qty, 'referensi' => $referensi, 'biaya' => $biaya, 'nilai_konversi' => $nilaiKonversi];
         });
-
-        \App\Services\AuditLogger::log(
-            'created',
-            'bahan_baku',
-            $idBahan,
-            null,
-            ['qty' => $qty, 'id_detail' => $idDetail, 'keterangan' => $keterangan, 'referensi' => $referensi],
-            "Pemakaian bahan bersama {$qty}"
-        );
-
-        return ['id_bahan' => $idBahan, 'qty' => $qty, 'referensi' => $referensi, 'biaya' => $biaya, 'nilai_konversi' => $nilaiKonversi];
     }
 
 }
