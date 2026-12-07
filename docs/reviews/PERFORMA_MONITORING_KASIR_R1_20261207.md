@@ -78,3 +78,43 @@ Pilihan lanjutan (butuh keputusan owner):
 - Angka dari data sintetis; distribusi produksi (termasuk baris lama `updated_at` NULL) belum diukur.
 - Beban paralel/multi-user, cache dingin, dan rencana eksekusi MySQL 8 **NOT TESTED**.
 - Verifikasi UI tetap render HTML server + tes otomatis, bukan tangkapan layar browser.
+
+## Verifikasi ulang 7 Desember 2026 (pertanyaan owner: apakah klaim bertahan?)
+
+Pengukuran diulang 3x pada DB yang sama (1.108.998 transaksi; 1.000.000 cocok
+`status_order='Diterima Kasir' AND status_nota<>'Dibatalkan'`), semua query
+memakai `SQL_NO_CACHE`, dijalankan lewat `mysql.exe` port 3307.
+
+| Uji | 3 kali jalan |
+| --- | --- |
+| 20 id halaman (tanpa filter tambahan) | 0,035 / 0,018 / 0,016 s |
+| 20 baris tampilan (`FIELD()` join) | 0,021 / 0,018 / 0,018 s |
+| Filter default (Belum Bayar/DP) | 0,016 / 0,014 / 0,014 s |
+| Filter `Lunas` (1/3 data cocok) | 0,014 / 0,014 / 0,014 s |
+| Filter jarang `total_bayar > 5 jt` (0 baris cocok) | 3,09 / 3,43 / 3,59 s |
+| Halaman dalam `OFFSET 500000` | 53,0 (dingin) / 3,56 s |
+| Query hitung paginasi (`t-default-count`) | 20,3 / 17,5 / 20,5 s |
+| Query hitung via kolom salinan `total_terbayar` + indeks (percobaan) | 0,48 s |
+
+`EXPLAIN` query 20 id tetap memakai `transaksi_updated_at_index` (perkiraan 40
+baris, `Using where`); urutan 20 id teratas **identik** dengan rumus lama
+`ORDER BY COALESCE(updated_at, tgl_order)` (SHA-256 sama, `updated_at` NULL = 0
+baris).
+
+Kesimpulan jujur:
+
+- Bagian baris (langkah 2 dan 3) **stabil** di 0,02-0,05 s; klaim itu bertahan.
+- Total per halaman **bukan** 12-14 s seperti catatan pertama, melainkan
+  **17,5-20,5 s** pada pengukuran berulang - seluruhnya dari `COUNT(*)`.
+  Angka lama kemungkinan diambil saat buffer pool masih hangat.
+- Klaim "monitoring cepat" **belum berlaku untuk pengguna**: halaman masih
+  menunggu ~18-20 s sebelum tampil.
+- Dua kondisi yang mematahkan keuntungan langkah 2: filter yang sangat jarang
+  cocok (pemindaian indeks sampai habis, 3-4 s) dan lompat ke halaman sangat
+  dalam (OFFSET besar, 3,5-53 s). Keduanya tidak terjadi pada pemakaian normal
+  (halaman 1-2, filter default), tetapi harus dicatat.
+- Jalan keluar termurah yang terbukti: pakai kolom `transaksi.total_terbayar`
+  (sudah ada, dijaga `TerbayarSinkron` + `AuditIntegritasCommand`) untuk
+  hitungan/filter, dengan indeks `(status_order, status_nota, total_terbayar,
+  total_bayar)` -> 0,48 s. Perlu keputusan owner karena menyentuh jalur
+  hitung status, bukan sekadar UI.
