@@ -232,12 +232,13 @@ class KasirController extends Controller
         // menampilkan metode pembayarannya (Tunai/Transfer/Debit/Deposit) di
         // bawah status. Tanpa daftar ini, form hanya tahu totalnya sehingga
         // metode yang mana tidak bisa ditampilkan.
-        $penerimaan = DB::table('pembayaran_riwayat')
-            ->where('id_transaksi', $id)
-            ->whereNull('voided_at')
-            ->orderBy('tgl_bayar')
-            ->orderBy('id_pembayaran')
-            ->select('nominal', 'metode', 'tgl_bayar', 'kembalian')
+        $penerimaan = DB::table('pembayaran_riwayat as p')
+            ->leftJoin('bank_perusahaan as b', 'b.id_bank', '=', 'p.id_bank')
+            ->where('p.id_transaksi', $id)
+            ->whereNull('p.voided_at')
+            ->orderBy('p.tgl_bayar')
+            ->orderBy('p.id_pembayaran')
+            ->select('p.nominal', 'p.metode', 'p.tgl_bayar', 'p.kembalian', 'p.id_bank', 'b.nama_bank')
             ->get();
 
         // Status memakai aturan yang sama dengan seluruh halaman lain (lihat
@@ -250,6 +251,24 @@ class KasirController extends Controller
         $banks = DB::table('bank_perusahaan')->orderBy('nama_bank')->get();
         $saldoDeposit = KonsumenDepositController::saldoUntuk($transaksi->id_konsumen);
 
+        // Metode uang yang SUDAH diterima ditampilkan apa adanya. Sebelumnya
+        // form selalu memulai dengan radio "Tunai" tercentang, sehingga nota
+        // yang pelunasannya lewat Transfer (sudah benar di kelola kas) terlihat
+        // "terkunci Tunai" saat dibuka kembali - terutama karena fieldset nota
+        // lunas dinonaktifkan. Untuk nota lunas, pilihan awal mengikuti metode
+        // pembayaran terakhir; nota yang belum lunas tidak diubah (tetap
+        // Tunai) supaya input pembayaran berikutnya tidak terpilih otomatis.
+        $metodeTercatat       = $penerimaan->pluck('metode')->unique()->values();
+        $labelMetodeTercatat  = $penerimaan
+            ->map(fn ($p) => $p->metode === 'Transfer' && !empty($p->nama_bank) ? 'Transfer ' . $p->nama_bank : $p->metode)
+            ->unique()->join(', ');
+        $metodeAwal           = ($notaSudahLunas && $metodeTercatat->isNotEmpty())
+            ? (string) $penerimaan->last()->metode
+            : 'Tunai';
+        $bankAwal             = ($notaSudahLunas && $metodeAwal === 'Transfer' && $penerimaan->last()->id_bank)
+            ? (int) $penerimaan->last()->id_bank
+            : null;
+
         // Konsumen ini PERNAH setor deposit tapi saldoDeposit sekarang 0 -
         // dibedakan dari "memang tidak pernah punya deposit sama sekali",
         // supaya kasir dapat keterangan jelas kenapa opsi Deposit tidak bisa
@@ -260,7 +279,7 @@ class KasirController extends Controller
             ->where('tipe', 'Setoran')
             ->exists();
 
-        return view('kasir.form_pembayaran', compact('transaksi', 'items', 'totalTerbayar', 'sisaTagihan', 'banks', 'saldoDeposit', 'depositSudahHabis', 'penerimaan', 'statusPembayaran', 'notaSudahLunas'));
+        return view('kasir.form_pembayaran', compact('transaksi', 'items', 'totalTerbayar', 'sisaTagihan', 'banks', 'saldoDeposit', 'depositSudahHabis', 'penerimaan', 'statusPembayaran', 'notaSudahLunas', 'labelMetodeTercatat', 'metodeAwal', 'bankAwal'));
     }
 
     /**

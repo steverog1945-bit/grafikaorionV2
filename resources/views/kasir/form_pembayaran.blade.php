@@ -181,21 +181,21 @@
                             <label class="block text-[11px] font-medium text-slate-400 mb-2.5">Metode Pembayaran</label>
                             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                                 <label class="metode-bayar-option relative flex items-center justify-center gap-2 py-3 rounded-2xl border border-indigo-500 bg-indigo-50 text-indigo-700 font-medium text-xs cursor-pointer transition-all">
-                                    <input type="radio" name="metode_pembayaran" id="metode-tunai" value="Tunai" class="sr-only" checked onchange="onMetodePembayaranChange()">
+                                    <input type="radio" name="metode_pembayaran" id="metode-tunai" value="Tunai" class="sr-only" @checked($metodeAwal === 'Tunai') onchange="onMetodePembayaranChange()">
                                     <i class="fas fa-money-bill-wave"></i> Tunai
                                 </label>
                                 <label class="metode-bayar-option relative flex items-center justify-center gap-2 py-3 rounded-2xl border border-slate-100 text-slate-400 font-medium text-xs cursor-pointer transition-all hover:border-slate-200">
-                                    <input type="radio" name="metode_pembayaran" value="Debit" class="sr-only" onchange="onMetodePembayaranChange()">
+                                    <input type="radio" name="metode_pembayaran" value="Debit" class="sr-only" @checked($metodeAwal === 'Debit') onchange="onMetodePembayaranChange()">
                                     <i class="fas fa-credit-card"></i> Debit
                                 </label>
                                 <label id="metode-transfer-qris" class="metode-bayar-option relative flex items-center justify-center gap-2 py-3 rounded-2xl border border-slate-100 text-slate-400 font-medium text-xs cursor-pointer transition-all hover:border-slate-200">
                                     {{-- QRIS & Transfer SATU opsi metode (permintaan owner): kasir tidak memilih dua tombol berbeda; sub-pilihannya (transfer bank / QRIS) ditentukan di dalam wrapper-bank lewat toggle Transfer | QRIS. Nilai radio ini DIPINDAHKAN oleh JS ke 'Transfer' atau 'QRIS BRI' supaya kontrak server (validasi, jurnal, rekap) tidak berubah sama sekali. --}}
-                                    <input type="radio" name="metode_pembayaran" id="metode-transfer" value="Transfer" class="sr-only" onchange="onMetodePembayaranChange()">
+                                    <input type="radio" name="metode_pembayaran" id="metode-transfer" value="{{ $metodeAwal === 'QRIS BRI' ? 'QRIS BRI' : 'Transfer' }}" class="sr-only" @checked(in_array($metodeAwal, ['Transfer', 'QRIS BRI'], true)) onchange="onMetodePembayaranChange()">
                                     <i class="fas fa-building-columns"></i> Transfer / QRIS
                                 </label>
                                 <label class="metode-bayar-option relative flex items-center justify-center gap-2 py-3 rounded-2xl border border-slate-100 text-slate-400 font-medium text-xs cursor-pointer transition-all hover:border-slate-200 {{ $saldoDeposit <= 0 ? 'opacity-40 cursor-not-allowed' : '' }}"
                                     title="{{ $saldoDeposit > 0 ? '' : ($depositSudahHabis ? 'Deposit konsumen ini sudah habis terpakai, tidak bisa dipakai lagi.' : 'Konsumen ini belum pernah setor deposit.') }}">
-                                    <input type="radio" name="metode_pembayaran" value="Deposit" class="sr-only" {{ $saldoDeposit <= 0 ? 'disabled' : '' }} onchange="onMetodePembayaranChange()">
+                                    <input type="radio" name="metode_pembayaran" value="Deposit" class="sr-only" {{ $saldoDeposit <= 0 ? 'disabled' : '' }} @checked($metodeAwal === 'Deposit') onchange="onMetodePembayaranChange()">
                                     <i class="fas fa-wallet"></i> Deposit
                                 </label>
                             </div>
@@ -229,7 +229,7 @@
                                 Belum ada rekening terdaftar di Master Bank. Transfer belum bisa dicatat - tambahkan rekening dulu lewat menu Master Bank, atau pilih QRIS.
                             </div>
                         @else
-                        <input type="hidden" name="id_bank" id="input-bank" value="">
+                        <input type="hidden" name="id_bank" id="input-bank" value="{{ $bankAwal ?? '' }}">
                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-w-[480px]" role="radiogroup" aria-label="Pilih rekening tujuan transfer">
                             @foreach($banks as $b)
                             @php
@@ -249,7 +249,7 @@
                                  nama pemilik, stempel DEBIT. Warna menirukan
                                  paruh atas kartu masing-masing bank (bukan
                                  merek resmi). Style di resources/css/bank-card.css. --}}
-                            <button type="button" class="bank-atm-card bank-{{ $kelasBank }}" data-bank-id="{{ $b->id_bank }}" aria-pressed="false" title="{{ $b->nama_bank }} - {{ $b->nomor_rekening }}">
+                            <button type="button" class="bank-atm-card bank-{{ $kelasBank }}{{ $bankAwal && (int) $bankAwal === (int) $b->id_bank ? ' bank-atm-active' : '' }}" data-bank-id="{{ $b->id_bank }}" aria-pressed="{{ $bankAwal && (int) $bankAwal === (int) $b->id_bank ? 'true' : 'false' }}" title="{{ $b->nama_bank }} - {{ $b->nomor_rekening }}">
                                 <span class="bank-atm-sheen"></span>
                                 <span class="bank-atm-head">
                                     <span class="bank-atm-bank">{{ $b->nama_bank }}</span>
@@ -388,14 +388,33 @@
                         <span id="label-selisih" class="block text-[11px] text-slate-400 mt-2">Kalkulasi</span>
                         <div id="display-selisih" class="text-xl font-medium text-slate-700">Rp 0</div>
 
-                        {{-- Metode pembayaran ikut ditampilkan di sini. Keterangan
-                             "sudah bayar" tanpa metode tidak bisa dipakai saat
-                             rekonsiliasi uang laci, jadi kasir harus bisa melihat
-                             uang nota ini masuk lewat Tunai, Transfer atau QRIS BRI. --}}
+                        {{-- Metode pembayaran yang SUDAH diterima ditampilkan apa
+                             adanya (bukan radio yang sedang dipilih), karena
+                             keterangan "sudah bayar" tanpa metode tidak bisa
+                             dipakai saat rekonsiliasi uang laci - mis. nota yang
+                             pelunasannya lewat Transfer tidak boleh terbaca
+                             "Tunai" hanya karena Tunai adalah pilihan awal. --}}
                         <div class="flex justify-between items-center mt-3 pt-3 border-t border-indigo-100/60">
                             <span class="text-[11px] font-medium text-slate-400">Metode</span>
-                            <span id="metode-label" class="text-[11px] font-medium text-slate-600">-</span>
+                            <span id="metode-label" class="text-[11px] font-medium text-slate-600">{{ $labelMetodeTercatat ?: '-' }}</span>
                         </div>
+
+                        @if($penerimaan->isNotEmpty())
+                        <div class="mt-3 pt-3 border-t border-indigo-100/60">
+                            <p class="text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-2">Pembayaran Tercatat</p>
+                            <ul class="space-y-2">
+                                @foreach($penerimaan as $bayar)
+                                <li class="flex items-start justify-between gap-3 text-[11px]">
+                                    <span class="text-slate-500 min-w-0">
+                                        <span class="font-medium text-slate-600">{{ $bayar->metode }}{{ $bayar->metode === 'Transfer' && $bayar->nama_bank ? ' ' . $bayar->nama_bank : '' }}</span>
+                                        <span class="block text-[10px] text-slate-400">{{ \Carbon\Carbon::parse($bayar->tgl_bayar)->translatedFormat('d M Y, H:i') }}</span>
+                                    </span>
+                                    <span class="font-medium text-slate-700 whitespace-nowrap">Rp {{ number_format((float) $bayar->nominal, 0, ',', '.') }}</span>
+                                </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                        @endif
                     </div>
 
                     <div class="mt-4 flex items-center gap-2">
@@ -625,10 +644,13 @@
 
         // Metode pembayaran ikut ditampilkan di bawah status, karena keterangan
         // "sudah bayar" tanpa metode tidak bisa dipakai saat rekonsiliasi laci.
+        // Metode pembayaran yang ditampilkan adalah metode uang yang SUDAH
+        // diterima (dari server), bukan radio yang sedang dipilih. Nota yang
+        // pelunasannya lewat Transfer karena itu tidak lagi terbaca "Tunai".
         const metodeTerpakai = [...document.querySelectorAll('[name="metode_pembayaran"]:checked, select[name="metode_pembayaran"]')]
             .map(el => el.value).filter(Boolean);
         if (metodeLabel) {
-            metodeLabel.innerText = metodeTerpakai.length ? metodeTerpakai.join(', ') : '-';
+            metodeLabel.innerText = labelMetodeTercatat || '-';
         }
 
         if (notaSudahLunas) {
@@ -793,6 +815,7 @@
     }
 
     const saldoDepositTersedia = {{ (float) $saldoDeposit }};
+    const labelMetodeTercatat = @json($labelMetodeTercatat);
 
     function getMetodePembayaran() {
         var _mp = document.querySelector('input[name="metode_pembayaran"]:checked');
@@ -1165,6 +1188,12 @@
         reconcileSemuaBiayaCetak();
         calculateInvoice();
         toggleBankField();
+        // Sinkronkan gaya pill dengan pilihan awal dari server (nota lunas
+        // memakai metode pembayaran terakhir, mis. Transfer/QRIS - bukan Tunai).
+        onMetodePembayaranChange();
+        @if($notaSudahLunas && $metodeAwal === 'QRIS BRI')
+        pilihSubMetode('qris');
+        @endif
         autoTerapkanDeposit();
 
         // P0-4: cegah submit ganda tombol bayar (dobel pencatatan pembayaran
