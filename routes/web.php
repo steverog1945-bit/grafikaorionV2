@@ -696,6 +696,11 @@ Route::match(['post', 'patch'], '/pembelian-bahan/pelunasan/{id}', [PembelianBah
     Route::get('/collecting/cek-antrian-baru', [CollectingController::class, 'cekAntrianBaru'])->middleware('throttle:polling')->name('collecting.cek-antrian-baru');
 
     Route::get('/laporan/order', [LaporanController::class, 'order'])->name('laporan.order');
+    // Laporan Pemasukan (Cash / Transfer + QRIS / Debit) + Laporan
+    // Pengeluaran (hanya pengeluaran kas tak terduga; setoran/pengurangan
+    // laci saat closing dikecualikan).
+    Route::get('/laporan/pemasukan', [LaporanController::class, 'pemasukan'])->name('laporan.pemasukan');
+    Route::get('/laporan/pengeluaran', [LaporanController::class, 'pengeluaran'])->name('laporan.pengeluaran');
     // Kebocoran Tagihan: temuan rekonsiliasi berkas-vs-nota lintas nota (read-only, owner).
     Route::get('/laporan/kebocoran-tagihan', [LaporanController::class, 'kebocoranTagihan'])->name('laporan.kebocoran-tagihan');
     Route::get('/laporan/produksi', [LaporanController::class, 'produksi'])->name('laporan.produksi');

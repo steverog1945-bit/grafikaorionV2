@@ -1084,4 +1084,115 @@ class LaporanController extends Controller
             'breakdownDivisi', 'mesinList', 'tglDari', 'tglSampai'
         ));
     }
+
+    /**
+     * Laporan Pemasukan - pembayaran penjualan per hari, dipecah
+     * Cash / Transfer + QRIS / Debit.
+     *
+     * Sumber: `pembayaran_riwayat` (bukan `kas_manual`, bukan saldo laci
+     * closing). Baris void dan nota dibatalkan tidak dihitung. `Deposit`
+     * (uang yang sudah diterima lebih dulu) sengaja dikecualikan: ini
+     * melunasi nota dari saldo deposit konsumen, bukan pemasukan baru.
+     * Transfer + QRIS BRI satu kategori; Debit tetap terpisah. Cash = Tunai.
+     */
+    public function pemasukan(Request $request)
+    {
+        [$tglDari, $tglSampai] = \App\Support\RentangTanggal::dariRequest(
+            $request, now()->format('Y-m-d'), now()->format('Y-m-d'), 'tgl_dari', 'tgl_sampai'
+        );
+
+        $query = DB::table('pembayaran_riwayat as p')
+            ->join('transaksi as t', 't.id_transaksi', '=', 'p.id_transaksi')
+            ->whereNull('p.voided_at')
+            ->whereRaw("COALESCE(t.status_nota, 'Aktif') <> 'Dibatalkan'")
+            ->whereIn('p.metode', ['Tunai', 'Transfer', 'QRIS BRI', 'Debit'])
+            ->where('p.tgl_bayar', '>=', $tglDari . ' 00:00:00')
+            ->where('p.tgl_bayar', '<', \Carbon\Carbon::parse($tglSampai)->addDay()->format('Y-m-d') . ' 00:00:00');
+
+        $kolomKategori = [
+            'cash' => "SUM(CASE WHEN p.metode = 'Tunai' THEN p.nominal ELSE 0 END)",
+            'transfer_qris' => "SUM(CASE WHEN p.metode IN ('Transfer','QRIS BRI') THEN p.nominal ELSE 0 END)",
+            'debit' => "SUM(CASE WHEN p.metode = 'Debit' THEN p.nominal ELSE 0 END)",
+        ];
+
+        $harianQuery = clone $query;
+        $harian = $harianQuery
+            ->selectRaw('DATE(p.tgl_bayar) as tanggal')
+            ->selectRaw($kolomKategori['cash'] . ' as cash')
+            ->selectRaw($kolomKategori['transfer_qris'] . ' as transfer_qris')
+            ->selectRaw($kolomKategori['debit'] . ' as debit')
+            ->selectRaw('SUM(p.nominal) as total')
+            ->groupByRaw('DATE(p.tgl_bayar)')
+            ->orderByRaw('DATE(p.tgl_bayar) ASC')
+            ->get();
+
+        $totalCash = (clone $query)->where('p.metode', 'Tunai')->sum('p.nominal');
+        $totalTransferQris = (clone $query)->whereIn('p.metode', ['Transfer', 'QRIS BRI'])->sum('p.nominal');
+        $totalDebit = (clone $query)->where('p.metode', 'Debit')->sum('p.nominal');
+        $totalPemasukan = $totalCash + $totalTransferQris + $totalDebit;
+
+        return view('laporan.pemasukan', compact(
+            'harian', 'totalCash', 'totalTransferQris', 'totalDebit', 'totalPemasukan',
+            'tglDari', 'tglSampai'
+        ));
+    }
+
+    /**
+     * Laporan Pengeluaran - HANYA pengeluaran kas tak terduga
+     * (`kas_manual` status Keluar yang dicatat lewat Kas Tidak Terduga,
+     * penanda jurnal `KAS-MANUAL-{id}`).
+     *
+     * Sengaja dikecualikan: kas_manual Keluar dari closing untuk
+     * setoran/pengurangan laci ("Setoran closing (modal laci)...",
+     * KAS-SETORAN-...), setoran/pengembalian deposit konsumen, Kas Kecil,
+     * pembayaran hutang, koreksi, dan `kas_manual` Masuk. Kas kurang
+     * (`kas_harian.selisih < 0`) pun tidak termasuk: scope ini khusus
+     * pengeluaran kas tak terduga.
+     */
+    public function pengeluaran(Request $request)
+    {
+        [$tglDari, $tglSampai] = \App\Support\RentangTanggal::dariRequest(
+            $request, now()->format('Y-m-d'), now()->format('Y-m-d'), 'tgl_dari', 'tgl_sampai'
+        );
+
+        $query = DB::table('kas_manual as m')
+            ->leftJoin('users', 'users.id_user', '=', 'm.id_user')
+            ->leftJoin('karyawan', 'users.id_karyawan', '=', 'karyawan.id_karyawan')
+            ->where('m.status', 'Keluar')
+            ->where('m.waktu', '>=', $tglDari . ' 00:00:00')
+            ->where('m.waktu', '<', \Carbon\Carbon::parse($tglSampai)->addDay()->format('Y-m-d') . ' 00:00:00')
+            ->whereRaw("COALESCE(m.keterangan, '') NOT LIKE 'Setoran closing (modal laci)%'")
+            ->whereRaw("COALESCE(m.keterangan, '') NOT LIKE 'Setoran closing%'")
+            ->whereRaw("COALESCE(m.keterangan, '') NOT LIKE 'Setoran modal laci%'")
+            // Setoran/pengembalian deposit konsumen (dana konsumen, bukan
+            // pengeluaran kas tak terduga); di produksi tidak memakai
+            // KAS-MANUAL-, tetapi tetap dikecualikan tegas.
+            ->whereRaw("COALESCE(m.keterangan, '') NOT LIKE 'Setoran deposit%'")
+            ->whereRaw("COALESCE(m.keterangan, '') NOT LIKE 'Pengembalian deposit%'")
+            // Hanya baris Kas Tidak Terduga, dikenali dari jurnal
+            // KAS-MANUAL-{id_kas_manual}; kas_manual Keluar dari
+            // KonsumenDeposit / closing / sumber lain tidak ikut.
+            ->whereExists(function ($j) {
+                $j->select(DB::raw('1'))
+                    ->from('jurnal_umum')
+                    ->whereNull('jurnal_umum.deleted_at')
+                    ->whereRaw("jurnal_umum.no_referensi = CONCAT('KAS-MANUAL-', m.id_kas_manual)");
+            });
+
+        $totalPengeluaran = (clone $query)->sum('m.nominal');
+        $jumlahPengeluaran = (clone $query)->count();
+
+        $data = (clone $query)
+            ->select(
+                'm.*',
+                DB::raw('COALESCE(karyawan.nama_karyawan, users.username) as nama_user')
+            )
+            ->orderByDesc('m.waktu')
+            ->paginate($this->perHalamanLaporan())
+            ->withQueryString();
+
+        return view('laporan.pengeluaran', compact(
+            'data', 'totalPengeluaran', 'jumlahPengeluaran', 'tglDari', 'tglSampai'
+        ));
+    }
 }

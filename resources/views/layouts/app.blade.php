@@ -1266,8 +1266,9 @@
         // ini - kalau suatu role cuma dikasih akses id_menu 47 saja, header
         // "Laporan" tidak pernah muncul padahal link HPP-nya sendiri tetap
         // render (yatim tanpa header). Ditambahkan di sini.
-        $grpLaporanVisible = $cekAkses(25) || $cekAkses(26) || $cekAkses(29) || $cekAkses(40) || $cekAkses(43) || $cekAkses(44) || $cekAkses(46) || $cekAkses(47) || $cekAkses(65) || $cekAkses(60);
+        $grpLaporanVisible = $cekAkses(25) || $cekAkses(26) || $cekAkses(29) || $cekAkses(40) || $cekAkses(43) || $cekAkses(44) || $cekAkses(46) || $cekAkses(47) || $cekAkses(65) || $cekAkses(60) || $cekAkses(68) || $cekAkses(69);
         $grpLaporanAktif = request()->routeIs('laporan.order') || request()->routeIs('laporan.produksi')
+            || request()->routeIs('laporan.pemasukan') || request()->routeIs('laporan.pengeluaran')
             || request()->routeIs('laporan.kas') || request()->routeIs('laporan.belanja-bahan') || request()->routeIs('laporan.hutang')
             || request()->routeIs('laporan.order-jersey') || request()->routeIs('laporan.piutang')
             || request()->routeIs('laporan.stok-bahan') || request()->routeIs('laporan.hpp') || request()->routeIs('laporan.job-costing') || request()->routeIs('laporan.profitabilitas') || request()->routeIs('laporan.pemakaian-bahan') || request()->routeIs('laporan.biaya-tinta') || request()->routeIs('laporan.evaluasi-master') || request()->routeIs('laporan.biaya-desain*') || request()->routeIs('laporan.kebocoran-tagihan');
@@ -1314,6 +1315,24 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
         </svg>
         <span class="text-sm font-medium">Laporan Kas Utama</span>
+    </a>
+    @endif
+
+    @if($cekAkses(68))
+    <a href="{{ route('laporan.pemasukan') }}" class="{{ $menuClass }} {{ request()->routeIs('laporan.pemasukan') ? $activeClass : $nonActiveClass }}">
+        <svg xmlns="http://www.w3.org/2000/svg" class="{{ $iconClass }} {{ request()->routeIs('laporan.pemasukan') ? $iconActive : $iconNonActive }}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+        </svg>
+        <span class="text-sm font-medium">Laporan Pemasukan</span>
+    </a>
+    @endif
+
+    @if($cekAkses(69))
+    <a href="{{ route('laporan.pengeluaran') }}" class="{{ $menuClass }} {{ request()->routeIs('laporan.pengeluaran') ? $activeClass : $nonActiveClass }}">
+        <svg xmlns="http://www.w3.org/2000/svg" class="{{ $iconClass }} {{ request()->routeIs('laporan.pengeluaran') ? $iconActive : $iconNonActive }}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 12h16" />
+        </svg>
+        <span class="text-sm font-medium">Laporan Pengeluaran</span>
     </a>
     @endif
 

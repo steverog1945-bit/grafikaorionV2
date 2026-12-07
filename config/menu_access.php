@@ -123,6 +123,8 @@ return [
         'collecting' => [24],
         'laporan/order' => [25],
         'laporan/produksi' => [26],
+        'laporan/pemasukan' => [68],
+        'laporan/pengeluaran' => [69],
         // Gerbang password laporan closing: kasir boleh MEMBUKA halaman
         // gerbangnya (Kasir 16 / Laporan Kas 29), password Administrator yang
         // menentukan laporannya terbuka atau tidak.
