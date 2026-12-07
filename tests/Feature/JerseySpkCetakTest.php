@@ -276,4 +276,50 @@ class JerseySpkCetakTest extends TestCase
         $this->assertSame(14, substr_count($html, 'Pemain '));
         $this->assertStringContainsString('Jersey Home Dengan Nama Barang Yang Sengaja Panjang', $html);
     }
+
+    public function test_spk_menyebut_desainer_dan_status_desain_secara_jelas(): void
+    {
+        // Tanpa desainer dan tanpa file siap cetak: operator harus tahu SPK
+        // masih menunggu desainer, bukan hanya melihat tanda hubung.
+        $html = $this->spkPerBarang()->assertOk()->getContent();
+        $this->assertStringContainsString('Belum ditentukan', $html);
+        $this->assertStringContainsString('Perlu desain - desainer belum ditentukan', $html);
+        $this->assertStringNotContainsString('File siap cetak', $html);
+
+        // Desainer ditugaskan, file belum siap: nama muncul, status tetap
+        // "Perlu desain" tanpa embel-embel "belum ditentukan".
+        DB::table('jersey_orders')->where('id', $this->idOrder)->update([
+            'id_desainer' => $this->admin->id_user,
+            'file_siap_cetak' => 0,
+        ]);
+        $html = $this->spkPerBarang()->assertOk()->getContent();
+        $this->assertStringContainsString((string) $this->admin->karyawan->nama_karyawan, $html);
+        $this->assertStringContainsString('Perlu desain', $html);
+        $this->assertStringNotContainsString('desainer belum ditentukan', $html);
+
+        // File siap cetak: status berubah, desainer boleh tetap tercatat.
+        DB::table('jersey_orders')->where('id', $this->idOrder)->update(['file_siap_cetak' => 1]);
+        $html = $this->spkPerBarang()->assertOk()->getContent();
+        $this->assertStringContainsString('File siap cetak', $html);
+        $this->assertStringNotContainsString('Perlu desain - desainer belum ditentukan', $html);
+    }
+
+    public function test_gambar_acuan_tetap_besar_di_a4_dan_a5(): void
+    {
+        $html = $this->spkPerBarang('?kertas=a5')->assertOk()->getContent();
+
+        // A5 tegak tidak lagi mengecilkan gambar ke 38 mm; gambar ditumpuk
+        // di atas data dengan tinggi sampai 80 mm agar tetap satu halaman.
+        $this->assertStringContainsString('.sheet.kertas-a5:not(.orientasi-landscape) .hero { flex-wrap: wrap; }', $html);
+        $this->assertStringContainsString('flex-basis: 100%', $html);
+        $this->assertStringContainsString('max-height: 80mm', $html);
+        $this->assertStringNotContainsString('max-height: 38mm', $html);
+
+        // A4/F4/Letter tetap dua kolom dengan gambar 46% lebar halaman.
+        $this->assertStringContainsString('flex: 0 0 46%', $html);
+        $this->assertStringContainsString('max-height: 130mm', $html);
+
+        // Petunjuk dialog cetak: matikan fit-to-page supaya tidak mengecil.
+        $this->assertStringContainsString('Fit to page / Sesuaikan ke halaman', $html);
+    }
 }

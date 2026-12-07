@@ -1622,7 +1622,12 @@ class JerseyOrderController extends Controller
     public function printLine(JerseyOrder $order, JerseyOrderLine $line)
     {
         abort_if($line->jersey_order_id !== $order->id, 404);
-        $line->load(['productType', 'category', 'material', 'items', 'items.jerseySize', 'sizeQuantities.size', 'materials', 'order.konsumen', 'order.designer', 'order.desainer.karyawan']);
+        // Relasi desainer harus dimuat di $order yang dikirim ke view. Dulu
+        // relasi hanya dimuat lewat $line->order, sehingga $order->desainerNama
+        // selalu jatuh ke designer_name (NULL) dan SPK tercetak "-" walau
+        // desainer sudah ditugaskan.
+        $order->load(['konsumen', 'designer', 'desainer.karyawan']);
+        $line->load(['productType', 'category', 'material', 'items', 'items.jerseySize', 'sizeQuantities.size', 'materials']);
         return view('jersey.orders.spk-print', compact('order', 'line'));
     }
 

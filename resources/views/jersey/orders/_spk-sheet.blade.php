@@ -14,6 +14,22 @@
         ->filter(fn ($sq) => $sq->quantity > 0)
         ->sortBy(fn ($sq) => $sq->size->sort_order ?? 0)
         ->mapWithKeys(fn ($sq) => [$sq->size->name ?? '-' => $sq->quantity]);
+
+    // Status desain harus terbaca operator, bukan sekadar tanda hubung.
+    // file_siap_cetak = desain sudah diserahkan dan tidak perlu desainer;
+    // selain itu SPK tetap mencantumkan siapa desainernya atau bahwa
+    // desainer belum ditentukan.
+    $spkNamaDesainer = trim((string) ($order->desainerNama ?? ''));
+    if ($order->file_siap_cetak) {
+        $spkStatusDesain = 'File siap cetak';
+        $spkStatusDesainKelas = 'accent';
+    } elseif ($spkNamaDesainer !== '') {
+        $spkStatusDesain = 'Perlu desain';
+        $spkStatusDesainKelas = '';
+    } else {
+        $spkStatusDesain = 'Perlu desain - desainer belum ditentukan';
+        $spkStatusDesainKelas = '';
+    }
 @endphp
     <div class="sheet kertas-{{ $sheetKertas }}{{ $sheetOrientasi }}{{ $sheetHemat }}" id="spk-sheet">
         <div class="topbar">
@@ -62,7 +78,8 @@
                     <div class="item"><span>Tim</span><strong>{{ $order->team_name ?? '-' }}</strong></div>
                     <div class="item"><span>Tanggal Masuk</span><strong>{{ \Carbon\Carbon::parse($order->order_date)->format('d/m/Y') }}</strong></div>
                     <div class="item"><span>Tanggal Beres</span><strong>{{ $order->deadline ? \Carbon\Carbon::parse($order->deadline)->format('d/m/Y') : '-' }}</strong></div>
-                    <div class="item"><span>Desainer</span><strong>{{ $order->desainerNama ?? '-' }}</strong></div>
+                    <div class="item"><span>Desainer</span><strong>{{ $spkNamaDesainer !== '' ? $spkNamaDesainer : 'Belum ditentukan' }}</strong></div>
+                    <div class="item"><span>Status Desain</span><strong class="{{ $spkStatusDesainKelas }}">{{ $spkStatusDesain }}</strong></div>
                     <div class="item"><span>Total Qty</span><strong class="accent">{{ angka($line->qty, 4) }} pcs</strong></div>
                 </div>
             </div>

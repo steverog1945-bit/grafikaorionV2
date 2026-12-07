@@ -53,6 +53,10 @@
         <a href="{{ url()->current() }}">Reset</a>
     </div>
 </div>
+<p class="print-catatan no-print">
+    Di dialog cetak, pilih ukuran kertas yang sama dengan pilihan di atas dan matikan
+    <strong>Fit to page / Sesuaikan ke halaman</strong> supaya gambar acuan tidak mengecil.
+</p>
 
 <script>
     // Pengaturan diterapkan langsung tanpa memuat ulang halaman: aturan @page

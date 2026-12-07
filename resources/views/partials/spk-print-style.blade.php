@@ -150,6 +150,10 @@
         justify-content: center;
     }
     .hero-thumb img { display: block; max-width: 320px; max-height: 320px; width: auto; height: auto; }
+
+    /* Pratinjau: gambar desain adalah acuan kerja operator, jadi diberi
+       porsi lebih besar daripada teks di sebelahnya. */
+    .hero .hero-thumb { width: 46%; min-width: 0; max-width: 46%; max-height: none; }
     .hero-thumb .placeholder { color: var(--ink-600); font-size: 13px; text-align: center; padding: 0 12px; }
 
     .hero-info { flex: 1; min-width: 0; }
@@ -379,6 +383,8 @@
     .print-toolbar .print-aksi { display: flex; align-items: center; gap: 8px; }
     .print-toolbar .print-aksi a { font-size: 11px; color: var(--ink-600); text-decoration: underline; }
     .print-toolbar .print-aksi a:hover { color: var(--ink-900); }
+    .print-catatan { max-width: 760px; margin: 8px auto 0; font-size: 11px; line-height: 1.5; color: var(--ink-600); text-align: center; }
+    .print-catatan strong { color: var(--ink-900); font-weight: 500; }
 
     /* ----------------------------------------------------------------------
        Tombol cetak
@@ -429,12 +435,34 @@
         .topbar, .hero, .section { padding-left: 0; padding-right: 0; }
         .keterangan-box, .footer-strip, .signature { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
 
-        /* Di kertas sempit gambar dan data boleh turun baris, bukan melebar. */
-        .hero { flex-wrap: wrap; }
-        .hero-thumb { min-width: 0; max-width: 55mm; max-height: 55mm; }
-        .hero-thumb img { max-width: 100%; max-height: 55mm; }
-        .sheet.kertas-a5 .hero-thumb,
-        .sheet.kertas-a5 .hero-thumb img { max-width: 38mm; max-height: 38mm; }
+        /* Gambar acuan desain adalah isi terpenting SPK. Ukurannya dipertahankan
+           besar di semua kertas: 46% lebar di A4/F4/Letter, dan selebar kertas
+           (ditumpuk di atas data) di A5 supaya tidak ikut mengecil. */
+        .hero { flex-wrap: nowrap; align-items: flex-start; gap: 6mm; break-inside: avoid; page-break-inside: avoid; }
+        .hero .hero-thumb {
+            flex: 0 0 46%;
+            width: 46%;
+            min-width: 0;
+            max-width: 46%;
+            max-height: none;
+            overflow: visible;
+        }
+        .hero-thumb img { width: 100%; max-width: 100%; height: auto; max-height: 130mm; object-fit: contain; }
+        /* A5 tegak: gambar di atas data, tetapi tingginya dibatasi 80 mm supaya
+           kepala dokumen + gambar + data tetap satu halaman. A5 mendatar
+           tetap dua kolom karena tingginya hanya 128 mm. */
+        .sheet.kertas-a5:not(.orientasi-landscape) .hero { flex-wrap: wrap; }
+        .sheet.kertas-a5:not(.orientasi-landscape) .hero .hero-thumb {
+            flex-basis: 100%;
+            width: 100%;
+            max-width: 100%;
+        }
+        .sheet.kertas-a5:not(.orientasi-landscape) .hero-thumb img {
+            width: auto;
+            max-width: 100%;
+            height: auto;
+            max-height: 80mm;
+        }
         .info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
         /* Kepala tabel diulang di setiap halaman; satu baris tidak terbelah. */

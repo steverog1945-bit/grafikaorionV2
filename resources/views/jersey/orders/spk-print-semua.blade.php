@@ -13,6 +13,17 @@
         $sheetKertas = \App\Support\OpsiCetak::kodeKertas(request()->query('kertas'));
         $sheetOrientasi = \App\Support\OpsiCetak::orientasi(request()->query('orientasi')) === 'landscape' ? ' orientasi-landscape' : '';
         $sheetHemat = \App\Support\OpsiCetak::hemat(request()->query('hemat')) ? ' hemat-tinta' : '';
+        $spkNamaDesainer = trim((string) ($order->desainerNama ?? ''));
+        if ($order->file_siap_cetak) {
+            $spkStatusDesain = 'File siap cetak';
+            $spkStatusDesainKelas = 'accent';
+        } elseif ($spkNamaDesainer !== '') {
+            $spkStatusDesain = 'Perlu desain';
+            $spkStatusDesainKelas = '';
+        } else {
+            $spkStatusDesain = 'Perlu desain - desainer belum ditentukan';
+            $spkStatusDesainKelas = '';
+        }
     @endphp
     <div class="sheet kertas-{{ $sheetKertas }}{{ $sheetOrientasi }}{{ $sheetHemat }}" id="spk-sheet">
         <div class="topbar">
@@ -38,7 +49,8 @@
                 <div class="item"><span>Tim</span><strong>{{ $order->team_name ?? '-' }}</strong></div>
                 <div class="item"><span>Tanggal Masuk</span><strong>{{ \Carbon\Carbon::parse($order->order_date)->format('d/m/Y') }}</strong></div>
                 <div class="item"><span>Tanggal Beres</span><strong>{{ $order->deadline ? \Carbon\Carbon::parse($order->deadline)->format('d/m/Y') : '-' }}</strong></div>
-                <div class="item"><span>Desainer</span><strong>{{ $order->desainerNama ?? '-' }}</strong></div>
+                <div class="item"><span>Desainer</span><strong>{{ $spkNamaDesainer !== '' ? $spkNamaDesainer : 'Belum ditentukan' }}</strong></div>
+                <div class="item"><span>Status Desain</span><strong class="{{ $spkStatusDesainKelas }}">{{ $spkStatusDesain }}</strong></div>
                 <div class="item"><span>Total</span><strong class="accent">{{ $lines->count() }} barang &middot; {{ angka($totalQty, 4) }} pcs</strong></div>
             </div>
         </div>
