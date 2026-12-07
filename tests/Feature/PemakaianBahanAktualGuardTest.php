@@ -209,6 +209,50 @@ class PemakaianBahanAktualGuardTest extends TestCase
         $this->assertSame(0, DB::table('kartu_stok')->where('id_bahan', $this->idBahan)->count(), 'kartu stok harus rollback');
     }
 
+    /**
+     * Idempotensi pemakaian bersama SUDAH dijamin lapisan middleware
+     * `SubmitSekaliJalan` (terpasang di grup `web`, lihat bootstrap/app.php),
+     * bukan oleh kode controller. Tes ini mengunci perilaku itu supaya tidak
+     * diam-diam hilang: token yang sama tidak boleh memotong stok dua kali.
+     */
+    public function test_submit_ganda_pemakaian_bersama_hanya_memotong_stok_sekali(): void
+    {
+        $payload = [
+            'id_bahan' => $this->idBahan,
+            'qty' => 5,
+            'keterangan' => 'uji submit ganda',
+            'id_detail' => $this->idDetail,
+            'submit_id' => 'uji-token-ganda-1',
+        ];
+
+        $this->post(route('produksi.pemakaian-bersama'), $payload)->assertRedirect();
+        $this->assertEqualsWithDelta(95.0, (float) DB::table('bahan_baku')->where('id_bahan', $this->idBahan)->value('stok'), 0.0001);
+        $this->assertSame(1, DB::table('kartu_stok')->where('id_bahan', $this->idBahan)->count());
+
+        // Retry/klik ganda membawa token SAMA: tidak boleh memotong stok lagi.
+        $this->post(route('produksi.pemakaian-bersama'), $payload)
+            ->assertRedirect()
+            ->assertSessionHas('success', fn ($pesan) => str_contains((string) $pesan, 'Kiriman ulang tidak dicatat dua kali'));
+
+        $this->assertEqualsWithDelta(95.0, (float) DB::table('bahan_baku')->where('id_bahan', $this->idBahan)->value('stok'), 0.0001);
+        $this->assertSame(1, DB::table('kartu_stok')->where('id_bahan', $this->idBahan)->count());
+    }
+
+    public function test_token_submit_berbeda_tetap_mencatat_pemakaian_sah_berikutnya(): void
+    {
+        $base = [
+            'id_bahan' => $this->idBahan,
+            'keterangan' => 'uji dua pemakaian sah',
+            'id_detail' => $this->idDetail,
+        ];
+
+        $this->post(route('produksi.pemakaian-bersama'), $base + ['qty' => 5, 'submit_id' => 'uji-token-a'])->assertRedirect();
+        $this->post(route('produksi.pemakaian-bersama'), $base + ['qty' => 3, 'submit_id' => 'uji-token-b'])->assertRedirect();
+
+        $this->assertEqualsWithDelta(92.0, (float) DB::table('bahan_baku')->where('id_bahan', $this->idBahan)->value('stok'), 0.0001);
+        $this->assertSame(2, DB::table('kartu_stok')->where('id_bahan', $this->idBahan)->count());
+    }
+
     private function operatorDivisiLain(): User
     {
         $role = Role::factory()->create(['nama_role' => 'Operator Produksi Audit']);
