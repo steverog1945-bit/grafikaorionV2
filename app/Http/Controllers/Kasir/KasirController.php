@@ -7,6 +7,7 @@ use App\Services\StatusPembayaran;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use App\Services\AccountingService;
@@ -34,32 +35,78 @@ class KasirController extends Controller
         // di bawah). Status pembayaran dan status order adalah dua hal berbeda:
         // nota yang sudah "Diterima Kasir" tapi uangnya belum masuk tetap
         // berstatus "Belum Bayar" dan memang harus bisa ditagih dari sini.
-        $query = DB::table('transaksi')
+        // Total uang diterima per nota, dihitung sekali lewat LEFT JOIN
+        // teragregasi. Dipakai untuk status turunan DAN untuk filter, bukan
+        // hanya tampilan - kalau filter memakai kolom salinan sementara
+        // badge memakai status turunan, kasir bisa memfilter "Belum
+        // Lunas" lalu bertemu nota yang badge-nya justru "LUNAS".
+        $agregatTerbayar = DB::raw('(SELECT id_transaksi, SUM(nominal) AS jml_terbayar FROM pembayaran_riwayat WHERE voided_at IS NULL GROUP BY id_transaksi) pr');
+
+        // Status TURUNAN: satu-satunya sumber kebenaran status di halaman ini,
+        // dipakai badge DAN filter (lihat catatan filter di bawah).
+        $statusTurunan = StatusPembayaran::sqlCase('transaksi.total_bayar', 'COALESCE(pr.jml_terbayar, 0)');
+
+        // Syarat WHERE halaman ini dipakai DUA kali: sekali untuk menghitung
+        // total baris, sekali untuk mengambil 20 id halaman yang sedang dibuka.
+        $terapkanFilter = function ($query) use ($request, $statusTurunan) {
+            if ($request->filled('id_konsumen')) {
+                $query->where('transaksi.id_konsumen', $request->id_konsumen);
+            }
+
+            if ($request->filled('nomor_nota')) {
+                $query->where('transaksi.nomor_nota', 'like', "%{$request->nomor_nota}%");
+            }
+
+            // Perf dataset besar: rentang sargable, bukan whereDate() (DATE()
+            // mematikan index (tgl_order,status_nota)). Tanpa filter tanggal
+            // dari operator, TIDAK ada batas yang dipaksakan - seluruh nota
+            // yang transaksinya sudah dibuka tetap ditampilkan.
+            if ($request->filled('tgl_mulai')) {
+                $query->where('transaksi.tgl_order', '>=', $request->tgl_mulai . ' 00:00:00');
+            }
+            if ($request->filled('tgl_selesai')) {
+                $query->where('transaksi.tgl_order', '<', \Carbon\Carbon::parse($request->tgl_selesai)->addDay()->format('Y-m-d') . ' 00:00:00');
+            }
+
+            // Status: kalau operator MEMILIH status tertentu, ikuti pilihannya
+            // (termasuk pilihan eksplisit "-- Semua Status --" = tidak difilter
+            // sama sekali, ditandai dari hidden input "status_filtered" yang ikut
+            // terkirim setiap kali form filter ini disubmit). Kalau halaman baru
+            // dibuka TANPA filter apa pun (nav pertama dari sidebar), default-nya
+            // tampilkan yang masih perlu ditagih saja (Belum Bayar + DP) - nota
+            // yang sudah Lunas tetap bisa dicari kapan saja lewat filter status.
+            //
+            // Filter memakai status TURUNAN, sama persis dengan kolom yang dipakai
+            // badge. Kalau filter masih membaca kolom salinan
+            // transaksi.status_pembayaran, nota yang salinannya tertinggal akan
+            // muncul di daftar "Belum Lunas" dengan badge "LUNAS" - persis
+            // ambiguitas yang dikeluhkan kasir.
+            if ($request->filled('status_bayar')) {
+                // "Belum Lunas" bukan nilai status, melainkan gabungan dua status
+                // (Belum Bayar + DP) - keduanya berarti masih ada sisa tagihan
+                // yang harus ditagih. Tanpa cabang khusus ini, memilih "Belum
+                // Lunas" akan mengembalikan daftar kosong karena tidak ada nota
+                // berstatus persis bernama "Belum Lunas".
+                if ($request->status_bayar === 'Belum Lunas') {
+                    $query->whereIn(DB::raw("({$statusTurunan})"), ['Belum Bayar', 'DP']);
+                } else {
+                    $query->whereRaw("({$statusTurunan}) = ?", [$request->status_bayar]);
+                }
+            } elseif (!$request->has('status_filtered')) {
+                $query->whereIn(DB::raw("({$statusTurunan})"), ['Belum Bayar', 'DP']);
+            }
+
+            return $query;
+        };
+
+        // 1) Total baris. Query hitung sengaja TETAP memakai join konsumen +
+        //    users: pada 1 juta nota, perencana MariaDB memilih rencana yang
+        //    jauh lebih baik bila kedua join itu ada (15 detik) dibanding tanpa
+        //    join (143 detik), meski kolomnya tidak dipakai untuk menghitung.
+        $kueriHitung = DB::table('transaksi')
             ->join('konsumen', 'transaksi.id_konsumen', '=', 'konsumen.id_konsumen')
             ->join('users', 'transaksi.id_user_kasir', '=', 'users.id_user')
-            // Total uang diterima per nota, dihitung sekali lewat LEFT JOIN
-            // teragregasi. Dipakai untuk status turunan DAN untuk filter, bukan
-            // hanya tampilan - kalau filter memakai kolom salinan sementara
-            // badge memakai status turunan, kasir bisa memfilter "Belum
-            // Lunas" lalu bertemu nota yang badge-nya justru "LUNAS".
-            ->leftJoin(
-                DB::raw('(SELECT id_transaksi, SUM(nominal) AS jml_terbayar FROM pembayaran_riwayat WHERE voided_at IS NULL GROUP BY id_transaksi) pr'),
-                'pr.id_transaksi', '=', 'transaksi.id_transaksi'
-            )
-            ->select(
-                'transaksi.*',
-                'konsumen.nama_konsumen',
-                'users.username',
-                DB::raw('COALESCE(pr.jml_terbayar, 0) as total_masuk'),
-                // Kolom transaksi.status_pembayaran hanya salinan, dan pernah
-                // menampilkan dua cerita bertentangan di layar yang sama: badge
-                // "Lunas" sementara catatan pembayarannya belum ada uang masuk
-                // sepeser pun. Badge sekarang diturunkan langsung dari catatan
-                // pembayaran memakai aturan yang sama persis dengan
-                // Transaksi::display_status_pembayaran, jadi angka-angka di
-                // layar tidak mungkin saling bertentangan.
-                DB::raw(StatusPembayaran::sqlCase('transaksi.total_bayar', 'COALESCE(pr.jml_terbayar, 0)') . ' as display_status_pembayaran')
-            )
+            ->leftJoin($agregatTerbayar, 'pr.id_transaksi', '=', 'transaksi.id_transaksi')
             // Nota yang sudah dibatalkan (lihat PenjualanController::batalkanNota)
             // tidak perlu terus "dimonitor" pembayarannya di sini - sebelumnya
             // luput dikecualikan waktu fitur batal-nota ditambahkan, jadi nota
@@ -78,61 +125,70 @@ class KasirController extends Controller
             // tapi apakah transaksinya sudah dibuka.
             ->where('transaksi.status_order', 'Diterima Kasir');
 
-        if ($request->filled('id_konsumen')) {
-            $query->where('transaksi.id_konsumen', $request->id_konsumen);
-        }
+        $totalBaris = (clone $terapkanFilter($kueriHitung))->count();
 
-        if ($request->filled('nomor_nota')) {
-            $query->where('transaksi.nomor_nota', 'like', "%{$request->nomor_nota}%");
-        }
-
-        // Perf dataset besar: rentang sargable, bukan whereDate() (DATE()
-        // mematikan index (tgl_order,status_nota)). Tanpa filter tanggal
-        // dari operator, TIDAK ada batas yang dipaksakan - seluruh nota
-        // yang transaksinya sudah dibuka tetap ditampilkan.
-        if ($request->filled('tgl_mulai')) {
-            $query->where('transaksi.tgl_order', '>=', $request->tgl_mulai . ' 00:00:00');
-        }
-        if ($request->filled('tgl_selesai')) {
-            $query->where('transaksi.tgl_order', '<', \Carbon\Carbon::parse($request->tgl_selesai)->addDay()->format('Y-m-d') . ' 00:00:00');
-        }
-
-        // Status: kalau operator MEMILIH status tertentu, ikuti pilihannya
-        // (termasuk pilihan eksplisit "-- Semua Status --" = tidak difilter
-        // sama sekali, ditandai dari hidden input "status_filtered" yang ikut
-        // terkirim setiap kali form filter ini disubmit). Kalau halaman baru
-        // dibuka TANPA filter apa pun (nav pertama dari sidebar), default-nya
-        // tampilkan yang masih perlu ditagih saja (Belum Bayar + DP) - nota
-        // yang sudah Lunas tetap bisa dicari kapan saja lewat filter status.
+        // 2) Ambil 20 id halaman ini. Query ID sengaja TIDAK menyertakan join
+        //    konsumen/users: join itu hanya dibutuhkan kolom tampilan, dan
+        //    kehadirannya membuat perencana berjalan dari konsumen (BNL 99 ribu
+        //    baris) lalu filesort seluruh 1 juta baris - 16-20 detik. Tanpa
+        //    join itu, ORDER BY updated_at memakai transaksi_updated_at_index:
+        //    0,02-0,05 detik.
         //
-        // Filter memakai status TURUNAN, sama persis dengan kolom yang dipakai
-        // badge. Kalau filter masih membaca kolom salinan
-        // transaksi.status_pembayaran, nota yang salinannya tertinggal akan
-        // muncul di daftar "Belum Lunas" dengan badge "LUNAS" - persis
-        // ambiguitas yang dikeluhkan kasir.
-        $statusTurunan = StatusPembayaran::sqlCase('transaksi.total_bayar', 'COALESCE(pr.jml_terbayar, 0)');
+        //    Kenapa updated_at, bukan COALESCE(updated_at, tgl_order): ekspresi
+        //    COALESCE mematikan indeks dan memaksa filesort seluruh tabel
+        //    (diukur 63-85 detik). Kesetaraan urutan dijaga migrasi
+        //    2026_12_07_120000 yang mengisi updated_at NULL dari tgl_order
+        //    (baris lama), dan seluruh jalur insert transaksi memang sudah
+        //    mengisi updated_at sejak awal.
+        $kueriId = DB::table('transaksi')
+            ->leftJoin($agregatTerbayar, 'pr.id_transaksi', '=', 'transaksi.id_transaksi')
+            ->where('transaksi.status_nota', '!=', 'Dibatalkan')
+            ->where('transaksi.status_order', 'Diterima Kasir');
 
-        if ($request->filled('status_bayar')) {
-            // "Belum Lunas" bukan nilai status, melainkan gabungan dua status
-            // (Belum Bayar + DP) - keduanya berarti masih ada sisa tagihan
-            // yang harus ditagih. Tanpa cabang khusus ini, memilih "Belum
-            // Lunas" akan mengembalikan daftar kosong karena tidak ada nota
-            // berstatus persis bernama "Belum Lunas".
-            if ($request->status_bayar === 'Belum Lunas') {
-                $query->whereIn(DB::raw("({$statusTurunan})"), ['Belum Bayar', 'DP']);
-            } else {
-                $query->whereRaw("({$statusTurunan}) = ?", [$request->status_bayar]);
-            }
-        } elseif (!$request->has('status_filtered')) {
-            $query->whereIn(DB::raw("({$statusTurunan})"), ['Belum Bayar', 'DP']);
+        $terapkanFilter($kueriId);
+
+        $halamanSekarang = LengthAwarePaginator::resolveCurrentPage();
+        $idHalaman = $kueriId
+            ->orderBy('transaksi.updated_at', 'desc')
+            // Tie-breaker: dua nota bisa punya updated_at sama persis (insert
+            // dalam detik yang sama). Tanpa kunci kedua, urutan baris di antara
+            // mereka ditentukan mesin dan bisa berubah antar halaman.
+            ->orderBy('transaksi.id_transaksi', 'desc')
+            ->forPage($halamanSekarang, 20)
+            ->pluck('transaksi.id_transaksi')
+            ->all();
+
+        // 3) Ambil kolom tampilan hanya untuk 20 id di atas - LEFT JOIN
+        //    teragregasi tetap dipakai supaya badge status dan total masuk
+        //    berasal dari catatan pembayaran, bukan kolom salinan.
+        $barisHalaman = collect();
+        if ($idHalaman !== []) {
+            $urutanId = implode(',', array_map('intval', $idHalaman));
+            $barisHalaman = DB::table('transaksi')
+                ->join('konsumen', 'transaksi.id_konsumen', '=', 'konsumen.id_konsumen')
+                ->join('users', 'transaksi.id_user_kasir', '=', 'users.id_user')
+                ->leftJoin($agregatTerbayar, 'pr.id_transaksi', '=', 'transaksi.id_transaksi')
+                ->whereIn('transaksi.id_transaksi', $idHalaman)
+                ->select(
+                    'transaksi.*',
+                    'konsumen.nama_konsumen',
+                    'users.username',
+                    DB::raw('COALESCE(pr.jml_terbayar, 0) as total_masuk'),
+                    DB::raw(StatusPembayaran::sqlCase('transaksi.total_bayar', 'COALESCE(pr.jml_terbayar, 0)') . ' as display_status_pembayaran')
+                )
+                // FIELD() mempertahankan urutan id dari langkah 2. Tanpa ini
+                // MySQL bebas mengembalikan 20 baris itu dalam urutan apa pun.
+                ->orderByRaw("FIELD(transaksi.id_transaksi, {$urutanId})")
+                ->get();
         }
 
-        // COALESCE ke tgl_order - baris 'Belum Bayar' yang belum pernah
-        // disentuh kasir sama sekali punya updated_at NULL (insertGetId()
-        // di PenjualanController::store() tidak mengisinya), jadi kalau
-        // urut murni by updated_at DESC baris-baris ini selalu terdorong ke
-        // paling bawah biarpun order-nya baru masuk barusan.
-        $transaksi = $query->orderByRaw('COALESCE(transaksi.updated_at, transaksi.tgl_order) DESC')->paginate(20)->withQueryString();
+        $transaksi = new LengthAwarePaginator(
+            $barisHalaman,
+            $totalBaris,
+            20,
+            $halamanSekarang,
+            ['path' => LengthAwarePaginator::resolveCurrentPath(), 'query' => $request->query()]
+        );
 
         // Dropdown filter Konsumen = select2 AJAX. Dulu daftar pilihan dibatasi
         // "konsumen yang pernah bertransaksi" karena seluruh master terlalu
