@@ -1140,9 +1140,9 @@ class JerseyOrderController extends Controller
                 ->where('u.jersey_order_id', $order->id)
                 ->orderBy('u.id')
                 ->get([
-                    'u.id', 'u.id_bahan', 'u.qty', 'u.qty_estimasi', 'u.is_aktual',
-                    'u.sumber', 'u.catatan', 'u.created_at',
-                    'b.nama_bahan', 'b.satuan_stok', 'b.nilai_konversi',
+                    // u.* aman untuk instalasi yang belum menjalankan
+                    // migration kolom dimensi; kolom baru otomatis ikut.
+                    'u.*', 'b.nama_bahan', 'b.satuan_stok', 'b.nilai_konversi',
                 ])
             : collect();
         $bahanSublime = collect();
@@ -1410,27 +1410,180 @@ class JerseyOrderController extends Controller
 
         $data = $request->validate([
             'id_bahan' => ['required', 'integer', 'exists:bahan_baku,id_bahan'],
-            'qty' => ['required', 'numeric', 'min:0.0001'],
+            // Produksi boleh mengisi salah satu: panjang x lebar, luas m2,
+            // atau qty satuan stok (roll/liter) untuk bahan non-roll.
+            'panjang_m' => ['nullable', 'numeric', 'min:0'],
+            'lebar_m' => ['nullable', 'numeric', 'min:0'],
+            'luas_m2' => ['nullable', 'numeric', 'min:0'],
+            'qty' => ['nullable', 'numeric', 'min:0'],
             'qty_estimasi' => ['nullable', 'numeric', 'min:0'],
+            'luas_estimasi_m2' => ['nullable', 'numeric', 'min:0'],
             'is_aktual' => ['nullable', 'boolean'],
             'sumber' => ['nullable', 'string', 'max:50'],
             'catatan' => ['nullable', 'string', 'max:500'],
         ]);
 
-        DB::transaction(function () use ($data, $order) {
+        $bahan = $this->bahanSublime((int) $data['id_bahan']);
+        [$qty, $qtyEstimasi, $luas, $panjang, $lebar, $luasEstimasi] = $this->hitungSublime($bahan, $data);
+
+        DB::transaction(function () use ($data, $order, $qty, $qtyEstimasi, $luas, $panjang, $lebar, $luasEstimasi) {
             JerseySublimeStokService::catatUsage(
                 (int) $order->id,
                 (int) $data['id_bahan'],
-                (float) $data['qty'],
-                isset($data['qty_estimasi']) ? (float) $data['qty_estimasi'] : null,
+                $qty,
+                $qtyEstimasi,
                 (bool) ($data['is_aktual'] ?? true),
                 $data['sumber'] ?? 'produksi',
                 $data['catatan'] ?? null,
-                auth()->id()
+                auth()->id(),
+                $panjang,
+                $lebar,
+                $luas,
+                $luasEstimasi
             );
         });
 
         return back()->with('success', 'Pemakaian sublime dicatat.');
+    }
+
+    /** Koreksi baris pemakaian sublime yang sudah tercatat (salah input). */
+    public function updateSublimeUsage(Request $request, JerseyOrder $order, int $usage)
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('jersey_sublime_usage')) {
+            return back()->with('error', 'Tabel pemakaian sublime belum ada. Jalankan migration lebih dulu.');
+        }
+
+        $baris = DB::table('jersey_sublime_usage')
+            ->where('id', $usage)
+            ->where('jersey_order_id', $order->id)
+            ->first();
+        abort_if(! $baris, 404);
+
+        $data = $request->validate([
+            'panjang_m' => ['nullable', 'numeric', 'min:0'],
+            'lebar_m' => ['nullable', 'numeric', 'min:0'],
+            'luas_m2' => ['nullable', 'numeric', 'min:0'],
+            'qty' => ['nullable', 'numeric', 'min:0'],
+            'qty_estimasi' => ['nullable', 'numeric', 'min:0'],
+            'luas_estimasi_m2' => ['nullable', 'numeric', 'min:0'],
+            'catatan' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $bahan = $this->bahanSublime((int) $baris->id_bahan);
+        [$qty, $qtyEstimasi, $luas, $panjang, $lebar, $luasEstimasi] = $this->hitungSublime($bahan, $data);
+
+        DB::transaction(function () use ($usage, $qty, $qtyEstimasi, $data, $panjang, $lebar, $luas, $luasEstimasi) {
+            JerseySublimeStokService::perbaruiUsage(
+                $usage,
+                $qty,
+                $qtyEstimasi,
+                $data['catatan'] ?? null,
+                auth()->id(),
+                $panjang,
+                $lebar,
+                $luas,
+                $luasEstimasi
+            );
+        });
+
+        return back()->with('success', 'Pemakaian sublime diperbarui.');
+    }
+
+    private function bahanSublime(int $idBahan): object
+    {
+        $bahan = DB::table('bahan_baku')->where('id_bahan', $idBahan)->first();
+        if (! $bahan) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'id_bahan' => 'Bahan tidak ditemukan.',
+            ]);
+        }
+
+        return $bahan;
+    }
+
+    /**
+     * Ubah input operator menjadi qty satuan stok.
+     *
+     * Bahan roll: panjang x lebar (m) atau luas m2 dibagi nilai_konversi
+     * (m2 per roll). Bahan non-roll (mis. tinta liter) memakai qty apa
+     * adanya. Estimasi memakai aturan yang sama.
+     *
+     * @return array{0:float,1:?float,2:?float,3:?float,4:?float,5:?float}
+     */
+    private function hitungSublime(object $bahan, array $data): array
+    {
+        $angka = function (string $kunci) use ($data): ?float {
+            $nilai = $data[$kunci] ?? null;
+
+            return ($nilai === null || $nilai === '') ? null : (float) $nilai;
+        };
+
+        $panjang = $angka('panjang_m');
+        $lebar = $angka('lebar_m');
+        $luas = $angka('luas_m2');
+        $qtyInput = $angka('qty');
+        $roll = strtolower(trim((string) ($bahan->satuan_stok ?? ''))) === 'roll';
+        $konversi = (float) ($bahan->nilai_konversi ?? 0);
+
+        if ($roll) {
+            if ($konversi <= 0) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'id_bahan' => 'Bahan roll ini belum punya nilai konversi m2 per roll di Master Bahan.',
+                ]);
+            }
+
+            if ($panjang !== null && $lebar !== null && $panjang > 0 && $lebar > 0) {
+                $luas = $panjang * $lebar;
+                $qty = $luas / $konversi;
+            } elseif ($luas !== null && $luas > 0) {
+                $qty = $luas / $konversi;
+                $panjang = null;
+                $lebar = null;
+            } elseif ($qtyInput !== null && $qtyInput > 0) {
+                $qty = $qtyInput;
+                $luas = $qty * $konversi;
+                $panjang = null;
+                $lebar = null;
+            } else {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'panjang_m' => 'Isi panjang x lebar, luas m2, atau qty roll.',
+                ]);
+            }
+
+            $luasEstimasi = $angka('luas_estimasi_m2');
+            $qtyEstimasi = $angka('qty_estimasi');
+            if ($luasEstimasi !== null && $luasEstimasi > 0) {
+                $qtyEstimasi = $luasEstimasi / $konversi;
+            } elseif ($qtyEstimasi !== null && $qtyEstimasi > 0) {
+                $luasEstimasi = $qtyEstimasi * $konversi;
+            } else {
+                $qtyEstimasi = null;
+                $luasEstimasi = null;
+            }
+
+            return [
+                round($qty, 4),
+                $qtyEstimasi !== null ? round($qtyEstimasi, 4) : null,
+                $luas !== null ? round($luas, 4) : null,
+                $panjang,
+                $lebar,
+                $luasEstimasi !== null ? round($luasEstimasi, 4) : null,
+            ];
+        }
+
+        // Non-roll (tinta liter): dimensi tidak relevan.
+        if ($qtyInput === null || $qtyInput <= 0) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'qty' => 'Isi qty dalam satuan stok bahan ini.',
+            ]);
+        }
+
+        $qtyEstimasi = $angka('qty_estimasi');
+        if ($qtyEstimasi !== null && $qtyEstimasi <= 0) {
+            $qtyEstimasi = null;
+        }
+
+        return [round($qtyInput, 4), $qtyEstimasi, null, null, null, null];
     }
 
     public function storeLineSusulan(Request $request, JerseyOrder $order)

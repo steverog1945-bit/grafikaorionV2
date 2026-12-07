@@ -168,9 +168,21 @@ class JerseySublimeStokService
     }
 
     /** Catat pemakaian sublime produksi-aktual per order (additive). */
-    public static function catatUsage(int $idOrder, int $idBahan, float $qty, ?float $qtyEstimasi = null, bool $isAktual = true, ?string $sumber = 'produksi', ?string $catatan = null, ?int $idUser = null): int
-    {
-        return DB::table('jersey_sublime_usage')->insertGetId([
+    public static function catatUsage(
+        int $idOrder,
+        int $idBahan,
+        float $qty,
+        ?float $qtyEstimasi = null,
+        bool $isAktual = true,
+        ?string $sumber = 'produksi',
+        ?string $catatan = null,
+        ?int $idUser = null,
+        ?float $panjangM = null,
+        ?float $lebarM = null,
+        ?float $luasM2 = null,
+        ?float $luasEstimasiM2 = null
+    ): int {
+        $baris = [
             'jersey_order_id' => $idOrder,
             'id_bahan' => $idBahan,
             'qty' => max(0.0, $qty),
@@ -181,7 +193,136 @@ class JerseySublimeStokService
             'id_user' => $idUser ?? Auth::id(),
             'created_at' => now(),
             'updated_at' => now(),
+        ];
+
+        // Kolom dimensi baru; instalasi yang belum menjalankan migration
+        // tetap bisa mencatat qty seperti sebelumnya.
+        if (Schema::hasColumn('jersey_sublime_usage', 'luas_m2')) {
+            $baris += [
+                'panjang_m' => $panjangM,
+                'lebar_m' => $lebarM,
+                'luas_m2' => $luasM2,
+                'luas_estimasi_m2' => $luasEstimasiM2,
+            ];
+        }
+
+        $id = DB::table('jersey_sublime_usage')->insertGetId($baris);
+
+        // Bila order sudah telanjur memotong stok (mis. produksi baru
+        // mencatat susulan), baris baru langsung ikut dipotong. Tanpa ini
+        // pemakaian susulan tidak pernah mengurangi stok.
+        self::sesuaikanPotongan($idOrder, $idBahan, max(0.0, $qty), $id, $idUser);
+
+        return $id;
+    }
+
+    /**
+     * Perbaiki satu baris pemakaian. Bila order sudah memotong stok
+     * (`jersey_sublime_potong_stok` ada), selisih qty langsung disesuaikan:
+     * tambah potong bila qty naik, kembalikan stok bila qty turun, dan
+     * jurnal HPP hanya atas selisihnya. Bahan tidak boleh diganti di sini -
+     * koreksi salah bahan dilakukan dengan hapus lalu catat ulang.
+     */
+    public static function perbaruiUsage(
+        int $idUsage,
+        float $qty,
+        ?float $qtyEstimasi = null,
+        ?string $catatan = null,
+        ?int $idUser = null,
+        ?float $panjangM = null,
+        ?float $lebarM = null,
+        ?float $luasM2 = null,
+        ?float $luasEstimasiM2 = null
+    ): void {
+        if (! self::siap()) {
+            throw new \RuntimeException('Tabel pemakaian sublime belum tersedia.');
+        }
+
+        $usage = DB::table('jersey_sublime_usage')->where('id', $idUsage)->lockForUpdate()->first();
+        if (! $usage) {
+            throw new \RuntimeException('Baris pemakaian sublime tidak ditemukan.');
+        }
+
+        $qtyBaru = max(0.0, $qty);
+        $qtyLama = (float) $usage->qty;
+        $delta = round($qtyBaru - $qtyLama, 4);
+
+        $perubahan = [
+            'qty' => $qtyBaru,
+            'qty_estimasi' => $qtyEstimasi,
+            'catatan' => $catatan,
+            'id_user' => $idUser ?? Auth::id(),
+            'updated_at' => now(),
+        ];
+        if (Schema::hasColumn('jersey_sublime_usage', 'luas_m2')) {
+            $perubahan += [
+                'panjang_m' => $panjangM,
+                'lebar_m' => $lebarM,
+                'luas_m2' => $luasM2,
+                'luas_estimasi_m2' => $luasEstimasiM2,
+            ];
+        }
+        DB::table('jersey_sublime_usage')->where('id', $idUsage)->update($perubahan);
+
+        self::sesuaikanPotongan((int) $usage->jersey_order_id, (int) $usage->id_bahan, $delta, $idUsage, $idUser);
+    }
+
+    /**
+     * Sesuaikan stok/kartu_stok/snapshot/HPP atas SELISIH qty. Positif =
+     * potong tambahan, negatif = kembalikan stok. Tidak melakukan apa pun
+     * bila order belum punya snapshot potong.
+     */
+    private static function sesuaikanPotongan(int $idOrder, int $idBahan, float $delta, int $idUsage, ?int $idUser): void
+    {
+        if (abs($delta) < 0.00005) {
+            return;
+        }
+
+        $snapshot = DB::table('jersey_sublime_potong_stok')
+            ->where('jersey_order_id', $idOrder)
+            ->where('id_bahan', $idBahan)
+            ->lockForUpdate()
+            ->first();
+
+        if (! $snapshot) {
+            return; // Belum dipotong: qty baru dipakai saat status produksi.
+        }
+
+        $bahan = DB::table('bahan_baku')->where('id_bahan', $idBahan)->lockForUpdate()->first();
+        if (! $bahan) {
+            return;
+        }
+
+        $sebelum = (float) $bahan->stok;
+        $sesudah = $sebelum - $delta;
+        DB::table('bahan_baku')->where('id_bahan', $idBahan)->update(['stok' => $sesudah]);
+
+        $biayaDelta = round($delta * (float) $bahan->harga_rata_rata, 2);
+        $referensi = 'SUBLIME-EDIT-' . $idUsage . '-' . now()->format('YmdHis');
+
+        DB::table('kartu_stok')->insert([
+            'id_bahan' => $idBahan,
+            'tanggal' => now(),
+            'tipe' => $delta > 0 ? 'OUT' : 'IN',
+            'qty' => abs($delta),
+            'stok_sebelum' => $sebelum,
+            'stok_sesudah' => $sesudah,
+            'referensi' => $referensi,
+            'keterangan' => 'Koreksi pemakaian sublime baris #' . $idUsage,
+            'created_by' => $idUser ?? Auth::id(),
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
+
+        DB::table('jersey_sublime_potong_stok')->where('id', $snapshot->id)->update([
+            'qty' => DB::raw('qty + ' . $delta),
+            'biaya' => DB::raw('biaya + ' . $biayaDelta),
+            'updated_at' => now(),
+        ]);
+
+        if ($biayaDelta != 0.0) {
+            AccountingService::postHppJersey($referensi, $biayaDelta);
+        }
     }
 
     private static function siap(): bool

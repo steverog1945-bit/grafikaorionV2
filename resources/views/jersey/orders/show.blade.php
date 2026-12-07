@@ -312,29 +312,107 @@
                     <thead>
                         <tr class="text-left text-slate-400 border-b border-slate-100">
                             <th class="py-2 pr-3 font-medium">Bahan</th>
+                            <th class="py-2 pr-3 font-medium">Input</th>
                             <th class="py-2 pr-3 font-medium text-right">Qty</th>
                             <th class="py-2 pr-3 font-medium text-right">Estimasi</th>
                             <th class="py-2 pr-3 font-medium">Sumber</th>
-                            <th class="py-2 font-medium">Catatan</th>
+                            <th class="py-2 pr-3 font-medium">Catatan</th>
+                            <th class="py-2 font-medium">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach($sublimeUsage as $u)
                             <tr class="border-b border-slate-50 text-slate-600">
                                 <td class="py-2 pr-3 font-medium text-slate-700">{{ $u->nama_bahan ?: ('Bahan #' . $u->id_bahan) }}</td>
-                                <td class="py-2 pr-3 text-right">{{ number_format((float) $u->qty, 2, ',', '.') }} {{ $u->satuan_stok }}
+                                <td class="py-2 pr-3">
+                                    @if(($u->panjang_m ?? null) !== null && ($u->lebar_m ?? null) !== null)
+                                        {{ number_format((float) $u->panjang_m, 2, ',', '.') }} &times; {{ number_format((float) $u->lebar_m, 2, ',', '.') }} m
+                                    @elseif(($u->luas_m2 ?? null) !== null)
+                                        {{ number_format((float) $u->luas_m2, 2, ',', '.') }} m&sup2;
+                                    @else
+                                        -
+                                    @endif
+                                </td>
+                                <td class="py-2 pr-3 text-right">{{ number_format((float) $u->qty, 4, ',', '.') }} {{ $u->satuan_stok }}
                                     @if($u->satuan_stok === 'roll' && (float) $u->nilai_konversi > 0)
                                         <span class="text-slate-400">(&asymp; {{ number_format((float) $u->qty * (float) $u->nilai_konversi, 2, ',', '.') }} m&sup2;)</span>
                                     @endif
                                 </td>
-                                <td class="py-2 pr-3 text-right">{{ $u->qty_estimasi !== null ? number_format((float) $u->qty_estimasi, 2, ',', '.') : '-' }}</td>
+                                <td class="py-2 pr-3 text-right">
+                                    @if($u->qty_estimasi !== null)
+                                        {{ number_format((float) $u->qty_estimasi, 4, ',', '.') }} {{ $u->satuan_stok }}
+                                        @if($u->satuan_stok === 'roll' && (float) $u->nilai_konversi > 0)
+                                            <span class="text-slate-400">(&asymp; {{ number_format((float) $u->qty_estimasi * (float) $u->nilai_konversi, 2, ',', '.') }} m&sup2;)</span>
+                                        @endif
+                                    @else
+                                        -
+                                    @endif
+                                </td>
                                 <td class="py-2 pr-3">{{ $u->sumber ?: '-' }}</td>
-                                <td class="py-2">{{ $u->catatan ?: '-' }}</td>
+                                <td class="py-2 pr-3">{{ $u->catatan ?: '-' }}</td>
+                                <td class="py-2"><a href="#edit-sublime-{{ $u->id }}" class="text-indigo-600 underline font-medium">Edit</a></td>
                             </tr>
                         @endforeach
                     </tbody>
                 </table>
             </div>
+
+            {{-- Koreksi salah input. Bahan dikunci; qty stok dihitung ulang
+                 dari dimensi/luas dan selisihnya langsung menyesuaikan stok
+                 bila order sudah diproses. Hanya field yang benar-benar
+                 menjadi sumber angka yang diisi: kalau luas ikut terisi
+                 padahal operator mengubah qty, server akan memakai luas dan
+                 koreksi qty diabaikan diam-diam. --}}
+            @foreach($sublimeUsage as $u)
+                @php
+                    $isRoll = strtolower(trim((string) $u->satuan_stok)) === 'roll';
+                    $punyaDimensi = ($u->panjang_m ?? null) !== null && ($u->lebar_m ?? null) !== null;
+                    $punyaLuas = ($u->luas_m2 ?? null) !== null;
+                @endphp
+                <details id="edit-sublime-{{ $u->id }}" class="mb-3 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3">
+                    <summary class="cursor-pointer text-xs font-medium text-slate-600">Edit pemakaian: {{ $u->nama_bahan ?: ('Bahan #' . $u->id_bahan) }}</summary>
+                    <form action="{{ route('jersey.orders.sublime-usage.update', [$order->id, $u->id]) }}" method="POST" class="grid grid-cols-1 md:grid-cols-4 gap-3 mt-3">
+                        @csrf
+                        @method('PUT')
+                        @if($isRoll)
+                            <x-form.group label="Panjang (m)">
+                                <input type="number" name="panjang_m" min="0" step="0.001" value="{{ $punyaDimensi ? $u->panjang_m : '' }}" class="w-full bg-white border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                            </x-form.group>
+                            <x-form.group label="Lebar (m)">
+                                <input type="number" name="lebar_m" min="0" step="0.001" value="{{ $punyaDimensi ? $u->lebar_m : '' }}" class="w-full bg-white border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                            </x-form.group>
+                            <x-form.group label="Atau luas (m&sup2;)">
+                                <input type="number" name="luas_m2" min="0" step="0.0001" value="{{ (! $punyaDimensi && $punyaLuas) ? $u->luas_m2 : '' }}" class="w-full bg-white border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                            </x-form.group>
+                            <x-form.group label="Estimasi luas (m&sup2;)">
+                                <input type="number" name="luas_estimasi_m2" min="0" step="0.0001" value="{{ $u->luas_estimasi_m2 ?? '' }}" class="w-full bg-white border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                            </x-form.group>
+                        @else
+                            <x-form.group label="Qty ({{ $u->satuan_stok }})">
+                                <input type="number" name="qty" min="0" step="0.0001" value="{{ $u->qty }}" class="w-full bg-white border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                            </x-form.group>
+                            <x-form.group label="Estimasi ({{ $u->satuan_stok }})">
+                                <input type="number" name="qty_estimasi" min="0" step="0.0001" value="{{ $u->qty_estimasi ?? '' }}" class="w-full bg-white border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                            </x-form.group>
+                        @endif
+                        <x-form.group label="Catatan">
+                            <input type="text" name="catatan" maxlength="500" value="{{ $u->catatan }}" class="w-full bg-white border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                        </x-form.group>
+                        <div class="flex items-end">
+                            <x-button type="submit" class="w-full">Simpan Koreksi</x-button>
+                        </div>
+                        <p class="md:col-span-4 text-[11px] text-slate-400">
+                            @if($isRoll)
+                                Isi panjang &times; lebar, atau luas m&sup2; saja. Qty dihitung otomatis:
+                                {{ number_format((float) $u->qty, 4, ',', '.') }} {{ $u->satuan_stok }} &divide; konversi
+                                {{ number_format((float) $u->nilai_konversi, 0, ',', '.') }} m&sup2;/roll.
+                            @else
+                                Isi qty dalam {{ $u->satuan_stok }}. Bahan ini tidak memakai dimensi.
+                            @endif
+                        </p>
+                    </form>
+                </details>
+            @endforeach
         @else
             <p class="text-xs text-slate-400 mb-5">Belum ada pemakaian sublime dicatat untuk order ini.</p>
         @endif
@@ -343,9 +421,9 @@
             <p class="text-xs text-amber-600">Belum ada bahan aktif berkode/nama SUBLIME di Master Bahan.</p>
         @else
             <p class="text-xs text-slate-500 mb-3">
-                Qty mengikuti satuan stok Master Bahan: <strong>SUBLIME PAPER</strong> dihitung <strong>roll</strong>
-                (1 roll = 1,6 m &times; 100 m = 160 m&sup2;) dan <strong>TINTA SUBLIME</strong> dihitung <strong>liter</strong>.
-                Cocokkan pemakaian dengan total halaman <strong>Monitoring Cetak ESPON F7270</strong>.
+                <strong>SUBLIME PAPER</strong> (roll): isi <strong>panjang &times; lebar</strong> atau <strong>luas m&sup2;</strong>
+                &mdash; sistem menghitung roll otomatis (1 roll = 160 m&sup2;). <strong>TINTA SUBLIME</strong> (liter): isi
+                <strong>Qty</strong> dalam liter. Cocokkan pemakaian dengan <strong>Monitoring Cetak ESPON F7270</strong>.
             </p>
             <form action="{{ route('jersey.orders.sublime-usage', $order->id) }}" method="POST" class="grid grid-cols-1 md:grid-cols-4 gap-3">
                 @csrf
@@ -357,10 +435,22 @@
                         @endforeach
                     </select>
                 </x-form.group>
-                <x-form.group label="Qty Aktual">
-                    <input type="number" name="qty" min="0.0001" step="0.0001" required class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                <x-form.group label="Panjang (m)">
+                    <input type="number" name="panjang_m" min="0" step="0.001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                 </x-form.group>
-                <x-form.group label="Qty Estimasi (opsional)">
+                <x-form.group label="Lebar (m)">
+                    <input type="number" name="lebar_m" min="0" step="0.001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                </x-form.group>
+                <x-form.group label="Luas (m&sup2;)">
+                    <input type="number" name="luas_m2" min="0" step="0.0001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                </x-form.group>
+                <x-form.group label="Qty stok (roll/liter)">
+                    <input type="number" name="qty" min="0" step="0.0001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                </x-form.group>
+                <x-form.group label="Estimasi luas (m&sup2;)">
+                    <input type="number" name="luas_estimasi_m2" min="0" step="0.0001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                </x-form.group>
+                <x-form.group label="Estimasi qty stok (opsional)">
                     <input type="number" name="qty_estimasi" min="0" step="0.0001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                 </x-form.group>
                 <div class="flex items-end">
