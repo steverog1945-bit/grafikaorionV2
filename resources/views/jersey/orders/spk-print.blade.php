@@ -8,8 +8,6 @@
 <body>
     @include('jersey.orders._spk-sheet', ['order' => $order, 'line' => $line])
 
-    <div class="no-print">
-        <button onclick="window.print()">Cetak SPK</button>
-    </div>
+    @include('partials.spk-print-toolbar')
 </body>
 </html>

@@ -3,11 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <title>SPK #{{ $detail->id_detail }} - {{ $detail->nama_produk }}</title>
-    @php $appSettingSpk = \App\Models\AppSetting::current(); @endphp
+    @php
+        $appSettingSpk = \App\Models\AppSetting::current();
+        // Kelas pratinjau mengikuti pilihan kertas di toolbar cetak.
+        $sheetKertas = \App\Support\OpsiCetak::kodeKertas(request()->query('kertas'));
+        $sheetOrientasi = \App\Support\OpsiCetak::orientasi(request()->query('orientasi')) === 'landscape' ? ' orientasi-landscape' : '';
+        $sheetHemat = \App\Support\OpsiCetak::hemat(request()->query('hemat')) ? ' hemat-tinta' : '';
+    @endphp
     @include('partials.spk-print-style')
 </head>
 <body>
-    <div class="sheet">
+    <div class="sheet kertas-{{ $sheetKertas }}{{ $sheetOrientasi }}{{ $sheetHemat }}" id="spk-sheet">
         <div class="topbar">
             <div class="brand">
                 @if($appSettingSpk->logo_path)
@@ -99,7 +105,7 @@
 
         <div class="section">
             <div class="section-title">Finishing</div>
-            <table class="material">
+            <table class="material material-finishing">
                 <thead><tr><th>Finishing</th><th>Spek</th><th class="num">Jumlah Pakai</th><th>Catatan</th></tr></thead>
                 <tbody>
                     @forelse($finishingItems as $fin)
@@ -130,9 +136,7 @@
         </div>
     </div>
 
-    <div class="no-print">
-        <button onclick="window.print()">Cetak SPK</button>
-    </div>
+    @include('partials.spk-print-toolbar')
 
     <script src="{{ asset('vendor/qrcode-generator/qrcode.min.js') }}"></script>
     <script>

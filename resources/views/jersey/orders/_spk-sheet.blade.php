@@ -6,12 +6,16 @@
 --}}
 @php
     $appSettingSpk = $appSettingSpk ?? \App\Models\AppSetting::current();
+    // Kelas pratinjau mengikuti pilihan kertas di toolbar cetak.
+    $sheetKertas = \App\Support\OpsiCetak::kodeKertas(request()->query('kertas'));
+    $sheetOrientasi = \App\Support\OpsiCetak::orientasi(request()->query('orientasi')) === 'landscape' ? ' orientasi-landscape' : '';
+    $sheetHemat = \App\Support\OpsiCetak::hemat(request()->query('hemat')) ? ' hemat-tinta' : '';
     $sizeMap = $line->sizeQuantities
         ->filter(fn ($sq) => $sq->quantity > 0)
         ->sortBy(fn ($sq) => $sq->size->sort_order ?? 0)
         ->mapWithKeys(fn ($sq) => [$sq->size->name ?? '-' => $sq->quantity]);
 @endphp
-    <div class="sheet">
+    <div class="sheet kertas-{{ $sheetKertas }}{{ $sheetOrientasi }}{{ $sheetHemat }}" id="spk-sheet">
         <div class="topbar">
             <div class="brand">
                 @if($appSettingSpk->logo_path)
@@ -91,7 +95,7 @@
         @if($line->items->isNotEmpty())
         <div class="section">
             <div class="section-title">Daftar Nama & Nomor Punggung</div>
-            <table class="roster">
+            <table class="roster roster-nama">
                 <thead>
                     <tr><th>No</th><th>Nama</th><th>No. Punggung</th><th>Ukuran</th><th>Gender</th><th>Lengan</th><th>Kerah</th></tr>
                 </thead>

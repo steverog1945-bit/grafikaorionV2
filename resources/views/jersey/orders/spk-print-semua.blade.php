@@ -9,8 +9,12 @@
     @php
         $appSettingSpk = \App\Models\AppSetting::current();
         $totalQty = $lines->sum(fn ($l) => (float) $l->qty);
+        // Kelas pratinjau mengikuti pilihan kertas di toolbar cetak.
+        $sheetKertas = \App\Support\OpsiCetak::kodeKertas(request()->query('kertas'));
+        $sheetOrientasi = \App\Support\OpsiCetak::orientasi(request()->query('orientasi')) === 'landscape' ? ' orientasi-landscape' : '';
+        $sheetHemat = \App\Support\OpsiCetak::hemat(request()->query('hemat')) ? ' hemat-tinta' : '';
     @endphp
-    <div class="sheet">
+    <div class="sheet kertas-{{ $sheetKertas }}{{ $sheetOrientasi }}{{ $sheetHemat }}" id="spk-sheet">
         <div class="topbar">
             <div class="brand">
                 @if($appSettingSpk->logo_path)
@@ -41,7 +45,7 @@
 
         <div class="section">
             <div class="section-title">Daftar Barang <span class="note">detail gambar &amp; estimasi bahan ada di SPK per barang</span></div>
-            <table class="roster">
+            <table class="roster roster-ringkas">
                 <thead>
                     <tr><th>No</th><th>Barang</th><th>Spesifikasi</th><th>Ukuran</th><th class="num">Qty</th><th>Keterangan</th></tr>
                 </thead>
@@ -81,7 +85,7 @@
             @if($baris->items->isNotEmpty())
             <div class="section">
                 <div class="section-title">Nama &amp; Nomor Punggung <span class="note">{{ $baris->nama_barang }}</span></div>
-                <table class="roster">
+                <table class="roster roster-nama">
                     <thead>
                         <tr><th>No</th><th>Nama</th><th>No. Punggung</th><th>Ukuran</th><th>Gender</th><th>Lengan</th><th>Kerah</th></tr>
                     </thead>
@@ -120,8 +124,6 @@
         </div>
     </div>
 
-    <div class="no-print">
-        <button onclick="window.print()">Cetak Daftar SPK</button>
-    </div>
+    @include('partials.spk-print-toolbar')
 </body>
 </html>

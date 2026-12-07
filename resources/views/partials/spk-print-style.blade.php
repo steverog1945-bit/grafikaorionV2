@@ -1,4 +1,19 @@
 <link rel="stylesheet" href="{{ asset('vendor/fonts/inter.css') }}">
+@php
+    // Pilihan kertas datang dari toolbar cetak (?kertas=...&orientasi=...&margin=...&skala=...).
+    // Default A4 portrait, margin 10mm, skala 100%.
+    $cetakKertas = \App\Support\OpsiCetak::kodeKertas(request()->query('kertas'));
+    $cetakOrientasi = \App\Support\OpsiCetak::orientasi(request()->query('orientasi'));
+    $cetakMarginKode = \App\Support\OpsiCetak::marginKode(request()->query('margin'));
+    $cetakMargin = \App\Support\OpsiCetak::margin($cetakMarginKode);
+    $cetakSkala = \App\Support\OpsiCetak::skala(request()->query('skala'));
+@endphp
+{{-- Halaman cetak ini berdiri sendiri: tidak memakai layouts/app.blade.php
+     yang biasanya menyuntikkan token warna. Tanpa blok ini semua
+     var(--ink-900) / var(--line-200) kosong, sehingga kepala dokumen tidak
+     berlatar gelap dan garis tabel hilang. Partial yang sama dipakai halaman
+     publik untuk masalah yang persis sama. --}}
+@include('publik.partials.theme-vars')
 <style>
     /* ==========================================================================
        GAYA CETAK SPK - dipakai bersama
@@ -24,12 +39,26 @@
        - Bingkai putus-putus di sekitar gambar diganti garis solid
          satu piksel, supaya tidak tertukar dengan gambar itu sendiri.
        - Semua warna dari token OpenCode: var(--ink-900) teks utama, var(--ink-600)
-         sekunder, var(--color-slate-400) tersier, var(--neutral-100) latar, var(--line-200) garis,
+         sekunder, var(--ink-600) tersier, var(--neutral-100) latar, var(--line-200) garis,
          var(--color-indigo-600) aksen, var(--color-emerald-600) sukses, var(--color-amber-700) kritis, var(--color-amber-500)
          peringatan.
        ========================================================================== */
     * { box-sizing: border-box; }
 
+    /* ----------------------------------------------------------------------
+       Halaman cetak
+       ----------------------------------------------------------------------
+       Sebelumnya partial ini TIDAK punya aturan @page sama sekali, jadi
+       ukuran kertas ditentukan peramban. Di kertas A5 (128-138mm area
+       tercetak) tabel 7 kolom memakai layout otomatis, melebar melebihi
+       kertas, lalu sisi kanan (Kerah / Keterangan) terpotong.
+
+       Sekarang ukuran kertas dipilih operator di toolbar dan ditulis di
+       sini, dan tabel memakai layout tetap supaya lebarnya tidak bisa
+       melebihi area cetak. */
+</style>
+<style id="spk-page-opsi">{!! \App\Support\OpsiCetak::aturanHalaman($cetakKertas, $cetakOrientasi, $cetakMarginKode) !!}</style>
+<style id="spk-gaya-utama">
     body {
         /* Inter: huruf yang sama dengan layar aplikasi, dilayani dari server sendiri. */
         font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -50,6 +79,33 @@
         overflow: hidden;
     }
 
+    /* Pratinjau di layar memakai lebar kertas yang dipilih, supaya operator
+       melihat bagian mana yang sempit/terpotong SEBELUM menekan Cetak. */
+    .sheet.kertas-a4 { max-width: 210mm; }
+    .sheet.kertas-a5 { max-width: 148mm; }
+    .sheet.kertas-f4 { max-width: 215mm; }
+    .sheet.kertas-letter { max-width: 216mm; }
+
+    /* Pratinjau mendatar: lebar kertas bertukar dengan tingginya. Tanpa
+       aturan ini lembar tetap selebar potret padahal @page sudah landscape,
+       sehingga operator melihat separuh kanan kertas kosong dan mengira
+       isinya terpotong. */
+    .sheet.kertas-a4.orientasi-landscape { max-width: 297mm; }
+    .sheet.kertas-a5.orientasi-landscape { max-width: 210mm; }
+    .sheet.kertas-f4.orientasi-landscape { max-width: 330mm; }
+    .sheet.kertas-letter.orientasi-landscape { max-width: 279mm; }
+
+    /* Hemat tinta: kepala dokumen dicetak putih dengan teks gelap, bukan blok
+       gelap selebar kertas. Berguna untuk printer toner dan cetak A5. */
+    .sheet.hemat-tinta .topbar {
+        background: var(--color-white);
+        color: var(--ink-900);
+        border-bottom: 1px solid var(--line-200);
+    }
+    .sheet.hemat-tinta .topbar .brand strong { color: var(--ink-900); }
+    .sheet.hemat-tinta .topbar .brand span,
+    .sheet.hemat-tinta .topbar .doc-label { color: var(--ink-600); }
+
     /* ----------------------------------------------------------------------
        Kepala
        ---------------------------------------------------------------------- */
@@ -64,13 +120,13 @@
     .topbar .brand { display: flex; align-items: center; gap: 10px; }
     .topbar .brand img { height: 26px; object-fit: contain; background: var(--color-white); border-radius: 4px; padding: 2px; }
     .topbar .brand strong { display: block; font-size: 13px; font-weight: 500; letter-spacing: -0.01em; }
-    .topbar .brand span { display: block; font-size: 13px; color: var(--color-slate-400); }
+    .topbar .brand span { display: block; font-size: 13px; color: var(--ink-600); }
 
     .topbar .doc-badge { text-align: right; }
     /* Pil hilang. Label dokumen jadi teks biasa: bentuk pil tidak
        membawa informasi apa pun, dan menambah tinggi baris. */
     .topbar .doc-label {
-        display: block; font-size: 13px; font-weight: 500; color: var(--color-slate-400);
+        display: block; font-size: 13px; font-weight: 500; color: var(--ink-600);
     }
     .topbar .doc-code { display: block; margin-top: 3px; font-size: 13px; font-weight: 500; }
 
@@ -94,7 +150,7 @@
         justify-content: center;
     }
     .hero-thumb img { display: block; max-width: 320px; max-height: 320px; width: auto; height: auto; }
-    .hero-thumb .placeholder { color: var(--color-slate-400); font-size: 13px; text-align: center; padding: 0 12px; }
+    .hero-thumb .placeholder { color: var(--ink-600); font-size: 13px; text-align: center; padding: 0 12px; }
 
     .hero-info { flex: 1; min-width: 0; }
     .hero-info h1 { margin: 0 0 4px; font-size: 13px; font-weight: 500; color: var(--ink-900); letter-spacing: -0.01em; }
@@ -104,7 +160,7 @@
     /* Label field: 9px uppercase + 800 adalah pola yang paling sering
        membuat tabel terasa berat. Diganti 10px normal dengan warna
        tersier - tetap berbeda dari isinya, tapi tidak berteriak. */
-    .info-grid .item span { display: block; font-size: 13px; color: var(--color-slate-400); margin-bottom: 2px; }
+    .info-grid .item span { display: block; font-size: 13px; color: var(--ink-600); margin-bottom: 2px; }
     .info-grid .item strong { font-size: 13px; font-weight: 500; color: var(--ink-900); }
     .info-grid .item strong.accent { color: var(--color-indigo-600); font-size: 13px; }
     /* Keterangan peran di dalam nilai (mis. "Administrator" setelah nama
@@ -123,7 +179,7 @@
 
     /* Catatan produksi */
     .keterangan-box { margin: 14px 20px 0; padding: 10px 0 0; border-top: 1px solid var(--line-200); }
-    .keterangan-box p { margin: 0 0 3px; font-size: 13px; color: var(--color-slate-400); }
+    .keterangan-box p { margin: 0 0 3px; font-size: 13px; color: var(--ink-600); }
     .keterangan-box pre { margin: 0; font-family: inherit; font-size: 13px; white-space: pre-wrap; color: var(--ink-900); line-height: 1.6; }
 
     /* ----------------------------------------------------------------------
@@ -139,7 +195,7 @@
         color: var(--ink-900);
     }
     .section-title::before { content: none; }
-    .section-title .note { font-size: 13px; color: var(--color-slate-400); }
+    .section-title .note { font-size: 13px; color: var(--ink-600); }
 
     /* ----------------------------------------------------------------------
        Chip ukuran
@@ -187,15 +243,47 @@
         font-weight: 500;
     }
 
-    .empty-note { font-size: 13px; color: var(--color-slate-400); font-style: italic; }
+    .empty-note { font-size: 13px; color: var(--ink-600); font-style: italic; }
 
     /* ----------------------------------------------------------------------
        Tabel
        ---------------------------------------------------------------------- */
-    table.roster, table.material { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+    table.roster, table.material { width: 100%; border-collapse: collapse; margin-bottom: 6px; table-layout: fixed; }
+
+    /* Teks panjang (nama barang, spesifikasi, keterangan) membungkus di dalam
+       sel. Dengan layout tetap, kolom tidak bisa melebar melebihi kertas -
+       inilah yang membuat tabel dulu terpotong di kertas sempit. */
+    table.roster td, table.material td,
+    table.roster th, table.material th { overflow-wrap: anywhere; word-break: break-word; }
+
+    /* Lebar kolom tetap untuk tabel roster 7 kolom (SPK per barang & daftar
+       nama di SPK semua barang). Tanpa ini, browser membagi rata dan kolom
+       "Kerah" yang pendek tetap memakan ruang yang sama dengan "Nama". */
+    table.roster-nama th:nth-child(1), table.roster-nama td:nth-child(1) { width: 6%; }
+    table.roster-nama th:nth-child(2), table.roster-nama td:nth-child(2) { width: 27%; }
+    table.roster-nama th:nth-child(3), table.roster-nama td:nth-child(3) { width: 12%; }
+    table.roster-nama th:nth-child(4), table.roster-nama td:nth-child(4) { width: 12%; }
+    table.roster-nama th:nth-child(5), table.roster-nama td:nth-child(5) { width: 14%; }
+    table.roster-nama th:nth-child(6), table.roster-nama td:nth-child(6) { width: 14%; }
+    table.roster-nama th:nth-child(7), table.roster-nama td:nth-child(7) { width: 15%; }
+
+    /* Tabel ringkasan 6 kolom di Daftar SPK. */
+    table.roster-ringkas th:nth-child(1), table.roster-ringkas td:nth-child(1) { width: 6%; }
+    table.roster-ringkas th:nth-child(2), table.roster-ringkas td:nth-child(2) { width: 22%; }
+    table.roster-ringkas th:nth-child(3), table.roster-ringkas td:nth-child(3) { width: 24%; }
+    table.roster-ringkas th:nth-child(4), table.roster-ringkas td:nth-child(4) { width: 20%; }
+    table.roster-ringkas th:nth-child(5), table.roster-ringkas td:nth-child(5) { width: 9%; }
+    table.roster-ringkas th:nth-child(6), table.roster-ringkas td:nth-child(6) { width: 19%; }
+
+    /* Tabel finishing 4 kolom di SPK non-jersey - kolom catatan butuh ruang
+       paling lebar, kolom angka paling sempit. */
+    table.material-finishing th:nth-child(1), table.material-finishing td:nth-child(1) { width: 26%; }
+    table.material-finishing th:nth-child(2), table.material-finishing td:nth-child(2) { width: 22%; }
+    table.material-finishing th:nth-child(3), table.material-finishing td:nth-child(3) { width: 14%; }
+    table.material-finishing th:nth-child(4), table.material-finishing td:nth-child(4) { width: 38%; }
 
     table.roster th, table.material th {
-        background: var(--color-slate-50);
+        background: var(--neutral-100);
         font-size: 13px;
         font-weight: 500;
         color: var(--ink-600);
@@ -223,7 +311,7 @@
     /* Baris TOTAL. Garis atas 1px abu-abu + bobot 500, bukan garis
        1.5px hitam + bobot 800 seperti sebelumnya. */
     .total-row td {
-        border-top: 1px solid var(--color-slate-400);
+        border-top: 1px solid var(--ink-600);
         font-weight: 500;
         color: var(--ink-900);
     }
@@ -259,8 +347,38 @@
        ---------------------------------------------------------------------- */
     .signature { display: flex; padding: 22px 20px 18px; gap: 20px; }
     .signature > div { flex: 1; text-align: center; }
-    .signature p.role { font-size: 13px; color: var(--color-slate-400); margin: 0 0 42px; }
-    .signature .line { border-top: 1px solid var(--color-slate-400); width: 75%; margin: 0 auto; }
+    .signature p.role { font-size: 13px; color: var(--ink-600); margin: 0 0 42px; }
+    .signature .line { border-top: 1px solid var(--ink-600); width: 75%; margin: 0 auto; }
+
+    /* ----------------------------------------------------------------------
+       Toolbar cetak - hanya tampil di layar, hilang saat dicetak
+       ---------------------------------------------------------------------- */
+    .print-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: center;
+        gap: 10px;
+        max-width: 760px;
+        margin: 18px auto 0;
+        padding: 12px;
+        background: var(--color-white);
+        border: 1px solid var(--line-200);
+        border-radius: 8px;
+    }
+    .print-toolbar label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--ink-600); }
+    .print-toolbar select {
+        font-family: inherit;
+        font-size: 12px;
+        padding: 4px 6px;
+        border: 1px solid var(--line-200);
+        border-radius: 6px;
+        background: var(--color-white);
+        color: var(--ink-900);
+    }
+    .print-toolbar .print-aksi { display: flex; align-items: center; gap: 8px; }
+    .print-toolbar .print-aksi a { font-size: 11px; color: var(--ink-600); text-decoration: underline; }
+    .print-toolbar .print-aksi a:hover { color: var(--ink-900); }
 
     /* ----------------------------------------------------------------------
        Tombol cetak
@@ -279,16 +397,54 @@
     }
     .no-print button:hover { background: var(--color-black); }
 
-    @media screen and (max-width: 640px) {
-        body { padding: 10px; }
-        .hero { flex-direction: column; }
-        .hero-thumb { flex: none; width: 100%; max-width: 100%; max-height: 220px; }
-        table.roster, table.material { display: block; overflow-x: auto; white-space: nowrap; }
-    }
+    /* ----------------------------------------------------------------------
+       Kertas sempit (A5): rapatkan jarak dan kecilkan tabel satu tingkat
+       ---------------------------------------------------------------------- */
+    .sheet.kertas-a5 .topbar { padding: 10px 14px; }
+    .sheet.kertas-a5 .hero { padding: 12px 14px; gap: 12px; }
+    .sheet.kertas-a5 .section { padding: 12px 14px 2px; }
+    .sheet.kertas-a5 .keterangan-box { margin: 12px 14px 0; }
+    .sheet.kertas-a5 .footer-strip { margin: 6px 14px 0; }
+    .sheet.kertas-a5 .signature { padding: 16px 14px 14px; }
+    .sheet.kertas-a5 table.roster th,
+    .sheet.kertas-a5 table.roster td,
+    .sheet.kertas-a5 table.material th,
+    .sheet.kertas-a5 table.material td { padding: 4px 5px; font-size: 10px; }
+    .sheet.kertas-a5 .size-chips .chip .chip-size,
+    .sheet.kertas-a5 .size-chips .chip .chip-qty,
+    .sheet.kertas-a5 .size-chips .chip-total { padding: 3px 6px; font-size: 11px; }
 
     @media print {
         body { background: var(--color-white); padding: 0; }
-        .sheet { border: none; border-radius: 0; max-width: 100%; }
+        .sheet { border: none; border-radius: 0; max-width: none; width: 100%; overflow: visible; }
         .no-print { display: none !important; }
+
+        /* Latar gelap header dicetak apa adanya. Tanpa ini peramban membuang
+           latar gelapnya dan teks putih header hilang di atas kertas putih. */
+        body, .topbar { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .sheet.hemat-tinta .topbar { background: var(--color-white) !important; }
+
+        /* Margin halaman sudah diatur @page, jadi padding kiri-kanan dilepas
+           supaya isi tidak dua kali termakan tepi kertas. */
+        .topbar, .hero, .section { padding-left: 0; padding-right: 0; }
+        .keterangan-box, .footer-strip, .signature { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
+
+        /* Di kertas sempit gambar dan data boleh turun baris, bukan melebar. */
+        .hero { flex-wrap: wrap; }
+        .hero-thumb { min-width: 0; max-width: 55mm; max-height: 55mm; }
+        .hero-thumb img { max-width: 100%; max-height: 55mm; }
+        .sheet.kertas-a5 .hero-thumb,
+        .sheet.kertas-a5 .hero-thumb img { max-width: 38mm; max-height: 38mm; }
+        .info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+        /* Kepala tabel diulang di setiap halaman; satu baris tidak terbelah. */
+        thead { display: table-header-group; }
+        tr, .signature, .footer-strip { break-inside: avoid; page-break-inside: avoid; }
+
+        @if($cetakSkala < 100)
+        /* Skala manual: lembar diperkecil supaya masih muat bila isinya
+           memang panjang (mis. daftar nama pemain sangat banyak). */
+        #spk-sheet { zoom: {{ $cetakSkala / 100 }}; }
+        @endif
     }
 </style>
