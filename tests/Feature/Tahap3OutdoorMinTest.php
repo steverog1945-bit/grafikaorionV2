@@ -98,17 +98,26 @@ class Tahap3OutdoorMinTest extends TestCase
     }
 
     /**
-     * SATU item di bawah minimum kelompok: simpan DIBLOKIR (422) sampai
-     * ukuran diubah ke minimum atau ditambah item lain sekelompok
-     * (keputusan owner 2026-11-15; menggantikan penagihan minimum non-blocking).
+     * SATU item di bawah minimum luas kelompok: TIDAK diblokir (paritas erpV3,
+     * commit c2bc24bc 2026-12-03). Selisih 0,4 m2 tetap ditagih sebagai
+     * biaya_minimum + is_minimum_order + catatan produksi. Lantai
+     * min_panjang/min_lebar/min_order tetap diblokir oleh test lain.
      */
-    public function test_satu_item_di_bawah_minimum_diblokir(): void
+    public function test_satu_item_di_bawah_minimum_ditagih_biaya_minimum_tanpa_blokir(): void
     {
         $prod = $this->makeProduk('Outdoor A', 'Outdoor A', 1.0, $this->bahanA, 50000);
         $resp = $this->store([$this->item($prod, 60, 100, 1, 50000)]);
-        $resp->assertStatus(422);
-        $this->assertStringContainsString('Minimum order belum terpenuhi', (string) $resp->json('msg'));
-        $this->assertEquals(0, DB::table('transaksi')->count(), 'nota tidak boleh tersimpan ketika 1 item di bawah minimum');
+        $resp->assertOk();
+
+        $nota = DB::table('transaksi')->first();
+        $this->assertNotNull($nota, 'nota harus tersimpan; minimum luas bukan hard-block');
+        $baris = $this->barisNota();
+        $this->assertCount(1, $baris);
+        $this->assertEquals(1, (int) $baris[0]->is_minimum_order);
+        $this->assertEqualsWithDelta(20000.0, (float) $baris[0]->biaya_minimum, 0.01, 'selisih 0,4 m2 x 50.000');
+        $this->assertEqualsWithDelta(50000.0, (float) $baris[0]->subtotal, 0.01, '30.000 aktual + 20.000 minimum');
+        $this->assertStringContainsString('Minimum Order', (string) $baris[0]->catatan_produksi);
+        $this->assertEqualsWithDelta(50000.0, (float) $nota->total_bayar, 0.01);
     }
 
     public function test_0_6_plus_0_3_produk_sama_minimum_ditiadakan(): void
