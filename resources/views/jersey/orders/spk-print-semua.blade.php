@@ -81,7 +81,7 @@
                         <td class="num">{{ $i + 1 }}</td>
                         <td>
                             {{ $baris->nama_barang }}
-                            @if($baris->is_susulan)<span class="note" style="font-size:11px;"> (susulan)</span>@endif
+                            @if($baris->is_susulan)<span class="note"> (susulan)</span>@endif
                         </td>
                         <td>{{ $spek !== '' ? $spek : '-' }}</td>
                         <td>{{ $ukuranRingkas !== '' ? $ukuranRingkas : '-' }}</td>

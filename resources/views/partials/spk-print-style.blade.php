@@ -155,6 +155,10 @@
        porsi lebih besar daripada teks di sebelahnya. */
     .hero .hero-thumb { width: 46%; min-width: 0; max-width: 46%; max-height: none; }
     .hero-thumb .placeholder { color: var(--ink-600); font-size: 13px; text-align: center; padding: 0 12px; }
+    /* Seragamkan font: elemen kecil bawaan browser di placeholder berkas
+       (CDR/AI/EPS) ikut 13px, sama dengan seluruh isi SPK. */
+    .hero-thumb .placeholder strong,
+    .hero-thumb .placeholder small { font-size: 13px; }
 
     .hero-info { flex: 1; min-width: 0; }
     .hero-info h1 { margin: 0 0 4px; font-size: 13px; font-weight: 500; color: var(--ink-900); letter-spacing: -0.01em; }
@@ -404,7 +408,9 @@
     .no-print button:hover { background: var(--color-black); }
 
     /* ----------------------------------------------------------------------
-       Kertas sempit (A5): rapatkan jarak dan kecilkan tabel satu tingkat
+       Kertas sempit (A5): rapatkan jarak saja. Ukuran font seragam 13px di
+       seluruh lembar (nama, tanggal, quantity, dan kolom lainnya); tidak ada
+       pengurangan font khusus kertas sempit.
        ---------------------------------------------------------------------- */
     .sheet.kertas-a5 .topbar { padding: 10px 14px; }
     .sheet.kertas-a5 .hero { padding: 12px 14px; gap: 12px; }
@@ -415,10 +421,10 @@
     .sheet.kertas-a5 table.roster th,
     .sheet.kertas-a5 table.roster td,
     .sheet.kertas-a5 table.material th,
-    .sheet.kertas-a5 table.material td { padding: 4px 5px; font-size: 10px; }
+    .sheet.kertas-a5 table.material td { padding: 4px 5px; }
     .sheet.kertas-a5 .size-chips .chip .chip-size,
     .sheet.kertas-a5 .size-chips .chip .chip-qty,
-    .sheet.kertas-a5 .size-chips .chip-total { padding: 3px 6px; font-size: 11px; }
+    .sheet.kertas-a5 .size-chips .chip-total { padding: 3px 6px; }
 
     @media print {
         body { background: var(--color-white); padding: 0; }

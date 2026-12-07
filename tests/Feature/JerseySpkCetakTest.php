@@ -322,4 +322,18 @@ class JerseySpkCetakTest extends TestCase
         // Petunjuk dialog cetak: matikan fit-to-page supaya tidak mengecil.
         $this->assertStringContainsString('Fit to page / Sesuaikan ke halaman', $html);
     }
+
+    public function test_font_size_seluruh_isi_spk_seragam_13px(): void
+    {
+        $html = $this->spkPerBarang('?kertas=a5')->assertOk()->getContent();
+
+        // Tidak ada pengurangan khusus A5, sisa (susulan), atau komponen
+        // placeholder yang memakai ukuran lebih kecil di dalam lembar.
+        // (Toolbar cetak di layar tidak masuk ke dalam .sheet dan tidak
+        // diukur di sini.)
+        $this->assertDoesNotMatchRegularExpression('/kertas-a5[^}]*font-size:\s*(10|11|12)px/', $html);
+        $this->assertStringNotContainsString('style="font-size:11px"', $html);
+        $this->assertStringContainsString('.sheet.kertas-a5 table.roster th,', $html); // tetap ada, tapi tanpa override font
+        $this->assertStringContainsString('.hero-thumb .placeholder small { font-size: 13px; }', $html);
+    }
 }
