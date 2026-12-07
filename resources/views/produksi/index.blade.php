@@ -232,7 +232,7 @@
             </div>
             <div>
                 <label class="block text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-1.5">Qty (satuan stok)</label>
-                <input type="number" name="qty" step="0.0001" min="0.0001" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm" placeholder="0,00">
+                <input type="number" name="qty" step="0.0001" min="0.0001" max="1000000" required class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm" placeholder="0,00">
             </div>
             <div>
                 <label class="block text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-1.5">Keterangan</label>
@@ -359,7 +359,7 @@
                 '<select name="bahan[' + idx + '][id_bahan]" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-2 text-[12px]">' + options + '</select>' +
             '</div>' +
             '<div class="w-28">' +
-                '<input type="number" name="bahan[' + idx + '][qty]" step="0.0001" min="0" value="' + escapeHtml(String(sel.qty ?? 0)) + '" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-2 text-[12px] text-center" placeholder="0">' +
+                '<input type="number" name="bahan[' + idx + '][qty]" step="0.0001" min="0" max="1000000" value="' + escapeHtml(String(sel.qty ?? 0)) + '" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-2 text-[12px] text-center" placeholder="0">' +
             '</div>' +
             '<button type="button" class="w-8 h-8 rounded-lg bg-slate-100 text-slate-500 hover:text-rose-600" title="Hapus baris" onclick="this.parentNode.remove()"><i class="fas fa-times text-xs"></i></button>';
         wadah.appendChild(row);

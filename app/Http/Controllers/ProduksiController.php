@@ -342,14 +342,40 @@ class ProduksiController extends Controller
      * PemakaianAktualService. Mode aman (default): hpp_snapshot dan jurnal
      * TIDAK diubah; selisih nilai ditutup lewat Stock Opname.
      */
+    /**
+     * Tolak akses ke item SPK di luar divisi (mesin) operator.
+     * Pola sama dengan buktiSelesai(): mesinDiizinkan() == null berarti
+     * Administrator / karyawan tanpa penugasan = tanpa batasan.
+     */
+    private function pastikanDivisiDetail(Request $request, int $idDetail): void
+    {
+        $idMesin = DB::table('transaksi_detail as d')
+            ->join('produk as p', 'p.id_produk', '=', 'd.id_produk')
+            ->where('d.id_detail', $idDetail)
+            ->value('p.id_mesin');
+
+        if ($idMesin === null) {
+            return;
+        }
+
+        $diizinkan = \App\Services\DivisiService::mesinDiizinkan($request->user());
+        if ($diizinkan && ! $diizinkan->contains($idMesin)) {
+            abort(403, 'Anda tidak punya akses ke divisi pekerjaan ini.');
+        }
+    }
+
     public function simpanBahanAktual(Request $request, $id)
     {
         abort_unless(\App\Support\Izin::boleh(auth()->user(), [23], 'edit'), 403);
+        $this->pastikanDivisiDetail($request, (int) $id);
 
         $data = $request->validate([
             'bahan' => ['array'],
             'bahan.*.id_bahan' => ['required', 'integer', 'exists:bahan_baku,id_bahan'],
-            'bahan.*.qty' => ['nullable', 'numeric', 'min:0'],
+            // Batas atas menjaga input "nyaris tak terhingga" (1e30) agar tidak
+            // overflow kolom decimal + memicu QueryException. Angka bisnis
+            // wajar jauh di bawah batas ini.
+            'bahan.*.qty' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'catatan' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -364,7 +390,8 @@ class ProduksiController extends Controller
         try {
             $hasil = \App\Services\PemakaianAktualService::simpan((int) $id, $baris, $data['catatan'] ?? null, auth()->id());
         } catch (\Throwable $e) {
-            return back()->with('error', $e->getMessage());
+            // Pesan bisnis diteruskan; detail teknis (SQL/schema) hanya ke log.
+            return back()->with('error', \App\Support\PesanError::untuk($e, 'Gagal menyimpan pemakaian bahan aktual'));
         }
 
         $jumlah = count($hasil['ringkasan'] ?? []);
@@ -384,10 +411,14 @@ class ProduksiController extends Controller
 
         $data = $request->validate([
             'id_bahan' => ['required', 'integer', 'exists:bahan_baku,id_bahan'],
-            'qty' => ['required', 'numeric', 'min:0.0001'],
+            'qty' => ['required', 'numeric', 'min:0.0001', 'max:1000000'],
             'keterangan' => ['nullable', 'string', 'max:500'],
             'id_detail' => ['nullable', 'integer', 'exists:transaksi_detail,id_detail'],
         ]);
+
+        if (isset($data['id_detail'])) {
+            $this->pastikanDivisiDetail($request, (int) $data['id_detail']);
+        }
 
         try {
             $hasil = \App\Services\PemakaianAktualService::pemakaianBersama(
@@ -398,7 +429,8 @@ class ProduksiController extends Controller
                 auth()->id()
             );
         } catch (\Throwable $e) {
-            return back()->with('error', $e->getMessage());
+            // Sama: pesan bisnis lolos, detail SQL tidak.
+            return back()->with('error', \App\Support\PesanError::untuk($e, 'Gagal mencatat pemakaian bersama'));
         }
 
         return back()->with('success', 'Pemakaian bersama disimpan: ' . $hasil['qty'] . ' ' . ($hasil['referensi'] ?? ''));
@@ -416,6 +448,7 @@ class ProduksiController extends Controller
         if (! $detail) {
             return response()->json(['message' => 'Item SPK tidak ditemukan.'], 404);
         }
+        $this->pastikanDivisiDetail($request, (int) $id);
 
         $estimasi = DB::table('transaksi_detail_bahan_pakai as p')
             ->leftJoin('bahan_baku as b', 'b.id_bahan', '=', 'p.id_bahan')
