@@ -29,11 +29,25 @@ Basis: `2378c8db` (patch audit v3 sudah terpasang).
 - `resources/views/produksi/index.blade.php`: atribut `max="1000000"` pada dua input qty (tanpa perubahan visual).
 - `Tahap3OutdoorMinTest` disesuaikan dengan kebijakan `min_luas_total` yang tidak lagi hard-block; `biaya_minimum` 20.000 diharapkan.
 
+## Koreksi temuan: idempotensi `pemakaianBersama` sudah ada
+
+Audit sebelumnya menandai `pemakaianBersama` belum idempoten. Pemeriksaan lanjutan **membantah** klaim itu:
+
+- `bootstrap/app.php` memasang `App\Http\Middleware\SubmitSekaliJalan` pada **grup `web`** untuk semua permintaan tulis, dan `resources/views/layouts/app.blade.php` mengisi `submit_id` otomatis pada form yang dikirim browser.
+- Kunci cache memakai `route + path + user + submit_id + sidik isi`, jadi kiriman ulang identik diterima tanpa menjalankan controller lagi; pesan yang dilihat operator diakhiri `(Kiriman ulang tidak dicatat dua kali.)`.
+- **Tidak ada perubahan kode produksi** yang diperlukan. Percobaan menambah token `submit_id` di controller justru berbahaya: token yang dibekukan saat render akan memblokir pemakaian sah berikutnya dari halaman yang sama selama 15 menit. Perubahan itu dibatalkan dan file dipulihkan identik dengan V2.
+- Yang ditambahkan hanya **tes regresi** di `PemakaianBahanAktualGuardTest`:
+  - `test_submit_ganda_pemakaian_bersama_hanya_memotong_stok_sekali` — POST dua kali dengan token sama: stok tetap 95 dan hanya 1 baris `kartu_stok`.
+  - `test_token_submit_berbeda_tetap_mencatat_pemakaian_sah_berikutnya` — dua pemakaian sah dengan token berbeda keduanya tercatat.
+- Hasil: `PemakaianBahanAktualGuardTest` **10 lulus (38 assertion)**.
+
+Sisa risiko yang nyata: dua **tab/perangkat berbeda** selalu menghasilkan `submit_id` berbeda, jadi bukan duplikasi teknis melainkan dua input manual. Pencegahan berlapis di level itu memerlukan keputusan bisnis (mis. kunci per `id_detail` + `id_bahan` per menit), bukan perbaikan bug.
+
 ## Validasi
 
 - Staging full suite: **1.631 lulus, 116 skip, 0 gagal, 7.492 assertion** (377 detik).
 - `KasirFormPembayaranMetodeTest`: 5 lulus (29 assertion).
-- `PemakaianBahanAktualGuardTest`: 8 lulus.
+- `PemakaianBahanAktualGuardTest`: 10 lulus (38 assertion) setelah tes idempotensi ditambahkan.
 - `Tahap3OutdoorMinTest`: 12 lulus.
 - Regresi kasir/pembayaran: 56 lulus (291 assertion).
 - File V2 yang diterapkan **hash SHA-256 identik** dengan file staging yang diuji; `php -l` dan `git diff --check` bersih.
