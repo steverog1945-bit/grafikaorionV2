@@ -323,6 +323,24 @@ class JerseySpkCetakTest extends TestCase
         $this->assertStringContainsString('Fit to page / Sesuaikan ke halaman', $html);
     }
 
+    public function test_kepala_dokumen_tidak_menempel_ke_tepi_blok_gelap(): void
+    {
+        $html = $this->spkPerBarang()->assertOk()->getContent();
+
+        // Padding horizontal blok kepala bukan margin halaman: teks putih
+        // harus tetap punya jarak ke tepi blok gelap. Tanpa ini tulisan
+        // "Surat Perintah Kerja" dan kode dokumen menempel ke tepi dan
+        // terlihat terpotong saat dicetak (terlihat di uji printer L120).
+        $this->assertMatchesRegularExpression(
+            '/@media print \{.*?\.topbar \{ padding-left: 4mm; padding-right: 4mm; \}/s',
+            $html
+        );
+        $this->assertMatchesRegularExpression(
+            '/@media print \{.*?\.hero, \.section \{ padding-left: 0; padding-right: 0; \}/s',
+            $html
+        );
+    }
+
     public function test_font_size_seluruh_isi_spk_seragam_13px(): void
     {
         $html = $this->spkPerBarang('?kertas=a5')->assertOk()->getContent();

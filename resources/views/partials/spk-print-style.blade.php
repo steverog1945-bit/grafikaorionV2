@@ -422,6 +422,24 @@
     .sheet.kertas-a5 table.roster td,
     .sheet.kertas-a5 table.material th,
     .sheet.kertas-a5 table.material td { padding: 4px 5px; }
+    /* A5 hanya 128 mm lebar isi. Dengan pembagian A4, kolom "No. Punggung",
+       "Ukuran", dan "Gender" terlalu sempit sehingga kata di kepala tabel
+       pecah di tengah ("Pungg-ung"). Bagi ulang: nama tetap lega, kolom
+       sempit dapat tambahan secukupnya. */
+    .sheet.kertas-a5 table.roster-nama th:nth-child(1),
+    .sheet.kertas-a5 table.roster-nama td:nth-child(1) { width: 7%; }
+    .sheet.kertas-a5 table.roster-nama th:nth-child(2),
+    .sheet.kertas-a5 table.roster-nama td:nth-child(2) { width: 22%; }
+    .sheet.kertas-a5 table.roster-nama th:nth-child(3),
+    .sheet.kertas-a5 table.roster-nama td:nth-child(3) { width: 17.5%; }
+    .sheet.kertas-a5 table.roster-nama th:nth-child(4),
+    .sheet.kertas-a5 table.roster-nama td:nth-child(4) { width: 13.2%; }
+    .sheet.kertas-a5 table.roster-nama th:nth-child(5),
+    .sheet.kertas-a5 table.roster-nama td:nth-child(5) { width: 13.2%; }
+    .sheet.kertas-a5 table.roster-nama th:nth-child(6),
+    .sheet.kertas-a5 table.roster-nama td:nth-child(6) { width: 13.2%; }
+    .sheet.kertas-a5 table.roster-nama th:nth-child(7),
+    .sheet.kertas-a5 table.roster-nama td:nth-child(7) { width: 13.9%; }
     .sheet.kertas-a5 .size-chips .chip .chip-size,
     .sheet.kertas-a5 .size-chips .chip .chip-qty,
     .sheet.kertas-a5 .size-chips .chip-total { padding: 3px 6px; }
@@ -438,7 +456,12 @@
 
         /* Margin halaman sudah diatur @page, jadi padding kiri-kanan dilepas
            supaya isi tidak dua kali termakan tepi kertas. */
-        .topbar, .hero, .section { padding-left: 0; padding-right: 0; }
+        .hero, .section { padding-left: 0; padding-right: 0; }
+        /* Blok kepala diberi warna penuh, jadi padding-nya bukan margin
+           halaman melainkan jarak teks putih ke tepi blok gelap. Dulu ikut
+           dilepas: tulisan "Surat Perintah Kerja" dan kode dokumen menempel
+           ke tepi blok dan terlihat terpotong. */
+        .topbar { padding-left: 4mm; padding-right: 4mm; }
         .keterangan-box, .footer-strip, .signature { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
 
         /* Gambar acuan desain adalah isi terpenting SPK. Ukurannya dipertahankan
@@ -474,6 +497,10 @@
         /* Kepala tabel diulang di setiap halaman; satu baris tidak terbelah. */
         thead { display: table-header-group; }
         tr, .signature, .footer-strip { break-inside: avoid; page-break-inside: avoid; }
+        /* Judul bagian tidak boleh tertinggal sendirian di dasar halaman
+           (terlihat di A5: "Rincian Ukuran" di kaki halaman 1, chip di
+           halaman 2). */
+        .section-title { break-after: avoid; page-break-after: avoid; }
 
         @if($cetakSkala < 100)
         /* Skala manual: lembar diperkecil supaya masih muat bila isinya
