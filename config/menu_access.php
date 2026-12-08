@@ -125,6 +125,9 @@ return [
         'laporan/produksi' => [26],
         'laporan/pemasukan' => [68],
         'laporan/pengeluaran' => [69],
+        // Gabungan Pemasukan & Pengeluaran: boleh dibuka pemegang salah satu
+        // izin (68 atau 69); controller hanya mengisi bagian yang diizinkan.
+        'laporan/pemasukan-pengeluaran' => [68, 69],
         // Gerbang password laporan closing: kasir boleh MEMBUKA halaman
         // gerbangnya (Kasir 16 / Laporan Kas 29), password Administrator yang
         // menentukan laporannya terbuka atau tidak.

@@ -1101,6 +1101,22 @@ class LaporanController extends Controller
             $request, now()->format('Y-m-d'), now()->format('Y-m-d'), 'tgl_dari', 'tgl_sampai'
         );
 
+        return view('laporan.pemasukan', $this->dataPemasukan($tglDari, $tglSampai) + [
+            'tglDari' => $tglDari,
+            'tglSampai' => $tglSampai,
+        ]);
+    }
+
+    /**
+     * Data Laporan Pemasukan satu rentang tanggal.
+     *
+     * Dipakai halaman Pemasukan sendiri dan halaman gabungan Pemasukan &
+     * Pengeluaran, supaya angka di kedua halaman tidak mungkin berbeda.
+     *
+     * @return array{harian: \Illuminate\Support\Collection, totalCash: float|int, totalTransferQris: float|int, totalDebit: float|int, totalPemasukan: float|int}
+     */
+    private function dataPemasukan(string $tglDari, string $tglSampai): array
+    {
         $query = DB::table('pembayaran_riwayat as p')
             ->join('transaksi as t', 't.id_transaksi', '=', 'p.id_transaksi')
             ->whereNull('p.voided_at')
@@ -1131,10 +1147,9 @@ class LaporanController extends Controller
         $totalDebit = (clone $query)->where('p.metode', 'Debit')->sum('p.nominal');
         $totalPemasukan = $totalCash + $totalTransferQris + $totalDebit;
 
-        return view('laporan.pemasukan', compact(
-            'harian', 'totalCash', 'totalTransferQris', 'totalDebit', 'totalPemasukan',
-            'tglDari', 'tglSampai'
-        ));
+        return compact(
+            'harian', 'totalCash', 'totalTransferQris', 'totalDebit', 'totalPemasukan'
+        );
     }
 
     /**
@@ -1155,6 +1170,20 @@ class LaporanController extends Controller
             $request, now()->format('Y-m-d'), now()->format('Y-m-d'), 'tgl_dari', 'tgl_sampai'
         );
 
+        return view('laporan.pengeluaran', $this->dataPengeluaran($tglDari, $tglSampai) + [
+            'tglDari' => $tglDari,
+            'tglSampai' => $tglSampai,
+        ]);
+    }
+
+    /**
+     * Data Laporan Pengeluaran satu rentang tanggal (halaman terpisah &
+     * halaman gabungan memakai perhitungan yang sama).
+     *
+     * @return array{data: \Illuminate\Contracts\Pagination\LengthAwarePaginator, totalPengeluaran: float|int, jumlahPengeluaran: int}
+     */
+    private function dataPengeluaran(string $tglDari, string $tglSampai): array
+    {
         $query = DB::table('kas_manual as m')
             ->leftJoin('users', 'users.id_user', '=', 'm.id_user')
             ->leftJoin('karyawan', 'users.id_karyawan', '=', 'karyawan.id_karyawan')
@@ -1191,8 +1220,44 @@ class LaporanController extends Controller
             ->paginate($this->perHalamanLaporan())
             ->withQueryString();
 
-        return view('laporan.pengeluaran', compact(
-            'data', 'totalPengeluaran', 'jumlahPengeluaran', 'tglDari', 'tglSampai'
-        ));
+        return compact('data', 'totalPengeluaran', 'jumlahPengeluaran');
+    }
+
+    /**
+     * Laporan Pemasukan & Pengeluaran - SATU halaman, satu kali cetak.
+     *
+     * Menggabungkan Laporan Pemasukan dan Laporan Pengeluaran (scope sama
+     * persis dengan halaman masing-masing) supaya satu rentang tanggal bisa
+     * dibaca sebagai satu lembar: uang masuk penjualan, kas tak terduga
+     * keluar, dan selisihnya. Halaman terpisah tetap ada untuk yang
+     * membutuhkannya.
+     *
+     * Hak akses dijaga PER BAGIAN: menu 68 = bagian pemasukan, menu 69 =
+     * bagian pengeluaran. Role yang hanya punya satu izin tidak melihat
+     * angka bagian lainnya (bukan cuma disembunyikan di tampilan).
+     */
+    public function pemasukanPengeluaran(Request $request)
+    {
+        [$tglDari, $tglSampai] = \App\Support\RentangTanggal::dariRequest(
+            $request, now()->format('Y-m-d'), now()->format('Y-m-d'), 'tgl_dari', 'tgl_sampai'
+        );
+
+        $user = $request->user();
+        $bolehPemasukan = \App\Support\Izin::boleh($user, [68]);
+        $bolehPengeluaran = \App\Support\Izin::boleh($user, [69]);
+
+        $pemasukan = $bolehPemasukan ? $this->dataPemasukan($tglDari, $tglSampai) : [];
+        $pengeluaran = $bolehPengeluaran ? $this->dataPengeluaran($tglDari, $tglSampai) : [];
+
+        $totalPemasukan = (float) ($pemasukan['totalPemasukan'] ?? 0);
+        $totalPengeluaran = (float) ($pengeluaran['totalPengeluaran'] ?? 0);
+
+        return view('laporan.pemasukan-pengeluaran', $pemasukan + $pengeluaran + [
+            'tglDari' => $tglDari,
+            'tglSampai' => $tglSampai,
+            'bolehPemasukan' => $bolehPemasukan,
+            'bolehPengeluaran' => $bolehPengeluaran,
+            'selisih' => $totalPemasukan - $totalPengeluaran,
+        ]);
     }
 }

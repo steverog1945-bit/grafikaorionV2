@@ -701,6 +701,11 @@ Route::match(['post', 'patch'], '/pembelian-bahan/pelunasan/{id}', [PembelianBah
     // laci saat closing dikecualikan).
     Route::get('/laporan/pemasukan', [LaporanController::class, 'pemasukan'])->name('laporan.pemasukan');
     Route::get('/laporan/pengeluaran', [LaporanController::class, 'pengeluaran'])->name('laporan.pengeluaran');
+    // Gabungan keduanya: satu halaman, satu lembar cetak, satu rentang
+    // tanggal (masuk penjualan - kas tak terduga keluar = selisih).
+    // Bagian tetap dijaga izin menu 68/69 masing-masing di controller.
+    Route::get('/laporan/pemasukan-pengeluaran', [LaporanController::class, 'pemasukanPengeluaran'])
+        ->name('laporan.pemasukan-pengeluaran');
     // Kebocoran Tagihan: temuan rekonsiliasi berkas-vs-nota lintas nota (read-only, owner).
     Route::get('/laporan/kebocoran-tagihan', [LaporanController::class, 'kebocoranTagihan'])->name('laporan.kebocoran-tagihan');
     Route::get('/laporan/produksi', [LaporanController::class, 'produksi'])->name('laporan.produksi');

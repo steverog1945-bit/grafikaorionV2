@@ -233,12 +233,88 @@ class LaporanPemasukanPengeluaranTest extends TestCase
         $this->assertTrue(DB::table('menus')->where('id_menu', 69)->where('url_link', 'laporan/pengeluaran')->exists());
         $this->assertContains(68, config('menu_access.rules')['laporan/pemasukan'] ?? []);
         $this->assertContains(69, config('menu_access.rules')['laporan/pengeluaran'] ?? []);
+        // Halaman gabungan boleh dibuka pemegang salah satu izin; bagian yang
+        // tidak diizinkan tidak diisi controller.
+        $this->assertEqualsCanonicalizing([68, 69], config('menu_access.rules')['laporan/pemasukan-pengeluaran'] ?? []);
+        $this->assertTrue(\Illuminate\Support\Facades\Route::has('laporan.pemasukan-pengeluaran'));
 
         $html = $this->get(route('laporan.order'))->assertOk()->getContent();
-        $this->assertStringContainsString(route('laporan.pemasukan'), $html);
-        $this->assertStringContainsString(route('laporan.pengeluaran'), $html);
-        $this->assertStringContainsString('Laporan Pemasukan', $html);
-        $this->assertStringContainsString('Laporan Pengeluaran', $html);
+        // Sidebar satu pintu: Pemasukan & Pengeluaran digabung dalam satu menu.
+        $this->assertStringContainsString(route('laporan.pemasukan-pengeluaran'), $html);
+        $this->assertStringContainsString('Laporan Pemasukan &amp; Pengeluaran', $html);
+        $this->assertStringNotContainsString('href="' . route('laporan.pemasukan') . '"', $html);
+        $this->assertStringNotContainsString('href="' . route('laporan.pengeluaran') . '"', $html);
+    }
+
+    // ---------------- GABUNGAN ----------------
+
+    public function test_halaman_gabungan_menampilkan_kedua_bagian_dan_selisih(): void
+    {
+        $hari = now()->toDateString();
+
+        $this->bayar('Tunai', 50000, $hari . ' 10:00:00');
+        $this->bayar('QRIS BRI', 25000, $hari . ' 10:05:00');
+        $this->bayar('Deposit', 10000, $hari . ' 10:10:00'); // dikecualikan
+        $this->kasManual('Beli konsumsi kas tak terduga', 'Keluar', 12000, $hari . ' 09:00:00');
+
+        $res = $this->get(route('laporan.pemasukan-pengeluaran', ['tgl_dari' => $hari, 'tgl_sampai' => $hari]));
+        $res->assertOk();
+
+        $this->assertTrue($res->viewData('bolehPemasukan'));
+        $this->assertTrue($res->viewData('bolehPengeluaran'));
+        $this->assertEqualsWithDelta(75000, (float) $res->viewData('totalPemasukan'), 0.01);
+        $this->assertEqualsWithDelta(12000, (float) $res->viewData('totalPengeluaran'), 0.01);
+        $this->assertEqualsWithDelta(63000, (float) $res->viewData('selisih'), 0.01);
+
+        $html = $res->getContent();
+        $this->assertStringContainsString('Pemasukan per Hari', $html);
+        $this->assertStringContainsString('Detail Pengeluaran Kas Tak Terduga', $html);
+        $this->assertStringContainsString('Selisih (Masuk - Keluar)', $html);
+        $this->assertStringContainsString('Beli konsumsi kas tak terduga', $html);
+        $this->assertStringNotContainsString('10.000', $html); // Deposit tidak dihitung
+    }
+
+    public function test_gabungan_hanya_menampilkan_bagian_yang_diizinkan(): void
+    {
+        $hari = now()->toDateString();
+        $this->bayar('Tunai', 50000, $hari . ' 10:00:00');
+        $this->kasManual('Beli konsumsi kas tak terduga', 'Keluar', 12000, $hari . ' 09:00:00');
+
+        $role = Role::factory()->create(['nama_role' => 'Kasir Uji']);
+        DB::table('role_permissions')->insert([
+            'id_role' => $role->id_role,
+            'id_menu' => 68,
+            'can_view' => 1,
+            'can_add' => 0,
+            'can_edit' => 0,
+            'can_delete' => 0,
+        ]);
+        $user = User::factory()->create(['id_role' => $role->id_role]);
+
+        $res = $this->actingAs($user)->get(route('laporan.pemasukan-pengeluaran', ['tgl_dari' => $hari, 'tgl_sampai' => $hari]));
+        $res->assertOk();
+
+        $this->assertTrue($res->viewData('bolehPemasukan'));
+        $this->assertFalse($res->viewData('bolehPengeluaran'));
+        $this->assertEqualsWithDelta(50000, (float) $res->viewData('totalPemasukan'), 0.01);
+        // Bagian pengeluaran tidak dihitung sama sekali (bukan hanya
+        // disembunyikan di tampilan): datanya tidak dikirim ke view.
+        $res->assertViewMissing('totalPengeluaran');
+        $res->assertViewMissing('data');
+
+        $html = $res->getContent();
+        $this->assertStringContainsString('Pemasukan per Hari', $html);
+        $this->assertStringNotContainsString('Detail Pengeluaran Kas Tak Terduga', $html);
+        $this->assertStringNotContainsString('Beli konsumsi kas tak terduga', $html);
+        $this->assertStringNotContainsString('Selisih (Masuk - Keluar)', $html);
+    }
+
+    public function test_gabungan_ditolak_tanpa_izin_kedua_menu(): void
+    {
+        $role = Role::factory()->create(['nama_role' => 'Tanpa Laporan Uji']);
+        $user = User::factory()->create(['id_role' => $role->id_role]);
+
+        $this->actingAs($user)->get(route('laporan.pemasukan-pengeluaran'))->assertForbidden();
     }
 
     public function test_render_form_cetak_dan_kosong(): void
