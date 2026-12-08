@@ -45,6 +45,7 @@ class SettingAplikasiController extends Controller
             'nomor_nota_prefix' => 'nullable|string|max:20|regex:/^[A-Za-z0-9\-]+$/',
             'nota_footer_text' => 'nullable|string|max:5000',
             'pembulatan_nota' => 'nullable|in:tidak,100,500,1000',
+            'tarif_listrik_per_kwh' => 'nullable|numeric|min:0|max:100000',
         ]);
 
         $setting = AppSetting::current();
@@ -64,6 +65,9 @@ class SettingAplikasiController extends Controller
             'nomor_nota_prefix' => $data['nomor_nota_prefix'] ?? 'INV',
             'nota_footer_text' => $this->sanitizeFooterHtml($data['nota_footer_text'] ?? null),
             'pembulatan_nota' => $data['pembulatan_nota'] ?? 'tidak',
+            'tarif_listrik_per_kwh' => array_key_exists('tarif_listrik_per_kwh', $data)
+                ? (float) ($data['tarif_listrik_per_kwh'] ?? 0)
+                : (float) ($setting->tarif_listrik_per_kwh ?? 0),
             'logo_ukuran' => $data['logo_ukuran'] ?? $setting->logo_ukuran ?? 'sedang',
             'logo_gaya' => $data['logo_gaya'] ?? $setting->logo_gaya ?? 'polos',
             'logo_ringkas' => $data['logo_ringkas'] ?? $setting->logo_ringkas ?? 'potong',
@@ -109,6 +113,10 @@ class SettingAplikasiController extends Controller
                 }
                 $updateData['qris_path'] = null;
             }
+        }
+
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'tarif_listrik_per_kwh')) {
+            unset($updateData['tarif_listrik_per_kwh']);
         }
 
         $setting->update($updateData);

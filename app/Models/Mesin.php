@@ -12,9 +12,23 @@ class Mesin extends Model
     protected $primaryKey = 'id_mesin';
     public $timestamps = false;
 
-    protected $fillable = ['nama_mesin', 'tipe_mesin', 'tampil_divisi'];
+    protected $fillable = [
+        'nama_mesin',
+        'tipe_mesin',
+        'tampil_divisi',
+        'printing_daya_watt',
+        'curring_daya_watt',
+        'printing_faktor_beban_persen',
+        'curring_faktor_beban_persen',
+    ];
 
-    protected $casts = ['tampil_divisi' => 'boolean'];
+    protected $casts = [
+        'tampil_divisi' => 'boolean',
+        'printing_daya_watt' => 'integer',
+        'curring_daya_watt' => 'integer',
+        'printing_faktor_beban_persen' => 'float',
+        'curring_faktor_beban_persen' => 'float',
+    ];
 
     public function bahanBaku()
     {

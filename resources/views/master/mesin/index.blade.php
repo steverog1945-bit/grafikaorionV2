@@ -130,6 +130,25 @@
                     <input type="text" name="tipe_mesin" id="tipe-mesin-{{ $m->id_mesin }}" value="{{ $m->tipe_mesin }}" required>
                 </div>
 
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-700 mb-1.5">Printing Watt</label>
+                        <input type="number" name="printing_daya_watt" min="0" max="1000000" step="1" value="{{ $m->printing_daya_watt ?? 0 }}">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-700 mb-1.5">Curring Watt (integrated Rhinotec DTF)</label>
+                        <input type="number" name="curring_daya_watt" min="0" max="1000000" step="1" value="{{ $m->curring_daya_watt ?? 0 }}">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-700 mb-1.5">Printing Faktor Beban %</label>
+                        <input type="number" name="printing_faktor_beban_persen" min="0" max="100" step="0.01" value="{{ $m->printing_faktor_beban_persen ?? 100 }}">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-700 mb-1.5">Curring Faktor Beban %</label>
+                        <input type="number" name="curring_faktor_beban_persen" min="0" max="100" step="0.01" value="{{ $m->curring_faktor_beban_persen ?? 100 }}">
+                    </div>
+                </div>
+
                 <label class="flex items-start gap-3 cursor-pointer rounded-md bg-slate-50 px-4 py-3">
                     <input type="checkbox" name="tampil_divisi" value="1" {{ $m->tampil_divisi ? 'checked' : '' }} class="mt-0.5 w-4 h-4">
                     <span>
@@ -163,6 +182,21 @@
         <div class="ld">
             <input type="text" name="tipe_mesin" id="mesin-tipe" placeholder="Contoh: Eco-Solvent" required>
             <label class="ld-label" for="mesin-tipe">Tipe / Teknologi Mesin<span class="ld-wajib" aria-hidden="true">*</span></label>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <x-form.group label="Printing Watt" dalam>
+                <x-form.input type="number" name="printing_daya_watt" min="0" max="1000000" step="1" value="0" />
+            </x-form.group>
+            <x-form.group label="Curring Watt (integrated Rhinotec DTF)" dalam>
+                <x-form.input type="number" name="curring_daya_watt" min="0" max="1000000" step="1" value="0" />
+            </x-form.group>
+            <x-form.group label="Printing Faktor Beban %" dalam>
+                <x-form.input type="number" name="printing_faktor_beban_persen" min="0" max="100" step="0.01" value="100" />
+            </x-form.group>
+            <x-form.group label="Curring Faktor Beban %" dalam>
+                <x-form.input type="number" name="curring_faktor_beban_persen" min="0" max="100" step="0.01" value="100" />
+            </x-form.group>
         </div>
 
         <label class="flex items-start gap-3 cursor-pointer rounded-md bg-slate-50 px-4 py-3">

@@ -73,7 +73,9 @@ public function index(Request $request)
         $request->validate([
             'nama_produk' => 'required|max:100',
             'metode_hitung' => 'required',
-            'id_bahan' => 'required|array'
+            'id_bahan' => 'required|array',
+            'printing_jam_per_unit' => 'nullable|numeric|min:0|max:10000',
+            'curring_jam_per_unit' => 'nullable|numeric|min:0|max:10000',
         ]);
 
         $this->validasiMinimumKelompok($request);
@@ -94,7 +96,7 @@ public function index(Request $request)
                 ? trim($request->kelompok_minimum) : null;
 
             // 1. Insert Produk
-            $id_produk = DB::table('produk')->insertGetId([
+            $produkData = [
                 'nama_produk'   => $request->nama_produk,
                 'id_mesin'      => $request->id_mesin,
                 'metode_hitung' => $request->metode_hitung,
@@ -109,7 +111,12 @@ public function index(Request $request)
                 'status'        => 'aktif',
                 'created_at'    => now(),
                 'updated_at'    => now(),
-            ]);
+            ];
+            if (\Illuminate\Support\Facades\Schema::hasColumn('produk', 'printing_jam_per_unit')) {
+                $produkData['printing_jam_per_unit'] = (float) ($request->input('printing_jam_per_unit', 0) ?? 0);
+                $produkData['curring_jam_per_unit'] = (float) ($request->input('curring_jam_per_unit', 0) ?? 0);
+            }
+            $id_produk = DB::table('produk')->insertGetId($produkData);
 
             // 2. Insert BOM
             $bomData = [];
@@ -229,6 +236,11 @@ public function show($id)
 
     public function update(Request $request, $id)
     {
+        $request->validate([
+            'printing_jam_per_unit' => 'nullable|numeric|min:0|max:10000',
+            'curring_jam_per_unit' => 'nullable|numeric|min:0|max:10000',
+        ]);
+
         try {
             return DB::transaction(function () use ($request, $id) {
                 $terkini = DB::table('produk')->where('id_produk', $id)->lockForUpdate()->first();
@@ -267,6 +279,18 @@ public function show($id)
                 'keterangan'    => $request->keterangan ?? '-',
                 'updated_at'    => now(),
             ]);
+            if (\Illuminate\Support\Facades\Schema::hasColumn('produk', 'printing_jam_per_unit')) {
+                if ($request->has('printing_jam_per_unit')) {
+                    DB::table('produk')->where('id_produk', $id)->update([
+                        'printing_jam_per_unit' => (float) ($request->input('printing_jam_per_unit', 0) ?? 0),
+                    ]);
+                }
+                if ($request->has('curring_jam_per_unit')) {
+                    DB::table('produk')->where('id_produk', $id)->update([
+                        'curring_jam_per_unit' => (float) ($request->input('curring_jam_per_unit', 0) ?? 0),
+                    ]);
+                }
+            }
 
             // 2. Sync BOM (Delete & Re-insert adalah cara termudah untuk array input)
             DB::table('bom_detail')->where('id_produk', $id)->delete();

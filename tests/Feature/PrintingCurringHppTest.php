@@ -1,0 +1,235 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AppSetting;
+use App\Models\Role;
+use App\Models\User;
+use App\Services\BiayaMesinHpp;
+use App\Services\PenjualanCheckoutService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class PrintingCurringHppTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_h2_formula_printing_curring_per_unit_qty(): void
+    {
+        // Rhinotec DTF60 H2, synthetic nameplate + per-unit test data.
+        $produk = (object) [
+            'printing_jam_per_unit' => 0.2,
+            'curring_jam_per_unit' => 0.3,
+        ];
+        $mesin = (object) [
+            'printing_daya_watt' => 1000,
+            'curring_daya_watt' => 3200, // DTF60 H2; actual nameplate must be verified
+            'printing_faktor_beban_persen' => 100,
+            'curring_faktor_beban_persen' => 100,
+        ];
+
+        $hasil = BiayaMesinHpp::hitungItem($produk, $mesin, 3, 1444.70);
+
+        $this->assertSame(866.82, $hasil['hpp_printing']);
+        $this->assertSame(4160.74, $hasil['hpp_curring']);
+        $this->assertSame(5027.56, $hasil['hpp_tambahan']);
+        $this->assertSame(1.0, $hasil['printing_kwh_per_jam']);
+        $this->assertSame(3.2, $hasil['curring_kwh_per_jam']);
+        $this->assertSame(1444.70, $hasil['printing_rp_per_jam']);
+        $this->assertSame(4623.04, $hasil['curring_rp_per_jam']);
+    }
+
+    public function test_checkout_adds_printing_curring_without_changing_hpp_snapshot_subtotal_or_journal_input(): void
+    {
+        AppSetting::create(['nama_aplikasi' => 'Uji HPP Printing Curring']);
+        $setting = AppSetting::current();
+        $setting->tarif_listrik_per_kwh = 1444.70;
+        $setting->save();
+        AppSetting::clearCache();
+
+        $role = Role::factory()->create(['nama_role' => 'Administrator']);
+        $user = User::factory()->create(['id_role' => $role->id_role]);
+
+        $idGolongan = (int) DB::table('golongan_konsumen')->insertGetId([
+            'nama_golongan' => 'Retail',
+            'keterangan' => '-',
+        ]);
+        $idKonsumen = (int) DB::table('konsumen')->insertGetId([
+            'id_unique' => (string) \Illuminate\Support\Str::uuid(),
+            'nama_konsumen' => 'Uji Printing Curring',
+            'telepon' => '1',
+            'alamat' => '-',
+            'id_golongan' => $idGolongan,
+        ]);
+        $idTransaksi = (int) DB::table('transaksi')->insertGetId([
+            'nomor_nota' => 'N-PRINT-CURRING-001',
+            'tipe_order' => 'Reguler',
+            'id_konsumen' => $idKonsumen,
+            'id_user_kasir' => $user->id_user,
+            'tgl_order' => now(),
+            'total_bayar' => 100000,
+            'status_pembayaran' => 'Lunas',
+            'status_nota' => 'Aktif',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $idMesin = (int) DB::table('mesin')->insertGetId([
+            'nama_mesin' => 'RHINOTEC DTF60 H2',
+            'tipe_mesin' => 'DTF',
+            'printing_daya_watt' => 1000,
+            'curring_daya_watt' => 3200,
+            'printing_faktor_beban_persen' => 100,
+            'curring_faktor_beban_persen' => 100,
+        ]);
+        $idProduk = (int) DB::table('produk')->insertGetId([
+            'nama_produk' => 'DTF60 H2 Uji',
+            'id_mesin' => $idMesin,
+            'metode_hitung' => 'quantity',
+            'printing_jam_per_unit' => 0.2,
+            'curring_jam_per_unit' => 0.3,
+            'status' => 'aktif',
+        ]);
+
+        $item = [
+            'id_produk' => $idProduk,
+            'nama_file' => 'uji.dtf',
+            'thumbnail' => '',
+            'thumbnail_preview' => '',
+            'catatan_produksi' => '',
+            'p' => 0,
+            'l' => 0,
+            'p_bahan' => 0,
+            'l_bahan' => 0,
+            'qty_input' => 3,
+            'id_finishing' => null,
+            'biaya_finishing' => 0,
+            'biaya_cetak' => 0,
+            'biaya_minimum' => 0,
+            'biaya_desain' => 0,
+            'file_siap_cetak' => false,
+            'id_desainer' => 0,
+            'status_urgensi' => 'Normal',
+            'status_finishing' => 'Standar',
+            'subtotal' => 100000,
+            'finishing_list' => [],
+            'is_minimum_order' => false,
+        ];
+
+        [$idDetail, $hppMaterialReturned] = app(PenjualanCheckoutService::class)->tulisItemProduk(
+            $item, $idTransaksi, 'UJI-PRINTING-CURRING', 'Uji', false
+        );
+
+        $baris = DB::table('transaksi_detail')->where('id_detail', $idDetail)->first();
+
+        $this->assertSame(866.82, (float) $baris->hpp_printing);
+        $this->assertSame(4160.74, (float) $baris->hpp_curring);
+        $this->assertSame(0.0, (float) $baris->hpp_snapshot);
+        $this->assertSame(100000.0, (float) $baris->subtotal);
+        $this->assertSame(0.0, $hppMaterialReturned); // returned accumulator masih material only; printing + curring tidak di-jurnal ganda
+        $this->assertSame(5027.56, round((float) $baris->hpp_snapshot + (float) $baris->hpp_printing + (float) $baris->hpp_curring, 2));
+    }
+
+    public function test_master_mesin_produk_dan_tarif_printing_curring_disimpan(): void
+    {
+        $role = Role::factory()->create(['nama_role' => 'Administrator']);
+        $user = User::factory()->create(['id_role' => $role->id_role]);
+        $this->actingAs($user);
+
+        $this->post(url('mesin'), [
+            'nama_mesin' => 'RHINOTEC DTF60 H2',
+            'tipe_mesin' => 'DTF',
+            'printing_daya_watt' => 1000,
+            'curring_daya_watt' => 3200,
+            'printing_faktor_beban_persen' => 100,
+            'curring_faktor_beban_persen' => 100,
+            'tampil_divisi' => 1,
+        ])->assertRedirect();
+
+        $idMesin = (int) DB::table('mesin')->where('nama_mesin', 'RHINOTEC DTF60 H2')->value('id_mesin');
+        $this->assertGreaterThan(0, $idMesin);
+        $this->assertSame(1000, (int) DB::table('mesin')->where('id_mesin', $idMesin)->value('printing_daya_watt'));
+        $this->assertSame(3200, (int) DB::table('mesin')->where('id_mesin', $idMesin)->value('curring_daya_watt'));
+        $this->assertSame(100.0, (float) DB::table('mesin')->where('id_mesin', $idMesin)->value('printing_faktor_beban_persen'));
+
+        $this->post(url('produk'), [
+            'nama_produk' => 'DTF60 H2 Uji Master',
+            'id_mesin' => $idMesin,
+            'metode_hitung' => 'quantity',
+            'printing_jam_per_unit' => 0.2,
+            'curring_jam_per_unit' => 0.3,
+            'id_bahan' => [0],
+            'barcode' => 'DTF60-H2-TEST',
+        ])->assertRedirect();
+
+        $produk = DB::table('produk')->where('nama_produk', 'DTF60 H2 Uji Master')->first();
+        $this->assertNotNull($produk, 'Produk tidak tersimpan');
+        $this->assertSame(0.2, (float) $produk->printing_jam_per_unit);
+        $this->assertSame(0.3, (float) $produk->curring_jam_per_unit);
+
+        AppSetting::create(['nama_aplikasi' => 'Uji Tarif']);
+        AppSetting::clearCache();
+        $this->post(route('pengaturan-aplikasi.update'), [
+            'nama_aplikasi' => 'Uji Tarif',
+            'tarif_listrik_per_kwh' => 1444.70,
+        ])->assertRedirect();
+        $this->assertSame(1444.70, (float) DB::table('app_settings')->value('tarif_listrik_per_kwh'));
+    }
+
+    public function test_laporan_view_renders_printing_curring_when_nonzero(): void
+    {
+        // Reuse checkout scenario is covered above; this test verifies actual
+        // rendered + printed output when printing + curring snapshot > 0.
+        $role = Role::factory()->create(['nama_role' => 'Administrator']);
+        $user = User::factory()->create(['id_role' => $role->id_role]);
+        $idGolongan = (int) DB::table('golongan_konsumen')->insertGetId(['nama_golongan' => 'Retail', 'keterangan' => '-']);
+        $idKonsumen = (int) DB::table('konsumen')->insertGetId([
+            'id_unique' => (string) \Illuminate\Support\Str::uuid(),
+            'nama_konsumen' => 'Uji Laporan', 'telepon' => '1', 'alamat' => '-', 'id_golongan' => $idGolongan,
+        ]);
+        $idTransaksi = (int) DB::table('transaksi')->insertGetId([
+            'nomor_nota' => 'N-PRINT-CURRING-REPORT',
+            'tipe_order' => 'Reguler', 'id_konsumen' => $idKonsumen, 'id_user_kasir' => $user->id_user,
+            'tgl_order' => now(), 'total_bayar' => 100000, 'status_pembayaran' => 'Lunas',
+            'status_nota' => 'Aktif', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $idProduk = (int) DB::table('produk')->insertGetId([
+            'nama_produk' => 'DTF60 H2 Laporan', 'metode_hitung' => 'quantity', 'status' => 'aktif',
+        ]);
+        DB::table('transaksi_detail')->insert([
+            'id_transaksi' => $idTransaksi, 'id_produk' => $idProduk, 'nama_file' => 'uji.dtf',
+            'p_ukuran' => 0, 'l_ukuran' => 0, 'thumbnail' => '', 'thumbnail_preview' => '', 'catatan_produksi' => '',
+            'qty' => 1, 'subtotal' => 100000, 'harga_jual_snapshot' => 100000,
+            'hpp_snapshot' => 10000, 'hpp_printing' => 1444.70, 'hpp_curring' => 4623.04,
+            'status_finishing' => 'Standar', 'status_urgensi' => 'Normal',
+        ]);
+
+        $res = $this->actingAs($user)->get(route('laporan.hpp', [
+            'tgl_dari' => now()->toDateString(), 'tgl_sampai' => now()->toDateString(),
+        ]));
+        $res->assertOk();
+
+        $this->assertSame(1444.70, (float) $res->viewData('totalHppPrinting'));
+        $this->assertSame(4623.04, (float) $res->viewData('totalHppCurring'));
+        $this->assertSame(16067.74, (float) $res->viewData('totalHppFull')); // hpp_snapshot + printing + curring
+        $this->assertSame(83932.26, round((float) $res->viewData('totalMarginFull'), 2));
+        $this->assertStringContainsString('Printing + Curring + HPP Total', $res->getContent());
+        $this->assertStringContainsString('Detail Printing + Curring', $res->getContent());
+        $this->assertStringContainsString('HPP Printing', $res->getContent());
+        $this->assertStringContainsString('HPP Curring', $res->getContent());
+    }
+
+    public function test_laporan_view_printing_curring_tidak_aktif_bila_semua_nol(): void
+    {
+        // Source contract: separate section + printed output only render when
+        // printing + curring totals are nonzero; legacy output remains.
+        $view = file_get_contents(resource_path('views/laporan/hpp.blade.php'));
+
+        $this->assertStringContainsString('@if($hppPrintingCurringAktif)', $view);
+        $this->assertStringContainsString('Printing + Curring + HPP Total', $view);
+        $this->assertStringContainsString('Detail Printing + Curring', $view);
+        $this->assertStringContainsString("'Total HPP Bahan'", $view);
+        $this->assertStringContainsString('Detail Per Item', $view);
+    }
+}

@@ -196,7 +196,14 @@
                         </x-form.select>
                     </x-form.group>
                 </div>
-
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    <x-form.group label="Jam Printing per Unit" dalam>
+                        <x-form.input type="number" name="printing_jam_per_unit" id="input_printing_jam_per_unit" min="0" max="10000" step="0.0001" value="0" />
+                    </x-form.group>
+                    <x-form.group label="Jam Curring per Unit" dalam>
+                        <x-form.input type="number" name="curring_jam_per_unit" id="input_curring_jam_per_unit" min="0" max="10000" step="0.0001" value="0" />
+                    </x-form.group>
+                </div>
                 {{-- Toggle eksplisit "pakai minimal order atau tidak" - sebelumnya
                      field min order cuma disembunyikan/tampil berdasarkan Metode
                      Hitung, tanpa cara eksplisit bilang "produk ini memang tidak
@@ -473,6 +480,8 @@
             form.querySelector('select[name="metode_hitung"]').value = data.produk.metode_hitung;
             form.querySelector('input[name="barcode"]').value = data.produk.barcode || '';
             document.getElementById('input_spk_lengkap').checked = !!Number(data.produk.spk_lengkap);
+            document.getElementById('input_printing_jam_per_unit').value = data.produk.printing_jam_per_unit || 0;
+            document.getElementById('input_curring_jam_per_unit').value = data.produk.curring_jam_per_unit || 0;
             form.querySelector('input[name="min_p"]').value = data.produk.min_panjang || '';
             form.querySelector('input[name="min_l"]').value = data.produk.min_lebar || '';
             form.querySelector('input[name="min_order_qty"]').value = data.produk.metode_hitung === 'quantity' ? (data.produk.min_order || '') : '';

@@ -162,6 +162,10 @@
                     <x-form.input type="text" name="nama_aplikasi" value="{{ old('nama_aplikasi', $setting->nama_aplikasi) }}" required />
                 </x-form.group>
 
+                <x-form.group label="Tarif Listrik per kWh" name="tarif_listrik_per_kwh" help="Rp/kWh untuk HPP printing + curring mesin, mis. Rhinotec DTF60 H2. Verifikasi tarif PLN + golongan." dalam>
+                    <x-form.input type="text" name="tarif_listrik_per_kwh" value="{{ old('tarif_listrik_per_kwh', $setting->tarif_listrik_per_kwh ?? 0) }}" min="0" max="100000" step="0.01" placeholder="1.444,70" class="format-ribuan-desimal" inputmode="decimal" autocomplete="off" />
+                </x-form.group>
+
                 <x-form.group label="Alamat" name="alamat" dalam>
                     <textarea name="alamat" rows="3" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">{{ old('alamat', $setting->alamat) }}</textarea>
                 </x-form.group>

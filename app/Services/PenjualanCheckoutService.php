@@ -648,6 +648,35 @@ class PenjualanCheckoutService
         // BOM + tinta/toner mesin produk (lihat BomCalculationService::komponen).
         $hppItemIni = $this->pakaiBahanItem($item, $id_detail, $referensiKartu, $keteranganKartu, $jumlah_order);
 
+        // Biaya listrik printing + curring (ADDITIVE HPP). Tidak ditambahkan
+        // ke hpp_snapshot, subtotal, atau jurnal; komponen ini biaya proses
+        // mesin per unit + jam printing/curring. Baris lama/master nol = 0.
+        // Bila migration belum dijalankan, checkout tetap kompatibel.
+        $produkHpp = DB::table('produk')->where('id_produk', $item['id_produk'])->first();
+        $idMesinHpp = (int) ($produkHpp->id_mesin ?? 0);
+        $mesinHpp = $idMesinHpp > 0
+            ? DB::table('mesin')->where('id_mesin', $idMesinHpp)->first()
+            : null;
+        $tarifKwh = 0.0;
+        if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'tarif_listrik_per_kwh')) {
+            $tarifKwh = (float) (\App\Models\AppSetting::current()->tarif_listrik_per_kwh ?? 0);
+        }
+        $biayaMesin = \App\Services\BiayaMesinHpp::hitungItem(
+            $produkHpp,
+            $mesinHpp,
+            (float) $jumlah_order,
+            $tarifKwh
+        );
+        if (
+            \Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_printing')
+            && \Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_curring')
+        ) {
+            DB::table('transaksi_detail')->where('id_detail', $id_detail)->update([
+                'hpp_printing' => $biayaMesin['hpp_printing'],
+                'hpp_curring' => $biayaMesin['hpp_curring'],
+            ]);
+        }
+
         // HPP bahan finishing ditambahkan ke snapshot baris yang sama. Tanpa
         // ini HPP order ber-styrofoam hanya berisi FRONTLITE, padahal bahan
         // styrofoam benar-benar terpakai dan stoknya sudah dipotong di atas.

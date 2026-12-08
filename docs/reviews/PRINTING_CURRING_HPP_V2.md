@@ -1,0 +1,229 @@
+# V2 Additive Printing + Curring HPP - Rhinotec DTF60 H2 Scope
+
+Tanggal: 8 Desember 2026
+Branch: `feat/fls280-finishing-v2`
+Lingkungan: synthetic `percetakan_erp_audit_fix_testing`, no production
+
+## Status
+
+Implementasi **narrow additive printing + curring**, bukan full erpV3 HPP.
+**V2 diubah di feature branch, belum production**, tidak apply V2 dari erpV3
+verbatim, tidak insert `Rhinotec DTF60 H2` production data, tidak claim `1000W
++ 3200W` nameplate verified.
+
+Condition `GO apply jika safe + no error` hanya untuk software staging; final
+status ditentukan full test + smoke + render + print + CI. **Full HPP =
+material + non-material + journal reversal?** Slice ini tidak menyentuh jurnal;
+hanya `Laporan HPP` `hpp_total` additive. Tidak klaim `laba-rugi` printing +
+curring kalau tidak di-jurnal.
+
+## Data source + correction
+
+- User clarification: `curring` satu kesatuan/integrated dengan `Rhinotec DTF`;
+  `Rhinotec DTF + satu curring`, example varian **`DTF60 H2`**; printing +
+  curring pada satu mesin, printing + curring dihitung per komponen `W` + `jam`,
+  no counting dua unit kalau memang termasuk paket.
+- Source candidate DTF60 H2 printing `1000 W`, curring `3200 W`, integrated
+  unit + matching + physical verification required. Source conflict H4/H5/SS
+  tidak dipakai. Production `faktor`, `tarif`, `jam`, kWh, per-unit `Rp`,
+  printing + curring actual `W`, nameplate + matching masih harus verify.
+- erpV3 research commits `860ee5b`, `2a4ea67`, not production.
+- erpV3 HPP patches `dd7dece`, `7ade0d4`, `373bf76`, not verbatim V2.
+- Agent `graph-explore` + `general`; skill `graphify`.
+
+## Additive schema
+
+Migration `database/migrations/2026_12_08_240000_add_printing_curring_hpp.php`.
+
+```text
+mesin.printing_daya_watt              unsigned int default 0
+mesin.curring_daya_watt               unsigned int default 0
+mesin.printing_faktor_beban_persen    decimal(5,2) default 100
+mesin.curring_faktor_beban_persen     decimal(5,2) default 100
+
+produk.printing_jam_per_unit          decimal(15,4) default 0
+produk.curring_jam_per_unit           decimal(15,4) default 0
+
+transaksi_detail.hpp_printing         decimal(15,2) default 0
+transaksi_detail.hpp_curring          decimal(15,2) default 0
+
+app_settings.tarif_listrik_per_kwh    decimal(12,2) default 0
+```
+
+- No `hpp_snapshot` type change; `hpp_snapshot` contents unchanged.
+- No backfill + no recalculation old orders; existing + legacy lines `0`.
+- No `hpp_tambahan`, `produk_biaya`, labor/overhead/lain additions in this
+  slice. No separate `curring` machine; `printing`, `curring`, `mesin` are
+  components, same `mesin.id_mesin`.
+- `printing_jam_per_unit`, `curring_jam_per_unit` are **hours per sold unit**;
+  `qty` sold units; `jam per unit`, `Rp/jam`, `Rp/unit`, `Rp/order` separate.
+- Printing + curring components are both `Mesin`, not `Finishing`, `Jasa`, or
+  customer `biaya_cetak`, `biaya_finishing`, `biaya_desain`, `komisi`,
+  `potongan`, `subtotal`, `overhead`, `lain`, `tenaga_kerja`, ink/powder.
+
+## Formula
+
+```text
+kWh/jam_komponen   = daya_watt_komponen / 1000
+                   * faktor_beban_persen_komponen / 100
+
+Rp/jam_komponen    = kWh/jam_komponen * tarif_listrik_per_kwh
+
+Rp/unit_komponen   = Rp/jam_komponen * jam_komponen_per_unit
+
+hpp_printing       = Rp/jam_printing * jam_printing_per_unit * qty
+hpp_curring        = Rp/jam_curring  * jam_curring_per_unit  * qty
+
+hpp_total =
+    hpp_snapshot      -- existing material + consumed finishing material
+  + hpp_printing      -- new printing machine electricity component
+  + hpp_curring       -- new curring machine electricity component
+```
+
+Margin legacy `margin = subtotal - hpp_snapshot` unchanged. Added
+`margin_total` output name in chat; implemented `marginPersenFull` /
+`totalMarginFull`, `marginPersen`, `margin`, rendered **Margin Total**.
+Implemented `hpp_total`, `hpp_printing`, `hpp_curring`, `hpp_snapshot`,
+`hpp_tambahan` not added. `Rp/jam printing + curring` only applies when both
+process components run; per unit uses separate printing + curring hours.
+
+## Service + checkout + correction
+
+`app/Services/BiayaMesinHpp.php`:
+
+- `kwhPerJam`, `rpPerJam`, `rpPerUnit`, `hitungItem`
+- clamp negative + `faktor 0..100`, `watt`, `hours`, `qty`, `tarif`
+- `faktor` is percent `100`, not `1.0`.
+- `RpPerJam` rounds 2; order uses source `round(...,2)`.
+
+`PenjualanCheckoutService::tulisItemProduk`:
+
+- Retrieve `produk`, `produk.id_mesin`, `mesin`, `app_settings`.
+- Compute `hpp_printing`, `hpp_curring`, `hpp_tambahan` service output; persist
+  only `hpp_printing`, `hpp_curring`.
+- Update `hpp_printing`, `hpp_curring` **including `0`** for old + new lines.
+- Do not alter `hpp_snapshot`, `subtotal`, `harga_jual_snapshot`, `biaya_*`,
+  `transaksi`, journal `AccountingService`, inventory, printing + curring
+  revenue, customer printed output, `hpp_material`, `hpp_non_material`.
+- `$hppMaterialReturned`, `$totalHppMaterialSemua`, `hpp_snapshot`, HPP journal
+  remain material only; no printing + curring `Dr/Cr`, no double counting.
+- Runs for checkout + `PenjualanController::updateItemNota` changed lines +
+  correction through `tulisItemProduk`; unchanged lines preserve snapshots;
+  removed lines disappear; `applyApprovedEdit` reversal unaffected.
+- Schema guards preserve checkout + master + report pre-migration.
+
+## Master + pengaturan
+
+- `app/Models/Mesin` `$fillable`, `$casts`.
+- `MesinController` store + update `printing_daya_watt`, `curring_daya_watt`,
+  `printing_faktor`, `curring_faktor` actual implemented names are
+  `printing_faktor_beban_persen`, `curring_faktor_beban_persen`; validation +
+  schema guards. Blank printing + curring `W=0`; factors `100`.
+- `Master Mesin` add + edit printing + curring `W`, `faktor`, `curring` for
+  integrated `Rhinotec DTF` + printing + curring. No claim physical nameplate
+  `3200W`, model H2 + meter verified.
+- `Master Produk` `Jam Printing per Unit`, `Jam Curring per Unit`; store +
+  update + edit + reset + validation; `printing`, `curring`; default `0`.
+- `AppSetting::$fillable`, `current`, `tarif_listrik_per_kwh`; `Setting
+  Aplikasi` `tarif_listrik_per_kwh`, validation + update + schema guard +
+  `AppSetting::clearCache`; placeholder **Rp 1.444,70** not auto-seed in V2;
+  actual PLN golongan + tarif verify.
+- No claim production master fields are filled. Synthetic H2 test only.
+
+## Report + print
+
+`LaporanController::hpp` + `resources/views/laporan/hpp.blade.php`.
+
+Legacy output remains unchanged when `hpp_printing=0`, `hpp_curring=0`.
+When nonzero printing + curring appears, separate **Printing + Curring + HPP
+Total**, **Detail Printing + Curring** screen + `hidden print:block`, `Cetak`:
+
+```text
+HPP Printing
+HPP Curring
+HPP Printing + Curring
+HPP Bahan + Printing + Curring
+Margin Total / Margin Total %
+Detail Printing + Curring
+```
+
+- `totalHpp` legacy `hpp_snapshot`; `totalHppPrinting`, `totalHppCurring`,
+  `totalHppPrintingCurring`, `totalHppFull`, `totalMargin`, `totalMarginFull`,
+  `marginPersen`, `marginPersenFull`, `hppPrintingCurringAktif`.
+- `hpp_printing`, `hpp_curring`, `hpp_total`.
+- `hpp_total = hpp_snapshot + hpp_printing + hpp_curring`.
+- `totalMarginFull`, `marginPersenFull`.
+- **No** `hpp_tambahan`, `hpp_material`, `hpp_non_material`, printing + curring
+  keys in `hpp_tambahan_rincian`, no separate `curring` output key.
+- Filtering, pagination, `id_mesin`, `RentangTanggal`, `OmzetBersih`, printed
+  existing tables unchanged; printed copy retroactive changes not required.
+- No customer `kasir`, SPK, `print-nota`, quotation, invoice print output
+  modification. No CSS mobile desktop changes.
+- **No claim `jobCosting`, `Dashboard`, `Analisis`, `Akuntansi`, `laba-rugi`,
+  `neraca`, `EvaluasiMaster`, `Premium`, `Jasa`, `Finishing`, `Quotation`,
+  `PenjualanBarang`, `PrintLaporanTabel` full propagation** unless full test
+  evidence names it.
+
+## Tests
+
+`tests/Feature/PrintingCurringHppTest.php`, synthetic H2, **`5 tests, 38
+assertions` targeted PASS**.
+
+1. H2 `1000W printing + 3200W curring`, `faktor=100`, `tarif=1444.70`, `qty=3`.
+   `printing=.2`, `curring=.3`.
+   ```text
+   Rp/jam printing = 1444.70
+   Rp/jam curring  = 4623.04
+   hpp_printing    = 866.82
+   hpp_curring     = 4160.74
+   hpp_printing + hpp_curring = 5027.56
+   ```
+   Assertions `printing_kwh_per_jam=1`, `curring_kwh_per_jam=3.2`. H2 `3200W`
+   candidate; actual `faktor`, `jam`, `kWh`, `Rp`, nameplate not production.
+2. Real `PenjualanCheckoutService::tulisItemProduk` `Rhinotec DTF60 H2`,
+   `qty=3`, `printing=.2`, `curring=.3`. `hpp_printing=866.82`,
+   `hpp_curring=4160.74`, `hpp_snapshot=0`, `subtotal=100000` unchanged,
+   returned material accumulator `0`, `hpp_total=5027.56`. No journal test in
+   this additive slice.
+3. Actual rendered + printed `laporan/hpp`, `hpp_snapshot=10000`,
+   `hpp_printing=1444.70`, `hpp_curring=4623.04`, `subtotal=100000`.
+   `totalHppFull=16067.74`, `totalMarginFull=83932.26`. Assert output + print
+   + printing + curring + legacy + HPP.
+4. Master produk + mesin + `tarif_listrik_per_kwh`; POST `mesin`, `produk`,
+   `pengaturan-aplikasi`, printing + curring + `tarif`, `printing`,
+   `curring`, `hpp`, matching + `HPP`; synthetic POST + persistence.
+5. No printing + curring output when zero + legacy output remains.
+
+Full test + render + smoke + print checks see final chat + CI.
+
+Full synthetic test + smoke run: `1682 passed`, `116 skipped`, `0 failed`,
+`7849 assertions`, `SMOKE checked=137`, `0` server errors; temporary smoke test
+removed after run. Print/render regression `55`, `0 failed`, `256 assertions`,
+`9 skipped`, `1 PHPUnit deprecation`. `npm run build` PASS. `git diff --check`
+PASS. Final clean test + CI results must match committed HEAD.
+
+## Risks + blocked production verification
+
+- Actual printing + curring `W`, nameplate, model `DTF60 H2`, integrated paket,
+  `faktor`, `tarif PLN`, `kWh` printing + curring printing + curring per shift
+  + per job, `jam per unit`, printing + curring `Rp/jam`, `Rp/unit`, `Rp/order`,
+  actual production hours + curring `curring`, `printing`, `speed`, `width`,
+  `temperature`, `pressure`, `startup`, `shutdown`, `matching`, `Rp`, output
+  `curring` + printing not physically verified.
+- `faktor` is inferred only in test as `100`, not actual `F_printing` +
+  `F_curring`. `Rp/kWh` test value `1444.70`, not verified PLN `golongan`.
+- **Full `HPP=material+nonmaterial`** incl `tenaga kerja`, `mesin`, `overhead`,
+  `lain`, finishing, `printing`, `curring`, `curring` already expenditure,
+  printing + curring **operating expense vs inventory HPP** not covered.
+- **No journal + reversal + correction accounting** printing + curring; HPP
+  journal still material `Cr Persediaan`. No `Dr printing / Cr X`, no `Cr
+  curring`. No `Cr printing`, `Cr curring`, `Dr HPP`, `Cr printing`, `Cr
+  curring`, no `Dr/Cr`, no `reversal`. `hpp_snapshot`, `hpp_printing`,
+  `hpp_curring` are `hpp_total` analysis only.
+- `Harga di bawah HPP`, `harga_di_bawah_hpp`, `izinkan`, `tolak`, diskon,
+  promo, `biaya_minimum`, `potongan`, `komisi`, `subtotal`, `OmzetBersih`,
+  `printing + curring` pricing not implemented.
+- Curring **fisik H2** not available; no production test. No production `.env`,
+  DB `oriondb`, backups, `C:\xampp\htdocs\grafikaorion`, production migration.
+- `git diff --check`, full test, smoke, print + render, CI HEAD match results
+  only after final run.

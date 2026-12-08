@@ -31,8 +31,21 @@ class MesinController extends Controller
         $data = $request->validate([
             'nama_mesin' => 'required|string|max:100',
             'tipe_mesin' => 'required|string|max:50',
+            'printing_daya_watt' => 'nullable|integer|min:0|max:1000000',
+            'curring_daya_watt' => 'nullable|integer|min:0|max:1000000',
+            'printing_faktor_beban_persen' => 'nullable|numeric|min:0|max:100',
+            'curring_faktor_beban_persen' => 'nullable|numeric|min:0|max:100',
         ]);
         $data['tampil_divisi'] = $request->boolean('tampil_divisi');
+        $data['printing_daya_watt'] = (int) ($request->input('printing_daya_watt', 0) ?? 0);
+        $data['curring_daya_watt'] = (int) ($request->input('curring_daya_watt', 0) ?? 0);
+        $data['printing_faktor_beban_persen'] = (float) ($request->input('printing_faktor_beban_persen', 100) ?? 100);
+        $data['curring_faktor_beban_persen'] = (float) ($request->input('curring_faktor_beban_persen', 100) ?? 100);
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('mesin', 'printing_daya_watt')) {
+            foreach (['printing_daya_watt', 'curring_daya_watt', 'printing_faktor_beban_persen', 'curring_faktor_beban_persen'] as $kolomPower) {
+                unset($data[$kolomPower]);
+            }
+        }
         Mesin::create($data);
         return back()->with('success', 'Mesin berhasil ditambah!');
     }
@@ -42,8 +55,29 @@ class MesinController extends Controller
         $data = $request->validate([
             'nama_mesin' => 'required|string|max:100',
             'tipe_mesin' => 'required|string|max:50',
+            'printing_daya_watt' => 'nullable|integer|min:0|max:1000000',
+            'curring_daya_watt' => 'nullable|integer|min:0|max:1000000',
+            'printing_faktor_beban_persen' => 'nullable|numeric|min:0|max:100',
+            'curring_faktor_beban_persen' => 'nullable|numeric|min:0|max:100',
         ]);
         $data['tampil_divisi'] = $request->boolean('tampil_divisi');
+        if ($request->has('printing_daya_watt')) {
+            $data['printing_daya_watt'] = (int) ($request->input('printing_daya_watt', 0) ?? 0);
+        }
+        if ($request->has('curring_daya_watt')) {
+            $data['curring_daya_watt'] = (int) ($request->input('curring_daya_watt', 0) ?? 0);
+        }
+        if ($request->has('printing_faktor_beban_persen')) {
+            $data['printing_faktor_beban_persen'] = (float) ($request->input('printing_faktor_beban_persen', 100) ?? 100);
+        }
+        if ($request->has('curring_faktor_beban_persen')) {
+            $data['curring_faktor_beban_persen'] = (float) ($request->input('curring_faktor_beban_persen', 100) ?? 100);
+        }
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('mesin', 'printing_daya_watt')) {
+            foreach (['printing_daya_watt', 'curring_daya_watt', 'printing_faktor_beban_persen', 'curring_faktor_beban_persen'] as $kolomPower) {
+                unset($data[$kolomPower]);
+            }
+        }
         $mesin = Mesin::findOrFail($id);
         $mesin->update($data);
         return back()->with('success', 'Mesin berhasil diubah!');

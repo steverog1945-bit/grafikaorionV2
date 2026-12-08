@@ -201,6 +201,63 @@
         </x-laporan.print-table>
     </div>
 
+    @if($hppPrintingCurringAktif)
+    <x-card class="mt-6 print:hidden">
+        <h3 class="text-sm font-medium text-slate-800 mb-4">Printing + Curring + HPP Total</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-4">
+            <div><p class="text-[10px] text-slate-400 uppercase">Printing</p><h4 class="text-lg font-medium">Rp {{ number_format($totalHppPrinting, 0, ',', '.') }}</h4></div>
+            <div><p class="text-[10px] text-slate-400 uppercase">Curring</p><h4 class="text-lg font-medium">Rp {{ number_format($totalHppCurring, 0, ',', '.') }}</h4></div>
+            <div><p class="text-[10px] text-slate-400 uppercase">Printing + Curring</p><h4 class="text-lg font-medium">Rp {{ number_format($totalHppPrintingCurring, 0, ',', '.') }}</h4></div>
+            <div><p class="text-[10px] text-slate-400 uppercase">HPP Total</p><h4 class="text-lg font-medium">Rp {{ number_format($totalHppFull, 0, ',', '.') }}</h4></div>
+            <div><p class="text-[10px] text-slate-400 uppercase">Margin Total</p><h4 class="text-lg font-medium {{ $totalMarginFull < 0 ? 'text-rose-600' : 'text-emerald-600' }}">Rp {{ number_format($totalMarginFull, 0, ',', '.') }} / {{ number_format($marginPersenFull, 1, ',', '.') }}%</h4></div>
+        </div>
+        <div class="overflow-x-auto">
+            <x-table bare>
+                <thead><tr><th>Item</th><th class="num">HPP Bahan</th><th class="num">Printing</th><th class="num">Curring</th><th class="num">HPP Total</th><th class="num">Margin</th></tr></thead>
+                <tbody>
+                    @foreach($data as $row)
+                        @if((float) ($row->hpp_printing ?? 0) > 0 || (float) ($row->hpp_curring ?? 0) > 0)
+                        <tr>
+                            <td>{{ $row->nama_item }}</td>
+                            <td class="num">Rp {{ number_format($row->hpp_snapshot, 0, ',', '.') }}</td>
+                            <td class="num">Rp {{ number_format($row->hpp_printing, 0, ',', '.') }}</td>
+                            <td class="num">Rp {{ number_format($row->hpp_curring, 0, ',', '.') }}</td>
+                            <td class="num">Rp {{ number_format($row->hpp_total, 0, ',', '.') }}</td>
+                            <td class="num">Rp {{ number_format($row->subtotal - $row->hpp_total, 0, ',', '.') }}</td>
+                        </tr>
+                        @endif
+                    @endforeach
+                </tbody>
+            </x-table>
+        </div>
+    </x-card>
+
+    <div class="hidden print:block mt-4">
+        <x-laporan.resume-table title="Printing + Curring" :rows="[
+            'HPP Printing' => 'Rp ' . number_format($totalHppPrinting, 0, ',', '.'),
+            'HPP Curring' => 'Rp ' . number_format($totalHppCurring, 0, ',', '.'),
+            'HPP Printing + Curring' => 'Rp ' . number_format($totalHppPrintingCurring, 0, ',', '.'),
+            'HPP Bahan + Printing + Curring' => 'Rp ' . number_format($totalHppFull, 0, ',', '.'),
+            'Margin Total' => 'Rp ' . number_format($totalMarginFull, 0, ',', '.'),
+            'Margin Total %' => number_format($marginPersenFull, 1, ',', '.') . '%',
+        ]" />
+        <x-laporan.print-table title="Detail Printing + Curring" :headers="['Item', 'HPP Bahan', 'Printing', 'Curring', 'HPP Total', 'Margin']" :align="['left', 'right', 'right', 'right', 'right', 'right']">
+            @foreach($data as $row)
+                @if((float) ($row->hpp_printing ?? 0) > 0 || (float) ($row->hpp_curring ?? 0) > 0)
+                <tr>
+                    <td>{{ $row->nama_item }}</td>
+                    <td class="num">{{ number_format($row->hpp_snapshot, 0, ',', '.') }}</td>
+                    <td class="num">{{ number_format($row->hpp_printing, 0, ',', '.') }}</td>
+                    <td class="num">{{ number_format($row->hpp_curring, 0, ',', '.') }}</td>
+                    <td class="num">{{ number_format($row->hpp_total, 0, ',', '.') }}</td>
+                    <td class="num">{{ number_format($row->subtotal - $row->hpp_total, 0, ',', '.') }}</td>
+                </tr>
+                @endif
+            @endforeach
+        </x-laporan.print-table>
+    </div>
+    @endif
+
     <div class="no-print">
         <x-table.pagination :paginator="$data" />
     </div>

@@ -1039,13 +1039,27 @@ class LaporanController extends Controller
             $query->where('produk.id_mesin', $request->id_mesin);
         }
 
+        // Printing + curring (additive HPP); pre-migration balik ke 0 supaya
+        // halaman lama + checkout tetap berjalan.
+        $schemaPrintingCurring = \Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_printing')
+            && \Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_curring');
+        $sqlHppPrinting = $schemaPrintingCurring ? 'COALESCE(transaksi_detail.hpp_printing, 0)' : '0';
+        $sqlHppCurring = $schemaPrintingCurring ? 'COALESCE(transaksi_detail.hpp_curring, 0)' : '0';
+
         $resumeQuery = clone $query;
         $jumlahItem = $resumeQuery->count();
         $omzetBersih = \App\Support\OmzetBersih::sql('transaksi_detail', 'transaksi');
         $totalOmzet = (float) (clone $query)->sum(DB::raw($omzetBersih));
         $totalHpp = (clone $query)->sum('transaksi_detail.hpp_snapshot');
+        $totalHppPrinting = (float) (clone $query)->sum(DB::raw($sqlHppPrinting));
+        $totalHppCurring = (float) (clone $query)->sum(DB::raw($sqlHppCurring));
+        $totalHppPrintingCurring = round($totalHppPrinting + $totalHppCurring, 2);
+        $totalHppFull = round((float) $totalHpp + $totalHppPrinting + $totalHppCurring, 2);
         $totalMargin = $totalOmzet - $totalHpp;
+        $totalMarginFull = $totalOmzet - $totalHppFull;
         $marginPersen = $totalOmzet > 0 ? ($totalMargin / $totalOmzet) * 100 : 0;
+        $marginPersenFull = $totalOmzet > 0 ? ($totalMarginFull / $totalOmzet) * 100 : 0;
+        $hppPrintingCurringAktif = $totalHppPrintingCurring > 0;
 
         $breakdownDivisi = (clone $query)
             ->select(
@@ -1071,7 +1085,10 @@ class LaporanController extends Controller
                 DB::raw("COALESCE(mesin.nama_mesin, 'Lainnya') as divisi"),
                 'transaksi_detail.qty',
                 DB::raw("{$omzetBersih} as subtotal"),
-                'transaksi_detail.hpp_snapshot'
+                'transaksi_detail.hpp_snapshot',
+                DB::raw("{$sqlHppPrinting} as hpp_printing"),
+                DB::raw("{$sqlHppCurring} as hpp_curring"),
+                DB::raw("(transaksi_detail.hpp_snapshot + {$sqlHppPrinting} + {$sqlHppCurring}) as hpp_total"),
             )
             ->orderByDesc('transaksi.tgl_order')
             ->paginate($this->perHalamanLaporan())
@@ -1081,7 +1098,9 @@ class LaporanController extends Controller
 
         return view('laporan.hpp', compact(
             'data', 'totalOmzet', 'totalHpp', 'totalMargin', 'marginPersen', 'jumlahItem',
-            'breakdownDivisi', 'mesinList', 'tglDari', 'tglSampai'
+            'breakdownDivisi', 'mesinList', 'tglDari', 'tglSampai',
+            'totalHppPrinting', 'totalHppCurring', 'totalHppPrintingCurring', 'totalHppFull',
+            'totalMarginFull', 'marginPersenFull', 'hppPrintingCurringAktif'
         ));
     }
 

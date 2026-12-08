@@ -34,6 +34,7 @@ class AppSetting extends Model
         'nota_footer_text',
         'qris_path',
         'pembulatan_nota',
+        'tarif_listrik_per_kwh',
     ];
 
     protected $casts = [
@@ -63,6 +64,9 @@ class AppSetting extends Model
                 'format_nota', 'nomor_nota_prefix', 'nota_footer_text', 'pembulatan_nota',
                 'created_at', 'updated_at',
             ];
+            if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'tarif_listrik_per_kwh')) {
+                $kolom[] = 'tarif_listrik_per_kwh';
+            }
             if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'qris_path')) {
                 $kolom[] = 'qris_path';
             }
