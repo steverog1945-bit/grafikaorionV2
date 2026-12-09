@@ -13,10 +13,11 @@ use Illuminate\Support\Facades\Schema;
  *
  * Definisi (dinyatakan juga di layar supaya tidak disalahartikan):
  *  - Omzet = total nota aktif (bukan Dibatalkan) menurut tanggal order.
- *  - Biaya aktual = HPP material saat order + rework + waste yang diterapkan
- *    pada periode. Tenaga kerja, mesin, overhead, dan beban operasional
- *    (kas kecil dst) TIDAK termasuk, jadi "laba kotor" di sini bukan laba
- *    bersih.
+ *  - Biaya aktual = HPP total saat order (bahan + listrik printing + curring
+ *    + overhead tetap per jam mesin, sesuai kolom yang ada) + rework + waste
+ *    yang diterapkan pada periode. Tenaga kerja langsung, finishing non-bahan,
+ *    dan beban operasional (kas kecil dst) TIDAK termasuk, jadi "laba kotor"
+ *    di sini bukan laba bersih.
  *  - Saldo Kas/Bank/Piutang/Hutang diambil dari buku besar (jurnal_umum).
  */
 class DashboardEksekutifService
@@ -30,7 +31,7 @@ class DashboardEksekutifService
         $hpp = (float) DB::table('transaksi_detail as d')
             ->join('transaksi as t', 't.id_transaksi', '=', 'd.id_transaksi')
             ->where('t.status_nota', '!=', 'Dibatalkan')->whereTanggalAntara('t.tgl_order', $tgl)
-            ->sum('d.hpp_snapshot');
+            ->sum(DB::raw(\App\Support\HppTotal::barisSql('d')));
 
         $rework = (float) DB::table('rework')->where('status', 'Selesai')->whereTanggalAntara('selesai_at', $tgl)->sum('biaya_material');
         $waste = (float) DB::table('waste_log')->where('status', 'Diterapkan')->whereBetween('tanggal', $tgl)->sum('biaya');
@@ -182,7 +183,7 @@ class DashboardEksekutifService
         };
 
         return $q->groupBy(DB::raw($ekspresi))
-            ->selectRaw("{$ekspresi} as nama, COUNT(DISTINCT t.id_transaksi) as jumlah_nota, SUM(d.qty) as qty, SUM(" . \App\Support\OmzetBersih::sql() . ") as omzet, SUM(d.hpp_snapshot) as hpp")
+            ->selectRaw("{$ekspresi} as nama, COUNT(DISTINCT t.id_transaksi) as jumlah_nota, SUM(d.qty) as qty, SUM(" . \App\Support\OmzetBersih::sql() . ") as omzet, " . \App\Support\HppTotal::sumSql('d') . " as hpp")
             ->orderByDesc('omzet')->get()
             ->map(function ($r) {
                 $r->laba = round((float) $r->omzet - (float) $r->hpp, 2);

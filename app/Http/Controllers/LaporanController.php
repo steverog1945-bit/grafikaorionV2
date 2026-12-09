@@ -953,28 +953,24 @@ class LaporanController extends Controller
     }
 
     /**
-     * Laporan HPP & Margin - membaca transaksi_detail.hpp_snapshot yang
-     * SUDAH dihitung otomatis sejak PenjualanController::store() (rumus:
-     * qty_pakai per bahan di BOM x bahan_baku.harga_rata_rata, dijumlah
-     * seluruh baris BOM produk itu), tapi sebelum ini datanya tidak pernah
-     * ditampilkan di mana pun - kasir/admin tidak punya cara melihat margin
-     * keuntungan sama sekali walau datanya sudah tersimpan tiap transaksi.
+     * Laporan HPP & Margin - membaca HPP per baris nota dari transaksi_detail:
+     * hpp_snapshot (bahan BOM) ditambah komponen additive bila kolomnya ada -
+     * hpp_printing + hpp_curring (listrik mesin) + hpp_overhead (overhead tetap
+     * per jam mesin).
      *
      * KETERBATASAN yang perlu disadari (bukan bug, batas data yang memang
-     * tersedia): hpp_snapshot HANYA mencakup biaya BAHAN BAKU sesuai BOM -
-     * belum termasuk ongkos finishing/jasa/tenaga kerja/overhead (aplikasi
-     * ini tidak punya pencatatan biaya untuk komponen-komponen itu). Baris
-     * jasa juga selalu hpp_snapshot=0 (tidak berbasis BOM sama sekali).
-     * Margin yang ditampilkan karena itu adalah "margin kotor atas bahan",
-     * bukan margin bersih sesungguhnya - cukup jelas dari label & catatan
-     * di halaman laporannya sendiri supaya tidak disalahpahami sebagai
-     * laba bersih riil.
+     * tersedia): finishing non-bahan, jasa, tenaga kerja langsung, dan biaya
+     * lain yang tidak dicatat aplikasi belum termasuk. Baris jasa selalu
+     * hpp_snapshot=0 (tidak berbasis BOM sama sekali). Margin yang ditampilkan
+     * karena itu adalah margin kotor yang sudah dikurangi bahan + listrik +
+     * overhead tercatat, bukan margin bersih sesungguhnya.
      */
     /**
      * Job Costing (LEVEL 2, bagian 24 dokumen audit): biaya aktual per nota =
-     * HPP material saat order (hpp_snapshot) + biaya rework yang sudah
-     * diproses + biaya waste terkait item nota itu. Belum mencakup tenaga
-     * kerja, mesin, dan overhead karena aplikasi belum mencatatnya.
+     * HPP total saat order (bahan + listrik printing/curring + overhead, sesuai
+     * kolom yang ada) + biaya rework yang sudah diproses + biaya waste terkait
+     * item nota itu. Tenaga kerja langsung dan finishing non-bahan belum
+     * tercatat di aplikasi.
      */
     public function jobCosting(Request $request)
     {
@@ -991,7 +987,7 @@ class LaporanController extends Controller
             ->where('t.tgl_order', '<', \Carbon\Carbon::parse($tglSampai)->addDay()->format('Y-m-d') . ' 00:00:00')
             ->groupBy('t.id_transaksi', 't.nomor_nota', 't.tgl_order', 'k.nama_konsumen')
             ->selectRaw("t.id_transaksi, t.nomor_nota, t.tgl_order, k.nama_konsumen,
-                SUM(" . \App\Support\OmzetBersih::sql() . ") as omzet, SUM(d.hpp_snapshot) as hpp,
+                SUM(" . \App\Support\OmzetBersih::sql() . ") as omzet, " . \App\Support\HppTotal::sumSql('d') . " as hpp,
                 (SELECT COALESCE(SUM(r.biaya_material), 0) FROM rework r JOIN transaksi_detail d2 ON d2.id_detail = r.id_detail
                     WHERE d2.id_transaksi = t.id_transaksi AND r.status = 'Selesai') as biaya_rework,
                 (SELECT COALESCE(SUM(w.biaya), 0) FROM waste_log w JOIN transaksi_detail d3 ON d3.id_detail = w.id_detail
@@ -1070,7 +1066,7 @@ class LaporanController extends Controller
             ->select(
                 DB::raw("COALESCE(mesin.nama_mesin, 'Lainnya') as divisi"),
                 DB::raw("SUM({$omzetBersih}) as total_omzet"),
-                DB::raw('SUM(transaksi_detail.hpp_snapshot) as total_hpp')
+                DB::raw(\App\Support\HppTotal::sumSql('transaksi_detail') . ' as total_hpp')
             )
             ->groupBy(DB::raw("COALESCE(mesin.nama_mesin, 'Lainnya')"))
             ->orderByDesc('total_omzet')

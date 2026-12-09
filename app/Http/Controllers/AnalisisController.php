@@ -164,7 +164,7 @@ class AnalisisController extends Controller
             ->where('t.tgl_order', '>=', $mulai)
             ->where('t.tgl_order', '<', $akhir)
             ->where('t.status_nota', 'Aktif')
-            ->selectRaw('SUM(d.subtotal) as jual, SUM(d.subtotal - COALESCE(d.hpp_snapshot, 0)) as margin')
+            ->selectRaw('SUM(d.subtotal) as jual, SUM(d.subtotal - (' . \App\Support\HppTotal::barisSql('d') . ')) as margin')
             ->first();
 
         $marginPersen = ($margin->jual ?? 0) > 0 ? round(($margin->margin ?? 0) / $margin->jual * 100, 1) : null;

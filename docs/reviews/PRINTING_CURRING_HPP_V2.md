@@ -547,6 +547,54 @@ hardcode apapun"). Berikut kondisi kode saat ini:
 - Rekening PLN penuh (kWh, PPJ, abonemen) tidak diimpor otomatis; kWh per
   titik diisi manual bila ingin tarif pasti.
 
+## Lanjutan 9 Des 2026 (4) — HPP total di semua laporan
+
+### Celah yang ditemukan
+
+HPP additive (bahan + printing + curring + overhead) baru dipakai di Laporan
+HPP. Halaman lain masih menjumlahkan `hpp_snapshot` saja sehingga laba/margin
+mereka terlalu tinggi:
+
+- Dashboard Eksekutif `ringkasan()` → `hpp` hanya bahan;
+- Profitabilitas per produk/pelanggan/mesin → `hpp` hanya bahan;
+- Analisis (`/analisis`) → margin = subtotal − bahan;
+- Job Costing (`/laporan/job-costing`) → HPP per nota hanya bahan;
+- Breakdown divisi di Laporan HPP → margin divisi hanya bahan.
+
+### Perbaikan
+
+`app/Support/HppTotal.php` = satu ekspresi SQL HPP total:
+`COALESCE(hpp_snapshot,0) + hpp_printing + hpp_curring + hpp_overhead`
+(tiap kolom additive dicek `Schema::hasColumn`; pre-migration = 0). Dipakai di
+kelima tempat di atas. Tidak ada angka/nama mesin/tarif di helper ini.
+
+### Bukti (sintetis, bukan data produksi)
+
+`HppSemuaSektorTest` (4 tes) menyiapkan satu nota: bahan 150.000 + printing
+10.000 + curring 5.000 + overhead 20.000 = HPP 185.000, omzet 500.000, lalu
+memeriksa:
+
+- Dashboard: `hpp=185.000`, `biaya_aktual=185.000`, `laba_kotor=315.000`, `margin=63,0%`;
+- Profitabilitas produk/pelanggan/mesin: `hpp=185.000`, `laba=315.000`, `margin=63,0%` (bila hanya bahan hasilnya 70,0% — jadi tes membedakan);
+- Analisis: `marginPersen=63,0`;
+- Job Costing: `hpp=aktual=185.000`, `laba=315.000`;
+- Laporan HPP: komponen 150.000 / 10.000 / 5.000 / 20.000, total 185.000, margin 315.000, dan breakdown divisi `total_hpp=185.000`.
+
+Full suite DB sintetis: **1699 passed, 116 skipped, 0 failed, 7994 assertions**.
+
+### Status mesin CSPMINI1200 / FLORA 512I
+
+- Tidak ada kode yang membuat, menggabungkan, atau mencocokkan kedua nama itu
+  otomatis; keduanya baris mesin biasa. Identitasnya (CSPMINI1200 = CENTURY
+  STAR, FLORA 512I = FLORA OUTDOOR) hanya diketahui pemilik, bukan hardcode.
+- Daya/tarif yang tersimpan di baris itu TIDAK dapat diperiksa dari sesi ini
+  (DB produksi `oriondb` dilarang diakses), dan TIDAK ada tarif yang diisi ke
+  data pemilik dari sesi ini. Pengisian dilakukan pemilik lewat
+  `/pengaturan-tarif-listrik` + Master Mesin.
+- Watt riset yang pernah tercatat di dokumen (CENTURY STAR 2000 W printing,
+  FLORA OUTDOOR 3000 W printing, dll.) adalah estimasi riset, bukan nameplate
+  terverifikasi; untuk LAINNYA (printer L121/L1800) belum ada riset watt.
+
 ### Diverifikasi (sintetis, bukan data produksi/lapangan)
 
 - **Full suite synthetic** `php artisan test`, DB `percetakan_erp_audit_fix_testing`
