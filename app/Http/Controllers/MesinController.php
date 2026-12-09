@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Mesin;
 use App\Services\BiayaMesinHpp;
-use App\Services\ReferensiDayaMesin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -45,34 +44,6 @@ class MesinController extends Controller
             'siapDaya' => $siapDaya,
             'tanpaDaya' => $tanpaDaya,
         ]);
-    }
-
-    /**
-     * Lengkapi daya mesin yang SUDAH ADA dari referensi riset. Tidak pernah
-     * menambah aset mesin: nama pabrikan (CSPMINI1200, Flora 512i) sudah
-     * diwakili nama internal pemilik (Century Star, Flora Outdoor), jadi
-     * penambahan hanya akan menghasilkan duplikat.
-     */
-    public function lengkapiDaya()
-    {
-        if (! Schema::hasColumn('mesin', 'daya_watt')) {
-            return back()->with('error', 'Kolom daya mesin belum ada di database. Jalankan "php artisan migrate --force" lebih dulu, lalu ulangi.');
-        }
-
-        $hasil = ReferensiDayaMesin::pasang();
-
-        $pesan = sprintf(
-            'Referensi daya: %d mesin dilengkapi, %d dilewati (sudah terisi), %d referensi tidak menemukan mesin yang cocok. Tidak ada mesin baru yang ditambahkan.',
-            count($hasil['dilengkapi']),
-            count($hasil['dilewati']),
-            count($hasil['tidak_cocok'])
-        );
-
-        if ($hasil['catatan'] !== []) {
-            $pesan .= ' Catatan: ' . implode(' ', $hasil['catatan']);
-        }
-
-        return back()->with('success', $pesan);
     }
 
     public function store(Request $request)

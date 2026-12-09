@@ -21,21 +21,12 @@
     @endunless
 
     @if ($siapDaya && $tanpaDaya > 0)
-        <div class="mb-6 rounded-2xl bg-amber-50 border border-amber-100 p-5 flex flex-wrap items-center gap-4 justify-between">
+        <div class="mb-6 rounded-2xl bg-amber-50 border border-amber-100 p-5">
             <div class="text-sm text-amber-700 min-w-0">
                 <b>{{ $tanpaDaya }} mesin</b> di halaman ini belum punya data daya.
-                Tombol referensi hanya mengisi daya mesin yang <b>sudah ada di daftar</b>
-                (Pengda, Roland G540, laminasi roll A3, Century Star, Flora Outdoor, dan mesin cetak lain)
-                dengan angka riset — hanya kolom yang masih 0, tidak menimpa isian Anda, dan
-                <b>tidak menambah mesin baru</b>.
+                Isi kolom daya (daya umum / printing, curring bila mesin DTF) di formulir edit masing-masing mesin.
+                Nilai diambil dari nameplate atau meter mesin yang sesungguhnya; tidak ada data watt bawaan di kode.
             </div>
-            <form method="POST" action="{{ route('mesin.lengkapi-daya') }}"
-                onsubmit="return confirm('Lengkapi daya mesin yang masih kosong dari referensi riset? Tidak ada mesin baru yang ditambahkan dan isian yang sudah ada tidak ditimpa.')">
-                @csrf
-                <button type="submit" class="h-10 px-5 rounded-xl bg-amber-500 text-white text-[11px] font-semibold uppercase tracking-widest hover:bg-amber-600">
-                    <i class="fas fa-bolt mr-1.5"></i> Lengkapi dari Referensi
-                </button>
-            </form>
         </div>
     @endif
 

@@ -28,7 +28,7 @@
 
     <div class="bg-amber-50 text-amber-700 p-4 rounded-2xl mb-6 text-xs font-medium flex items-start gap-2 no-print">
         <i class="fas fa-triangle-exclamation mt-0.5"></i>
-        <span>Margin di sini hanya memperhitungkan biaya BAHAN BAKU sesuai komposisi BOM produk - BELUM termasuk ongkos finishing, jasa, tenaga kerja, atau overhead (aplikasi belum mencatat biaya-biaya itu). Angka ini adalah <b>margin kotor atas bahan</b>, bukan laba bersih sesungguhnya. Baris Jasa selalu HPP Rp0 (tidak berbasis BOM).</span>
+        <span>Margin di sini memperhitungkan biaya BAHAN BAKU (BOM), listrik printing + curring mesin, dan overhead tetap bulanan (air, gaji) yang dialokasikan per jam mesin. Belum termasuk finishing non-bahan, jasa, dan biaya lain yang tidak dicatat aplikasi. Baris Jasa selalu HPP Rp0 (tidak berbasis BOM).</span>
     </div>
 
     {{-- FILTER --}}
@@ -203,25 +203,27 @@
 
     @if($hppPrintingCurringAktif)
     <x-card class="mt-6 print:hidden">
-        <h3 class="text-sm font-medium text-slate-800 mb-4">Printing + Curring + HPP Total</h3>
-        <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-4">
+        <h3 class="text-sm font-medium text-slate-800 mb-4">Printing + Curring + Overhead + HPP Total</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-4">
             <div><p class="text-[10px] text-slate-400 uppercase">Printing</p><h4 class="text-lg font-medium">Rp {{ number_format($totalHppPrinting, 0, ',', '.') }}</h4></div>
             <div><p class="text-[10px] text-slate-400 uppercase">Curring</p><h4 class="text-lg font-medium">Rp {{ number_format($totalHppCurring, 0, ',', '.') }}</h4></div>
-            <div><p class="text-[10px] text-slate-400 uppercase">Printing + Curring</p><h4 class="text-lg font-medium">Rp {{ number_format($totalHppPrintingCurring, 0, ',', '.') }}</h4></div>
+            <div><p class="text-[10px] text-slate-400 uppercase">Overhead</p><h4 class="text-lg font-medium">Rp {{ number_format($totalHppOverhead, 0, ',', '.') }}</h4></div>
+            <div><p class="text-[10px] text-slate-400 uppercase">Listrik + Overhead</p><h4 class="text-lg font-medium">Rp {{ number_format($totalHppPrintingCurring, 0, ',', '.') }}</h4></div>
             <div><p class="text-[10px] text-slate-400 uppercase">HPP Total</p><h4 class="text-lg font-medium">Rp {{ number_format($totalHppFull, 0, ',', '.') }}</h4></div>
             <div><p class="text-[10px] text-slate-400 uppercase">Margin Total</p><h4 class="text-lg font-medium {{ $totalMarginFull < 0 ? 'text-rose-600' : 'text-emerald-600' }}">Rp {{ number_format($totalMarginFull, 0, ',', '.') }} / {{ number_format($marginPersenFull, 1, ',', '.') }}%</h4></div>
         </div>
         <div class="overflow-x-auto">
             <x-table bare>
-                <thead><tr><th>Item</th><th class="num">HPP Bahan</th><th class="num">Printing</th><th class="num">Curring</th><th class="num">HPP Total</th><th class="num">Margin</th></tr></thead>
+                <thead><tr><th>Item</th><th class="num">HPP Bahan</th><th class="num">Printing</th><th class="num">Curring</th><th class="num">Overhead</th><th class="num">HPP Total</th><th class="num">Margin</th></tr></thead>
                 <tbody>
                     @foreach($data as $row)
-                        @if((float) ($row->hpp_printing ?? 0) > 0 || (float) ($row->hpp_curring ?? 0) > 0)
+                        @if((float) ($row->hpp_printing ?? 0) > 0 || (float) ($row->hpp_curring ?? 0) > 0 || (float) ($row->hpp_overhead ?? 0) > 0)
                         <tr>
                             <td>{{ $row->nama_item }}</td>
                             <td class="num">Rp {{ number_format($row->hpp_snapshot, 0, ',', '.') }}</td>
                             <td class="num">Rp {{ number_format($row->hpp_printing, 0, ',', '.') }}</td>
                             <td class="num">Rp {{ number_format($row->hpp_curring, 0, ',', '.') }}</td>
+                            <td class="num">Rp {{ number_format($row->hpp_overhead, 0, ',', '.') }}</td>
                             <td class="num">Rp {{ number_format($row->hpp_total, 0, ',', '.') }}</td>
                             <td class="num">Rp {{ number_format($row->subtotal - $row->hpp_total, 0, ',', '.') }}</td>
                         </tr>
@@ -233,22 +235,24 @@
     </x-card>
 
     <div class="hidden print:block mt-4">
-        <x-laporan.resume-table title="Printing + Curring" :rows="[
+        <x-laporan.resume-table title="Printing + Curring + Overhead" :rows="[
             'HPP Printing' => 'Rp ' . number_format($totalHppPrinting, 0, ',', '.'),
             'HPP Curring' => 'Rp ' . number_format($totalHppCurring, 0, ',', '.'),
-            'HPP Printing + Curring' => 'Rp ' . number_format($totalHppPrintingCurring, 0, ',', '.'),
-            'HPP Bahan + Printing + Curring' => 'Rp ' . number_format($totalHppFull, 0, ',', '.'),
+            'HPP Overhead' => 'Rp ' . number_format($totalHppOverhead, 0, ',', '.'),
+            'HPP Listrik + Overhead' => 'Rp ' . number_format($totalHppPrintingCurring, 0, ',', '.'),
+            'HPP Bahan + Listrik + Overhead' => 'Rp ' . number_format($totalHppFull, 0, ',', '.'),
             'Margin Total' => 'Rp ' . number_format($totalMarginFull, 0, ',', '.'),
             'Margin Total %' => number_format($marginPersenFull, 1, ',', '.') . '%',
         ]" />
-        <x-laporan.print-table title="Detail Printing + Curring" :headers="['Item', 'HPP Bahan', 'Printing', 'Curring', 'HPP Total', 'Margin']" :align="['left', 'right', 'right', 'right', 'right', 'right']">
+        <x-laporan.print-table title="Detail Printing + Curring + Overhead" :headers="['Item', 'HPP Bahan', 'Printing', 'Curring', 'Overhead', 'HPP Total', 'Margin']" :align="['left', 'right', 'right', 'right', 'right', 'right', 'right']">
             @foreach($data as $row)
-                @if((float) ($row->hpp_printing ?? 0) > 0 || (float) ($row->hpp_curring ?? 0) > 0)
+                @if((float) ($row->hpp_printing ?? 0) > 0 || (float) ($row->hpp_curring ?? 0) > 0 || (float) ($row->hpp_overhead ?? 0) > 0)
                 <tr>
                     <td>{{ $row->nama_item }}</td>
                     <td class="num">{{ number_format($row->hpp_snapshot, 0, ',', '.') }}</td>
                     <td class="num">{{ number_format($row->hpp_printing, 0, ',', '.') }}</td>
                     <td class="num">{{ number_format($row->hpp_curring, 0, ',', '.') }}</td>
+                    <td class="num">{{ number_format($row->hpp_overhead, 0, ',', '.') }}</td>
                     <td class="num">{{ number_format($row->hpp_total, 0, ',', '.') }}</td>
                     <td class="num">{{ number_format($row->subtotal - $row->hpp_total, 0, ',', '.') }}</td>
                 </tr>

@@ -224,35 +224,6 @@ class PrintingCurringHppTest extends TestCase
         $this->assertSame(0, (int) DB::table('mesin')->where('id_mesin', $idDtf)->value('curring_daya_watt'));
     }
 
-    public function test_tombol_lengkapi_daya_mengisi_pengda_roland_dan_laminasi(): void
-    {
-        $role = Role::factory()->create(['nama_role' => 'Administrator']);
-        $user = User::factory()->create(['id_role' => $role->id_role]);
-        $this->actingAs($user);
-
-        // Tiga mesin yang sudah ada tetapi dayanya masih 0.
-        foreach ([
-            ['nama_mesin' => 'PENGDA', 'tipe_mesin' => 'Press Roll'],
-            ['nama_mesin' => 'ROLAND G540', 'tipe_mesin' => 'Cutter'],
-            ['nama_mesin' => 'MESIN LAMINASI ROLL A3 KECIL', 'tipe_mesin' => 'Laminating'],
-        ] as $baris) {
-            DB::table('mesin')->insert($baris);
-        }
-
-        $this->post(route('mesin.lengkapi-daya'))
-            ->assertRedirect()
-            ->assertSessionHas('success');
-
-        $this->assertSame(21000, (int) DB::table('mesin')->where('nama_mesin', 'PENGDA')->value('daya_watt'));
-        $this->assertSame(140, (int) DB::table('mesin')->where('nama_mesin', 'ROLAND G540')->value('daya_watt'));
-        $this->assertSame(800, (int) DB::table('mesin')->where('nama_mesin', 'MESIN LAMINASI ROLL A3 KECIL')->value('daya_watt'));
-
-        // Tidak boleh menimpa yang sudah diisi dan tidak menambah duplikat.
-        $this->post(route('mesin.lengkapi-daya'))->assertRedirect();
-        $this->assertSame(1, DB::table('mesin')->where('nama_mesin', 'PENGDA')->count());
-        $this->assertSame(1, DB::table('mesin')->where('nama_mesin', 'ROLAND G540')->count());
-    }
-
     public function test_tarif_listrik_per_divisi_dipakai_saat_checkout_dan_default_jadi_fallback(): void
     {
         // Tarif per divisi (mesin): mesin A punya tarif sendiri, mesin B
@@ -428,8 +399,8 @@ class PrintingCurringHppTest extends TestCase
         $this->assertSame(4623.04, (float) $res->viewData('totalHppCurring'));
         $this->assertSame(16067.74, (float) $res->viewData('totalHppFull')); // hpp_snapshot + printing + curring
         $this->assertSame(83932.26, round((float) $res->viewData('totalMarginFull'), 2));
-        $this->assertStringContainsString('Printing + Curring + HPP Total', $res->getContent());
-        $this->assertStringContainsString('Detail Printing + Curring', $res->getContent());
+        $this->assertStringContainsString('Printing + Curring + Overhead + HPP Total', $res->getContent());
+        $this->assertStringContainsString('Detail Printing + Curring + Overhead', $res->getContent());
         $this->assertStringContainsString('HPP Printing', $res->getContent());
         $this->assertStringContainsString('HPP Curring', $res->getContent());
     }
@@ -441,8 +412,8 @@ class PrintingCurringHppTest extends TestCase
         $view = file_get_contents(resource_path('views/laporan/hpp.blade.php'));
 
         $this->assertStringContainsString('@if($hppPrintingCurringAktif)', $view);
-        $this->assertStringContainsString('Printing + Curring + HPP Total', $view);
-        $this->assertStringContainsString('Detail Printing + Curring', $view);
+        $this->assertStringContainsString('Printing + Curring + Overhead + HPP Total', $view);
+        $this->assertStringContainsString('Detail Printing + Curring + Overhead', $view);
         $this->assertStringContainsString("'Total HPP Bahan'", $view);
         $this->assertStringContainsString('Detail Per Item', $view);
     }

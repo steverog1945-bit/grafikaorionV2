@@ -215,8 +215,6 @@ Route::get('/dashboard/api/kpi', [DashboardController::class, 'kpiApi'])->middle
     Route::resource('konsumen', KonsumenController::class)->except(['create', 'edit', 'show']); // tambah/ubah lewat modal; rute tanpa method membalas 500
     Route::resource('golongan', GolonganController::class)->except(['create', 'edit', 'show']); // tambah/ubah lewat modal; rute tanpa method membalas 500
     Route::resource('satuan', SatuanController::class)->except(['create', 'edit', 'show']); // tambah/ubah lewat modal; rute tanpa method membalas 500
-    Route::post('/mesin/lengkapi-daya', [MesinController::class, 'lengkapiDaya'])
-        ->name('mesin.lengkapi-daya');
     Route::resource('mesin', MesinController::class)->except(['create', 'edit', 'show']); // tambah/ubah lewat modal; rute tanpa method membalas 500
     Route::resource('produk', ProdukController::class)->except(['create', 'edit']);
     Route::patch('/produk/{id}/toggle-status', [ProdukController::class, 'toggleStatus'])
@@ -981,6 +979,38 @@ Route::match(['post', 'patch'], '/pembelian-bahan/pelunasan/{id}', [PembelianBah
     Route::post('/pengaturan-tarif-listrik',
         [TarifListrikDivisiController::class, 'update'])
         ->name('tarif-listrik.update');
+
+    Route::post('/pengaturan-tarif-listrik/titik',
+        [TarifListrikDivisiController::class, 'simpanTitik'])
+        ->name('tarif-listrik.titik.simpan');
+
+    Route::post('/pengaturan-tarif-listrik/titik/terapkan',
+        [TarifListrikDivisiController::class, 'terapkanTitik'])
+        ->name('tarif-listrik.titik.terapkan');
+
+    Route::post('/pengaturan-tarif-listrik/titik/tambah',
+        [TarifListrikDivisiController::class, 'tambahTitik'])
+        ->name('tarif-listrik.titik.tambah');
+
+    Route::post('/pengaturan-tarif-listrik/titik/hapus',
+        [TarifListrikDivisiController::class, 'hapusTitik'])
+        ->name('tarif-listrik.titik.hapus');
+
+    Route::post('/pengaturan-tarif-listrik/mesin',
+        [TarifListrikDivisiController::class, 'simpanMesinTitik'])
+        ->name('tarif-listrik.mesin.simpan');
+
+    Route::post('/pengaturan-tarif-listrik/overhead',
+        [TarifListrikDivisiController::class, 'simpanOverhead'])
+        ->name('tarif-listrik.overhead.simpan');
+
+    Route::post('/pengaturan-tarif-listrik/overhead/tambah',
+        [TarifListrikDivisiController::class, 'tambahOverhead'])
+        ->name('tarif-listrik.overhead.tambah');
+
+    Route::post('/pengaturan-tarif-listrik/overhead/hapus',
+        [TarifListrikDivisiController::class, 'hapusOverhead'])
+        ->name('tarif-listrik.overhead.hapus');
 
     Route::middleware('hanya.admin')->prefix('pengaturan-aplikasi/tema')->name('pengaturan-aplikasi.tema.')->group(function () {
         Route::get('/', [BrandThemeController::class, 'index'])->name('index');

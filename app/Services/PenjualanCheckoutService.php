@@ -681,6 +681,21 @@ class PenjualanCheckoutService
             ]);
         }
 
+        // Overhead tetap bulanan (air/gaji) per jam mesin. Tarif memakai
+        // realisasi bulan sebelumnya supaya harga nota tidak berubah-ubah
+        // mengikuti jam mesin bulan berjalan.
+        if (\Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_overhead')) {
+            $hppOverhead = $this->hppOverheadBaris(
+                $id_detail,
+                $produkHpp,
+                $mesinHpp,
+                (float) $jumlah_order
+            );
+            DB::table('transaksi_detail')->where('id_detail', $id_detail)->update([
+                'hpp_overhead' => $hppOverhead,
+            ]);
+        }
+
         // HPP bahan finishing ditambahkan ke snapshot baris yang sama. Tanpa
         // ini HPP order ber-styrofoam hanya berisi FRONTLITE, padahal bahan
         // styrofoam benar-benar terpakai dan stoknya sudah dipotong di atas.
@@ -731,7 +746,49 @@ class PenjualanCheckoutService
         // pemanggil dengan isi validasi terbaru.
         DB::table('transaksi_detail_finishing')->where('id_detail', $idDetail)->delete();
 
+        // Qty bisa berubah saat koreksi nota: hitung ulang overhead supaya
+        // tidak memakai qty lama.
+        if (\Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_overhead')) {
+            $produk = DB::table('produk')->where('id_produk', $item['id_produk'])->first();
+            $mesin = $produk && (int) ($produk->id_mesin ?? 0) > 0
+                ? DB::table('mesin')->where('id_mesin', (int) $produk->id_mesin)->first()
+                : null;
+
+            DB::table('transaksi_detail')->where('id_detail', $idDetail)->update([
+                'hpp_overhead' => $this->hppOverheadBaris($idDetail, $produk, $mesin, (float) $jumlah_order),
+            ]);
+        }
+
         return $idDetail;
+    }
+
+    /**
+     * HPP overhead satu baris nota: jam mesin per unit × qty × tarif/jam.
+     * Jam curring hanya ikut untuk mesin DTF.
+     */
+    private function hppOverheadBaris(int $idDetail, ?object $produk, ?object $mesin, float $qty): float
+    {
+        if ($produk === null) {
+            return 0.0;
+        }
+
+        $idTransaksi = (int) DB::table('transaksi_detail')->where('id_detail', $idDetail)->value('id_transaksi');
+        $tanggal = $idTransaksi > 0
+            ? DB::table('transaksi')->where('id_transaksi', $idTransaksi)->value('tgl_order')
+            : null;
+
+        $tarif = \App\Services\BiayaOverheadHpp::tarifUntukTanggal($tanggal ? (string) $tanggal : null);
+
+        if ($tarif <= 0) {
+            return 0.0;
+        }
+
+        $jam = max(0, (float) ($produk->printing_jam_per_unit ?? 0));
+        if (\App\Services\BiayaMesinHpp::adalahDtf($mesin)) {
+            $jam += max(0, (float) ($produk->curring_jam_per_unit ?? 0));
+        }
+
+        return \App\Services\BiayaOverheadHpp::hitungItem($jam, $qty, $tarif);
     }
 
     /**

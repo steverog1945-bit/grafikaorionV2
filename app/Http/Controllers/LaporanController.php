@@ -1046,6 +1046,10 @@ class LaporanController extends Controller
         $sqlHppPrinting = $schemaPrintingCurring ? 'COALESCE(transaksi_detail.hpp_printing, 0)' : '0';
         $sqlHppCurring = $schemaPrintingCurring ? 'COALESCE(transaksi_detail.hpp_curring, 0)' : '0';
 
+        // Overhead tetap (air/gaji) dialokasikan per jam mesin; pre-migration = 0.
+        $schemaOverhead = \Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_overhead');
+        $sqlHppOverhead = $schemaOverhead ? 'COALESCE(transaksi_detail.hpp_overhead, 0)' : '0';
+
         $resumeQuery = clone $query;
         $jumlahItem = $resumeQuery->count();
         $omzetBersih = \App\Support\OmzetBersih::sql('transaksi_detail', 'transaksi');
@@ -1053,8 +1057,9 @@ class LaporanController extends Controller
         $totalHpp = (clone $query)->sum('transaksi_detail.hpp_snapshot');
         $totalHppPrinting = (float) (clone $query)->sum(DB::raw($sqlHppPrinting));
         $totalHppCurring = (float) (clone $query)->sum(DB::raw($sqlHppCurring));
-        $totalHppPrintingCurring = round($totalHppPrinting + $totalHppCurring, 2);
-        $totalHppFull = round((float) $totalHpp + $totalHppPrinting + $totalHppCurring, 2);
+        $totalHppOverhead = (float) (clone $query)->sum(DB::raw($sqlHppOverhead));
+        $totalHppPrintingCurring = round($totalHppPrinting + $totalHppCurring + $totalHppOverhead, 2);
+        $totalHppFull = round((float) $totalHpp + $totalHppPrinting + $totalHppCurring + $totalHppOverhead, 2);
         $totalMargin = $totalOmzet - $totalHpp;
         $totalMarginFull = $totalOmzet - $totalHppFull;
         $marginPersen = $totalOmzet > 0 ? ($totalMargin / $totalOmzet) * 100 : 0;
@@ -1088,7 +1093,8 @@ class LaporanController extends Controller
                 'transaksi_detail.hpp_snapshot',
                 DB::raw("{$sqlHppPrinting} as hpp_printing"),
                 DB::raw("{$sqlHppCurring} as hpp_curring"),
-                DB::raw("(transaksi_detail.hpp_snapshot + {$sqlHppPrinting} + {$sqlHppCurring}) as hpp_total"),
+                DB::raw("{$sqlHppOverhead} as hpp_overhead"),
+                DB::raw("(transaksi_detail.hpp_snapshot + {$sqlHppPrinting} + {$sqlHppCurring} + {$sqlHppOverhead}) as hpp_total"),
             )
             ->orderByDesc('transaksi.tgl_order')
             ->paginate($this->perHalamanLaporan())
@@ -1099,7 +1105,7 @@ class LaporanController extends Controller
         return view('laporan.hpp', compact(
             'data', 'totalOmzet', 'totalHpp', 'totalMargin', 'marginPersen', 'jumlahItem',
             'breakdownDivisi', 'mesinList', 'tglDari', 'tglSampai',
-            'totalHppPrinting', 'totalHppCurring', 'totalHppPrintingCurring', 'totalHppFull',
+            'totalHppPrinting', 'totalHppCurring', 'totalHppOverhead', 'totalHppPrintingCurring', 'totalHppFull',
             'totalMarginFull', 'marginPersenFull', 'hppPrintingCurringAktif'
         ));
     }

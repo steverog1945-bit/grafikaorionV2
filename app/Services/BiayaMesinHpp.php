@@ -16,42 +16,22 @@ namespace App\Services;
 class BiayaMesinHpp
 {
     /**
-     * Tarif listrik riset yang dipakai bila pengaturan masih 0/kosong.
-     * Sumber: Permen ESDM No. 7 Tahun 2024 Lampiran III/IV. Bukan tarif
-     * produksi yang diverifikasi dari rekening PLN.
-     */
-    public const TARIF_BAWAAN = 1444.70;
-
-    public const SUMBER_TARIF = 'PLN B-2/TR Rp 1.444,70/kWh (Permen ESDM 7/2024). Sesuaikan dengan golongan pada rekening PLN.';
-
-    /**
-     * Referensi tarif PLN dari riset 8 Des 2026
-     * (`docs/reviews/LISTRIK_MESIN_HPP_20261208.md` di repo erpV3).
-     *
-     * @var array<int, array{golongan: string, tarif: float, catatan: string}>
-     */
-    public const TARIF_RISET = [
-        ['golongan' => 'B-1/TR 1.300 VA', 'tarif' => 966.00, 'catatan' => 'Rumah tangga kecil'],
-        ['golongan' => 'B-1/TR 2.200–5.500 VA', 'tarif' => 1100.00, 'catatan' => 'Rumah tangga menengah'],
-        ['golongan' => 'B-2/TR 6.600 VA–200 kVA', 'tarif' => 1444.70, 'catatan' => 'Bisnis kecil/menengah'],
-        ['golongan' => 'B-3/TM & I-3/TM (LWBP)', 'tarif' => 1035.78, 'catatan' => 'Bisnis/industri TM'],
-    ];
-
-    /**
      * Tarif default yang benar-benar dipakai: nilai pengaturan bila sudah
-     * diisi (> 0), kalau masih 0 pakai tarif riset B-2/TR supaya kWh tidak
-     * diam-diam menjadi Rp 0.
+     * diisi (> 0); 0 = belum diisi, bukan tarif gratis dan bukan tebakan.
      */
     public static function tarifDefaultEfektif(float $tarifTersimpan): float
     {
-        return $tarifTersimpan > 0 ? $tarifTersimpan : self::TARIF_BAWAAN;
+        return $tarifTersimpan > 0 ? $tarifTersimpan : 0.0;
     }
 
     /**
-     * Curring hanya dimiliki Rhinotec DTF / Rhino DTF. Mesin lain tidak
+     * Curring hanya dimiliki mesin DTF. Mesin lain tidak
      * boleh punya komponen curring walau kolom `curring_*` terisi, supaya
      * HPP tidak dobel dan halaman tarif tidak menampilkan kolom yang
      * tidak relevan.
+     *
+     * Tidak ada daftar nama/merk mesin di kode: penanda tunggalnya adalah
+     * tipe mesin bernama DTF di data Master Mesin.
      */
     public static function adalahDtf(?object $mesin): bool
     {
@@ -61,7 +41,7 @@ class BiayaMesinHpp
 
         $teks = strtoupper(trim((string) ($mesin->nama_mesin ?? '') . ' ' . (string) ($mesin->tipe_mesin ?? '')));
 
-        return str_contains($teks, 'DTF') || str_contains($teks, 'RHINOTEC') || str_contains($teks, 'RHINO');
+        return str_contains($teks, 'DTF');
     }
 
     /**

@@ -476,3 +476,73 @@ Route `POST /mesin/lengkapi-daya` → `MesinController::lengkapiDaya()` memanggi
 `ReferensiDayaMesin::pasang()` (cocok-saja, idempoten, hanya mengisi yang masih
 0) dan menampilkan ringkasan dilengkapi/dilewati/tidak cocok. Tidak ada mesin
 baru yang ditambahkan.
+
+
+## Lanjutan 9 Des 2026 (3) — tagihan listrik per titik + air/gaji ke HPP
+
+### Tidak ada hardcode
+
+Setiap nilai — tagihan listrik, kWh rekening, periode, nama titik, pemetaan
+mesin→titik, tarif per kWh, biaya overhead (nama, kategori, nominal, aktif),
+daya mesin, jam per unit — **hanya dari database + halaman pengaturan**.
+Tidak ada angka tagihan/kWh/watt/tarif, nama mesin, nama biaya, atau data
+bawaan di kode. Tidak ada seed angka di migrasi. Halaman pemilik mengisi:
+
+- `/pengaturan-tarif-listrik` → tambah/ubah/hapus titik listrik, simpan kWh,
+  periode, tagihan; pilih titik per mesin; **Terapkan** menulis tarif titik
+  ke `mesin.tarif_listrik_per_kwh`; tambah/ubah/hapus biaya overhead bulanan;
+  tarif default + tarif per mesin.
+- Master Mesin → daya mesin (nameplate/meter), faktor beban.
+- Master Produk → jam printing/curring per unit.
+
+### Koreksi: rencana sementara dibatalkan
+
+Bagian-bagian lebih awal di dokumen ini yang menyebut `ReferensiDayaMesin`,
+`pasangTitikBawaan`, `TITIK_BAWAAN`, `TARIF_BAWAAN`, `TARIF_RISET`, fallback
+tarif riset B-2/TR, atau tombol "Lengkapi dari Referensi" menunjukkan rencana
+awal yang **dibatalkan** atas perintah pemilik ("jangan pernah membuat
+hardcode apapun"). Berikut kondisi kode saat ini:
+
+- `app/Services/ReferensiDayaMesin.php`, `routes` `mesin.lengkapi-daya`,
+  `MesinController::lengkapiDaya`, migrasi `2026_12_09_030000`, dan test
+  terkait **dihapus**.
+- `ListrikHpp::TITIK_BAWAAN`, `ListrikHpp::pasangTitikBawaan()` **dihapus**.
+- `BiayaMesinHpp::TARIF_BAWAAN`, `BiayaMesinHpp::TARIF_RISET`,
+  `BiayaMesinHpp::SUMBER_TARIF`, fallback `1.444,70` **dihapus**.
+  `tarifDefaultEfektif()` hanya mengembalikan nilai pengaturan (0 = belum
+  diisi, bukan tebakan).
+- `BiayaMesinHpp::adalahDtf()` hanya melihat tipe/nama mesin berisi `DTF`
+  di database, tanpa daftar merk/nama mesin di kode. Pencocokan nama mesin
+  ke titik listrik **dihapus**; pemetaan `mesin.titik_listrik_id` manual.
+- Migrasi `2026_12_09_040000_listrik_titik_dan_biaya_overhead` hanya membuat
+  skema + kolom; tabel `listrik_titik`, `biaya_overhead_bulanan`,
+  `transaksi_detail.hpp_overhead` kosong sampai diisi pemilik.
+
+### Model penetapan (tetap)
+
+- `listrik_titik`: tagihan rupiah per meteran, kWh rekening (opsional),
+  periode, catatan. `mesin.titik_listrik_id` menghubungkan mesin ke titik.
+- **Tarif titik = tagihan / kWh titik.** Sumber kWh: (1) angka rekening bila
+  diisi; (2) estimasi `Σ (kWh/jam mesin × jam mesin bulan itu)` dari
+  `transaksi_detail.qty × (produk.printing_jam_per_unit + curring_jam_per_unit)`.
+  Tanpa kWh dan tanpa transaksi, tarif = null dan Terapkan ditolak —
+  aplikasi tidak menebak.
+- `biaya_overhead_bulanan`: air, gaji, dan biaya tetap lain. Dialokasikan
+  **per jam mesin**: `tarif = total biaya aktif / jam mesin bulan lalu`.
+  Checkout memakai tarif bulan sebelumnya (predetermined rate); bila bulan
+  lalu kosong, dicari mundur maksimal 6 bulan; bila tetap 0, overhead 0.
+- `transaksi_detail.hpp_overhead` per baris nota:
+  `(jam printing + jam curring DTF) × qty × tarif/jam`. Laporan HPP kolom
+  Overhead + HPP Total + margin.
+- Tidak ada data pemilik (mis. tagihan November 2026) yang ditanam di kode;
+  angka yang pernah disampaikan pemilik harus diisi lewat aplikasi ke DB.
+
+### Batasan
+
+- Estimasi kWh hanya pembagi tagihan, bukan pengganti meter. Bila
+  `printing_jam_per_unit` produk masih 0, kWh terestimasi terlalu kecil.
+- Overhead per jam memakai jam mesin tercatat, bukan jam operasional nyata.
+- Order lama tidak dihitung ulang; hanya nota baru memakai tarif baru.
+- Listrik + overhead tidak masuk jurnal; komponen HPP laporan.
+- Rekening PLN penuh (kWh, PPJ, abonemen) tidak diimpor otomatis; kWh per
+  titik diisi manual bila ingin tarif pasti.
