@@ -546,3 +546,31 @@ hardcode apapun"). Berikut kondisi kode saat ini:
 - Listrik + overhead tidak masuk jurnal; komponen HPP laporan.
 - Rekening PLN penuh (kWh, PPJ, abonemen) tidak diimpor otomatis; kWh per
   titik diisi manual bila ingin tarif pasti.
+
+### Diverifikasi (sintetis, bukan data produksi/lapangan)
+
+- **Full suite synthetic** `php artisan test`, DB `percetakan_erp_audit_fix_testing`
+  (127.0.0.1:3307, bukan `oriondb`, tanpa produksi): **1695 passed, 116 skipped,
+  0 failed, 7958 assertions**. `git diff --check` PASS. `php -l` PASS.
+- **Uji presisi `HppAkurasiPresisiTest`** (2 tes, 44 asersi): rekonsiliasi
+  tepat sen per komponen + total Laporan HPP; contoh kerja sintetis:
+  - Titik A tagihan 2.174.000 / kWh 1.500 → tarif **Rp 1.449,33**/kWh.
+  - Titik B tagihan 1.698.645 / kWh 1.175 → tarif **Rp 1.445,66**/kWh.
+  - Titik C tagihan   500.000 / kWh   321 → tarif **Rp 1.557,63**/kWh.
+  - Overhead aktif contoh Rp 335.000 + 11.500.000 + 150.000 = **Rp 11.985.000**;
+    jam mesin tercatat 50 jam → **Rp 239.700**/jam. (Skenario pemeriksaan,
+    bukan tagihan nyata; tidak ada angka ini di kode.)
+  - Rekonsiliasi proof sementara (dibersihkan): `HPP total vs komponen diff=0`;
+    `Margin vs omzet-HPP diff=0`; contoh qty=4 + printing + curring + overhead +
+    bahan = HPP total baris **Rp 505.487,19**; margin total **Rp 494.512,81
+    (49,45%)**; filter tanggal hanya memuat baris periodenya.
+- `ListrikOverheadHppTest` 4 tes/32 asersi (titik kWh, estimasi, meta manual,
+  overhead checkout; data sintetis).
+- **Bukti vs data lapangan:** perhitungan terbukti akurat secara sistematis
+  (satuan, pembulatan sen, alokasi, rekonsiliasi, render, form, order baru).
+  **BELUM** diverifikasi terhadap rekening PLN/kWh per meter nyata, nameplate
+  watt nameplate, jam per unit terukur, atau data transaksi produksi: produksi
+  & DB `oriondb` tidak disentuh. Keakuratan 100% terhadap data lapangan
+  memerlukan pemilik mengisi tagihan + kWh per titik, watt + faktor + jam per
+  unit per mesin/produk, lalu membandingkan Laporan HPP bulan periode dengan
+  rekening nyata di staging; hasilnya belum dapat diklaim di sini.
