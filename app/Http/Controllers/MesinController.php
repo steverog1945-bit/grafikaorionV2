@@ -48,9 +48,10 @@ class MesinController extends Controller
     }
 
     /**
-     * Lengkapi daya mesin dari referensi riset (idempoten, hanya mengisi
-     * yang masih 0). Berguna untuk mesin yang ditambahkan setelah migrasi
-     * impor pertama berjalan.
+     * Lengkapi daya mesin yang SUDAH ADA dari referensi riset. Tidak pernah
+     * menambah aset mesin: nama pabrikan (CSPMINI1200, Flora 512i) sudah
+     * diwakili nama internal pemilik (Century Star, Flora Outdoor), jadi
+     * penambahan hanya akan menghasilkan duplikat.
      */
     public function lengkapiDaya()
     {
@@ -61,11 +62,15 @@ class MesinController extends Controller
         $hasil = ReferensiDayaMesin::pasang();
 
         $pesan = sprintf(
-            'Referensi daya: %d mesin ditambah, %d dilengkapi, %d dilewati.',
-            count($hasil['ditambah']),
+            'Referensi daya: %d mesin dilengkapi, %d dilewati (sudah terisi), %d referensi tidak menemukan mesin yang cocok. Tidak ada mesin baru yang ditambahkan.',
             count($hasil['dilengkapi']),
-            count($hasil['dilewati'])
+            count($hasil['dilewati']),
+            count($hasil['tidak_cocok'])
         );
+
+        if ($hasil['catatan'] !== []) {
+            $pesan .= ' Catatan: ' . implode(' ', $hasil['catatan']);
+        }
 
         return back()->with('success', $pesan);
     }

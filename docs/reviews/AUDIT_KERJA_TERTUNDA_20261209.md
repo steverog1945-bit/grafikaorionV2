@@ -18,7 +18,7 @@ Pembanding riset: `C:\repos\erpV3` HEAD `2a4ea67`
 | 1 | HPP aditif printing + curring (Rhinotec DTF60 H2) | SELESAI | commit `74775e81`, tag `backup-printing-curring-hpp-20261208`, patch `0031` |
 | 2 | Tarif listrik per divisi + halaman `/pengaturan-tarif-listrik` | SELESAI | commit `f264523a`, tag `backup-tarif-listrik-divisi-20261209`, patch `0032` |
 | 3 | Daya umum mesin (`daya_watt`, `faktor_beban_persen`) + fallback printing | SELESAI (commit `55f96037`) | migrasi `2026_12_09_020000_add_daya_umum_mesin.php`, `BiayaMesinHpp::dayaPrintingEfektif()` |
-| 4 | Impor 6 mesin + daya referensi (idempoten, tidak menimpa) | SELESAI (commit `55f96037`) | `app/Services/ReferensiDayaMesin.php`, migrasi `2026_12_09_030000_impor_mesin_daya_referensi.php` |
+| 4 | Lengkapi daya mesin referensi (cocok-saja, tidak menambah aset, tidak menimpa) | SELESAI (commit `55f96037`, diperbaiki `2592d21e` + sesi ini) | `app/Services/ReferensiDayaMesin.php`, migrasi `2026_12_09_030000_impor_mesin_daya_referensi.php` |
 | 5 | Curring hanya untuk Rhinotec/Rhino DTF; mesin lain disembunyikan | SELESAI (commit `55f96037`) | `BiayaMesinHpp::adalahDtf()`, view `pengaturan/tarif-listrik.blade.php` |
 | 6 | Peringatan produk aktif yang jam printing-nya masih 0 | SELESAI (commit `55f96037`) | `TarifListrikDivisiController::produkBelumJam()` |
 | 7 | Log Aplikasi (baca ekor `storage/logs/laravel*.log`) | SELESAI (commit `55f96037`) | `LogAplikasiController`, view `log-aplikasi/index`, route `/log-aplikasi` |
@@ -39,11 +39,14 @@ Yang diperbaiki pada sesi ini:
 - `mesin.daya_watt` + `mesin.faktor_beban_persen` sebagai daya operasional umum.
   Dipakai sebagai fallback **hanya** bila `printing_daya_watt = 0`. Tidak pernah
   dijumlahkan dengan `printing_daya_watt`.
-- `ReferensiDayaMesin` mengisi daya referensi hasil riset publik untuk:
-  `RHINOTEC DTF60 H2`, `CSPMINI1200`, `EPSON F7270`, `EPSON S80670`,
-  `FLORA 512I`, `PENGDA PD1737C PRESS ROLL`.
-- Pemasangan bersifat idempoten dan **tidak menimpa** angka non-zero milik
-  operator. Nama mesin dicocokkan toleran token (mis. `ESPON F7270`, `PD1737`).
+- `ReferensiDayaMesin` mengisi daya referensi hasil riset publik untuk mesin
+  yang **sudah ada**: `RHINO DTF`, `CENTURY STAR` (CSPMINI1200),
+  `EPSON F7270`, `EPSON S80670`, `FLORA OUTDOOR` (Flora 512i), `PENGDA`,
+  `ROLAND G540`, dan `LAMINASI ROLL A3`.
+- Pemasangan bersifat cocok-saja, idempoten, dan **tidak menimpa** angka
+  non-zero milik operator. Tidak ada mesin baru yang dibuat. Nama mesin
+  dicocokkan toleran token (mis. `ESPON F7270`, `PD1737`, `CENTURY STAR`,
+  `FLORA OUTDOOR`).
 - Curring **tidak pernah** diisi untuk mesin non-DTF.
 
 Bukti pengaruh ke HPP ada di tes: mesin non-DTF dengan `daya_watt=2000`,
@@ -63,12 +66,17 @@ Rp 1.000 dan `hpp_curring` Rp 0.
 
 ### 3. "tambahkan mesin yang belum ada ... salah satunya mesin pengda pd1737C"
 
-- `PENGDA PD1737C PRESS ROLL` ditambahkan dengan `daya_watt=21000` dan
-  `tampil_divisi=0` (bukan mesin cetak divisi, tetapi tetap selectable untuk
-  produk/HPP).
-- Mesin lain yang disebut owner dan belum ada juga ditambahkan:
-  `CSPMINI1200`, `EPSON F7270`, `EPSON S80670`, `FLORA 512I`,
-  `RHINOTEC DTF60 H2`.
+**Koreksi (9 Des 2026):** pemahaman awal keliru. Daftar mesin pemilik sudah
+final, jadi referensi **tidak menambah aset**; ia hanya melengkapi daya mesin
+yang sudah ada.
+
+- `PENGDA` mendapat `daya_watt=21000` (token `PENGDA`/`PD1737`) tanpa membuat
+  baris baru.
+- `CSPMINI1200` adalah **CENTURY STAR** dan `FLORA 512I` adalah
+  **FLORA OUTDOOR** — keduanya dicocokkan ke nama internal tersebut, bukan
+  ditambahkan sebagai mesin baru.
+- `RHINOTEC DTF60 H2` dicocokkan ke mesin **RHINO DTF**.
+- `ROLAND G540` (140 W) dan `LAMINASI ROLL A3` (800 W) hanya mengisi daya umum.
 - Angka daya adalah **riset web publik**, bukan nameplate fisik/meter kWh.
   Lihat `docs/reviews/PRINTING_CURRING_HPP_V2.md` bagian risiko.
 

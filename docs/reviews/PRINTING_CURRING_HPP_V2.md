@@ -300,27 +300,39 @@ mesin.faktor_beban_persen   decimal(5,2)  default 100
   DTF; mesin lain menampilkan "tanpa curring (bukan DTF)".
 - Field curring tetap ada di Master Mesin agar data lama tidak hilang.
 
-## Impor referensi daya mesin
+## Referensi daya mesin (cocok-saja, tidak menambah aset)
 
 `app/Services/ReferensiDayaMesin.php` + migration
 `2026_12_09_030000_impor_mesin_daya_referensi.php`.
 
-| Mesin | daya_watt | printing W | curring W | Sumber |
-|---|---|---|---|---|
-| RHINOTEC DTF60 H2 | 1000 | 1000 | 3200 | riset publik; H2 |
-| CSPMINI1200 DIRECT PRINT KAIN | 2000 | 2000 | 0 | working power vendor |
-| EPSON F7270 | 460 | 460 | 0 | brosur Epson |
-| EPSON S80670 | 745 | 745 | 0 | brosur Epson |
-| FLORA 512I | 3000 | 3000 | 0 | vendor KM512i |
-| PENGDA PD1737C PRESS ROLL | 21000 | 0 | 0 | name Bhinneka PD-1737C |
+Referensi **hanya mengisi daya mesin yang sudah ada di daftar**. Awalnya
+service ini menambah baris mesin yang belum ada; itu keliru karena daftar
+mesin pemilik sudah final dan nama pabrikan berbeda dari nama internal,
+sehingga muncul duplikat (CSPMINI1200 di samping Century Star, Flora 512i di
+samping Flora Outdoor). Sekarang tidak ada `insert` sama sekali.
+
+| Nama internal pemilik | Nama pabrikan | daya_watt | printing W | curring W | Sumber |
+|---|---|---|---:|---:|---:|---|
+| RHINO DTF | Rhinotec DTF60 | 1000 | 1000 | 3200 (H2) | riset publik |
+| CENTURY STAR | CSPMINI1200 | 2000 | 2000 | 0 | working power vendor |
+| EPSON F7270 | — | 460 | 460 | 0 | brosur Epson |
+| EPSON S80670 | — | 745 | 745 | 0 | brosur Epson |
+| FLORA OUTDOOR | Flora 512i | 3000 | 3000 | 0 | vendor KM512i |
+| ROLAND G540 | GX-540 | 140 | 0 | 0 | estimasi cutter 54" |
+| LAMINASI ROLL A3 | — | 800 | 0 | 0 | estimasi laminator meja |
+| PENGDA | PD-1737C | 21000 | 0 | 0 | name Bhinneka PD-1737C |
 
 Sifat:
 
-- idempoten (dijalankan ulang tidak menambah duplikat);
+- **cocok-saja**: tidak pernah menambah mesin/aset baru;
+- idempoten (dijalankan ulang hasilnya sama);
 - **tidak menimpa** daya non-zero milik operator;
 - hanya mengisi kolom yang masih 0/kosong;
 - curring hanya diisi untuk DTF dan hanya bila varian H2/H4/H5 terbaca;
-- pencocokan nama toleran token (mis. `ESPON F7270`, `PD1737`, `512I`);
+- pencocokan nama toleran token (`ESPON F7270`, `CENTURY STAR`/`CSPMINI1200`,
+  `FLORA OUTDOOR`/`512I`, `PENGDA`/`PD1737`);
+- bila satu referensi cocok dengan beberapa baris mesin, hasil mengembalikan
+  catatan agar duplikat diperiksa manual (tidak ada penghapusan otomatis);
 - migrasi **dilewati saat unit test** (`app()->runningUnitTests()`) supaya data
   referensi tidak mengotori fixture `RefreshDatabase`. Perilakunya diuji
   langsung lewat `ReferensiDayaMesinTest`.
@@ -406,9 +418,9 @@ Ini terpisah dari Log Aktivitas (audit trail database) yang sudah ada.
 ### Validasi lanjutan
 
 - `LogAplikasiTest` + `PrintingCurringHppTest` + `ReferensiDayaMesinTest`:
-  17 tes, 117 asersi, PASS.
-- Full suite DB sintetis: `1693 passed`, `116 skipped`, `0 failed`,
-  `7927 assertions` (378 dtk), dijalankan pada kode yang di-commit.
+  17 tes, 119 asersi, PASS.
+- Full suite DB sintetis: `1694 passed`, `116 skipped`, `0 failed`,
+  `7933 assertions` (369 dtk), dijalankan pada kode yang di-commit.
 - Smoke seluruh route GET: `checked=139`, 0 HTTP 500, 3 known 404.
 - `php -l` + `git diff --check` PASS.
 
@@ -431,17 +443,36 @@ Form tetap tampil, jadi terlihat seperti "input lalu kembali 0". Sekarang:
 
 | Mesin | Daya | Dasar | Catatan |
 |---|---:|---|---|
-| PENGDA (tidak harus bernama PD1737C) | 21.000 W | Bhinneka PD-1737C | token `PENGDA` ditambahkan agar nama singkat tetap cocok |
-| ROLAND G540 | 140 W | riset cutter 54 inci | plotter/cutter, `tampil_divisi=0` |
-| LAMINASI ROLL A3 | 800 W | riset laminator meja 600–1.000 W | `tampil_divisi=0` |
+| PENGDA | 21.000 W | Bhinneka PD-1737C | token `PENGDA` agar nama singkat tetap cocok |
+| ROLAND G540 | 140 W | riset cutter 54 inci | plotter/cutter, hanya daya umum |
+| LAMINASI ROLL A3 | 800 W | riset laminator meja 600–1.000 W | hanya daya umum |
 
 Angka Roland dan laminasi adalah **estimasi riset**, bukan nameplate terbaca;
 wajib diverifikasi. Keduanya hanya mengisi kolom daya umum (bukan printing),
 dan tidak dianggap curring.
 
+### Koreksi: referensi tidak boleh menambah aset mesin
+
+Percobaan pertama membuat mesin baru bila tidak ada nama yang cocok. Itu salah:
+daftar mesin pemilik sudah final dan nama pabrikan berbeda dari nama internal,
+sehingga hasilnya duplikat.
+
+| Nama pabrikan (referensi lama) | Mesin pemilik yang sebenarnya |
+|---|---|
+| `CSPMINI1200 DIRECT PRINT KAIN` | **CENTURY STAR** |
+| `FLORA 512I` | **FLORA OUTDOOR** |
+| `RHINOTEC DTF60 H2` | **RHINO DTF** |
+
+Perbaikan: `ReferensiDayaMesin::pasang()` sekarang **cocok-saja** — tidak ada
+`insert`. Token ditambah (`CENTURY STAR`, `CSPMINI1200`, `FLORA OUTDOOR`,
+`512I`, `RHINO`) supaya referensi menempel ke baris yang sudah ada. Bila satu
+referensi cocok ke lebih dari satu baris, service hanya mengisi baris pertama
+dan mengembalikan catatan agar duplikat diperiksa manual (tidak ada
+penghapusan otomatis yang bisa memutus `produk.id_mesin`).
+
 ### Tombol "Lengkapi dari Referensi"
 
 Route `POST /mesin/lengkapi-daya` → `MesinController::lengkapiDaya()` memanggil
-`ReferensiDayaMesin::pasang()` (idempoten, hanya mengisi yang masih 0) dan
-menampilkan ringkasan ditambah/dilengkapi/dilewati. Berguna untuk mesin yang
-ditambahkan **setelah** migrasi impor pertama berjalan.
+`ReferensiDayaMesin::pasang()` (cocok-saja, idempoten, hanya mengisi yang masih
+0) dan menampilkan ringkasan dilengkapi/dilewati/tidak cocok. Tidak ada mesin
+baru yang ditambahkan.
