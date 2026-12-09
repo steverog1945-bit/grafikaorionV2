@@ -34,6 +34,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LaporanController;
 use App\Http\Controllers\HargaPromoController;
 use App\Http\Controllers\SettingAplikasiController;
+use App\Http\Controllers\TarifListrikDivisiController;
 use App\Http\Controllers\BrandThemeController;
 use App\Http\Controllers\PengaturanTopbarController;
 
@@ -963,6 +964,17 @@ Route::match(['post', 'patch'], '/pembelian-bahan/pelunasan/{id}', [PembelianBah
     Route::get('/pengaturan-aplikasi/preview-nota',
         [SettingAplikasiController::class, 'previewNota'])
         ->name('pengaturan-aplikasi.preview-nota');
+
+    // Tarif listrik per divisi (mesin) - sengaja halaman sendiri, tidak
+    // ditumpuk di tab Umum Pengaturan Aplikasi. Aksesnya tetap menu 37
+    // (lihat config/menu_access.php), sama dengan pengaturan aplikasi.
+    Route::get('/pengaturan-tarif-listrik',
+        [TarifListrikDivisiController::class, 'index'])
+        ->name('tarif-listrik.index');
+
+    Route::post('/pengaturan-tarif-listrik',
+        [TarifListrikDivisiController::class, 'update'])
+        ->name('tarif-listrik.update');
 
     Route::middleware('hanya.admin')->prefix('pengaturan-aplikasi/tema')->name('pengaturan-aplikasi.tema.')->group(function () {
         Route::get('/', [BrandThemeController::class, 'index'])->name('index');

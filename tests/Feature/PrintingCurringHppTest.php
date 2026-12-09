@@ -177,6 +177,116 @@ class PrintingCurringHppTest extends TestCase
         $this->assertSame(1444.70, (float) DB::table('app_settings')->value('tarif_listrik_per_kwh'));
     }
 
+    public function test_tarif_listrik_per_divisi_dipakai_saat_checkout_dan_default_jadi_fallback(): void
+    {
+        // Tarif per divisi (mesin): mesin A punya tarif sendiri, mesin B
+        // kosong sehingga memakai tarif default. Nilai printing 1000 W,
+        // faktor 100%, 1 jam/unit, qty 1 -> 1 kWh per unit.
+        AppSetting::create(['nama_aplikasi' => 'Uji Tarif Divisi']);
+        AppSetting::current()->update(['tarif_listrik_per_kwh' => 1000]);
+        AppSetting::clearCache();
+
+        $role = Role::factory()->create(['nama_role' => 'Administrator']);
+        $user = User::factory()->create(['id_role' => $role->id_role]);
+
+        $idGolongan = (int) DB::table('golongan_konsumen')->insertGetId(['nama_golongan' => 'Retail', 'keterangan' => '-']);
+        $idKonsumen = (int) DB::table('konsumen')->insertGetId([
+            'id_unique' => (string) \Illuminate\Support\Str::uuid(),
+            'nama_konsumen' => 'Uji Tarif Divisi', 'telepon' => '1', 'alamat' => '-', 'id_golongan' => $idGolongan,
+        ]);
+        $idTransaksi = (int) DB::table('transaksi')->insertGetId([
+            'nomor_nota' => 'N-TARIF-DIVISI-001', 'tipe_order' => 'Reguler', 'id_konsumen' => $idKonsumen,
+            'id_user_kasir' => $user->id_user, 'tgl_order' => now(), 'total_bayar' => 100000,
+            'status_pembayaran' => 'Lunas', 'status_nota' => 'Aktif', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $idMesinKhusus = (int) DB::table('mesin')->insertGetId([
+            'nama_mesin' => 'DIVISI TARIF KHUSUS', 'tipe_mesin' => 'DTF',
+            'printing_daya_watt' => 1000, 'curring_daya_watt' => 0,
+            'printing_faktor_beban_persen' => 100, 'curring_faktor_beban_persen' => 100,
+            'tarif_listrik_per_kwh' => 1500,
+        ]);
+        $idMesinDefault = (int) DB::table('mesin')->insertGetId([
+            'nama_mesin' => 'DIVISI TARIF DEFAULT', 'tipe_mesin' => 'Digital',
+            'printing_daya_watt' => 1000, 'curring_daya_watt' => 0,
+            'printing_faktor_beban_persen' => 100, 'curring_faktor_beban_persen' => 100,
+            'tarif_listrik_per_kwh' => 0,
+        ]);
+
+        $buatItem = function (int $idProduk): array {
+            return [
+                'id_produk' => $idProduk, 'nama_file' => 'uji.dtf', 'thumbnail' => '', 'thumbnail_preview' => '',
+                'catatan_produksi' => '', 'p' => 0, 'l' => 0, 'p_bahan' => 0, 'l_bahan' => 0, 'qty_input' => 1,
+                'id_finishing' => null, 'biaya_finishing' => 0, 'biaya_cetak' => 0, 'biaya_minimum' => 0,
+                'biaya_desain' => 0, 'file_siap_cetak' => false, 'id_desainer' => 0, 'status_urgensi' => 'Normal',
+                'status_finishing' => 'Standar', 'subtotal' => 50000, 'finishing_list' => [], 'is_minimum_order' => false,
+            ];
+        };
+
+        $buatProduk = function (int $idMesin, string $nama): int {
+            return (int) DB::table('produk')->insertGetId([
+                'nama_produk' => $nama, 'id_mesin' => $idMesin, 'metode_hitung' => 'quantity',
+                'printing_jam_per_unit' => 1, 'curring_jam_per_unit' => 0, 'status' => 'aktif',
+            ]);
+        };
+
+        $service = app(PenjualanCheckoutService::class);
+        [$idDetailKhusus] = $service->tulisItemProduk(
+            $buatItem($buatProduk($idMesinKhusus, 'Produk Tarif Khusus')), $idTransaksi, 'UJI-TARIF-A', 'Uji', false
+        );
+        [$idDetailDefault] = $service->tulisItemProduk(
+            $buatItem($buatProduk($idMesinDefault, 'Produk Tarif Default')), $idTransaksi, 'UJI-TARIF-B', 'Uji', false
+        );
+
+        $khusus = DB::table('transaksi_detail')->where('id_detail', $idDetailKhusus)->first();
+        $default = DB::table('transaksi_detail')->where('id_detail', $idDetailDefault)->first();
+
+        $this->assertSame(1500.0, (float) $khusus->hpp_printing); // 1 kWh x Rp 1.500
+        $this->assertSame(1000.0, (float) $default->hpp_printing); // 1 kWh x default Rp 1.000
+        $this->assertSame(0.0, (float) $khusus->hpp_curring);
+        $this->assertSame(50000.0, (float) $khusus->subtotal);
+    }
+
+    public function test_pengaturan_tarif_listrik_per_divisi_tersimpan_per_mesin_dan_terpisah_dari_pengaturan_umum(): void
+    {
+        $role = Role::factory()->create(['nama_role' => 'Administrator']);
+        $user = User::factory()->create(['id_role' => $role->id_role]);
+        $this->actingAs($user);
+
+        $idMesinA = (int) DB::table('mesin')->insertGetId([
+            'nama_mesin' => 'DIVISI A', 'tipe_mesin' => 'DTF',
+            'printing_daya_watt' => 1000, 'curring_daya_watt' => 3200,
+            'printing_faktor_beban_persen' => 100, 'curring_faktor_beban_persen' => 100,
+        ]);
+        $idMesinB = (int) DB::table('mesin')->insertGetId([
+            'nama_mesin' => 'DIVISI B', 'tipe_mesin' => 'Offset',
+        ]);
+        AppSetting::create(['nama_aplikasi' => 'Uji Pengaturan Tarif']);
+        AppSetting::clearCache();
+
+        $this->get(route('tarif-listrik.index'))
+            ->assertOk()
+            ->assertSee('Tarif Listrik per Divisi')
+            ->assertSee('DIVISI A');
+
+        $this->post(route('tarif-listrik.update'), [
+            'tarif' => [
+                $idMesinA => '1500.50',
+                $idMesinB => '',
+            ],
+            'tarif_default' => '1444.70',
+        ])->assertRedirect(route('tarif-listrik.index'));
+
+        $this->assertSame(1500.50, (float) DB::table('mesin')->where('id_mesin', $idMesinA)->value('tarif_listrik_per_kwh'));
+        $this->assertSame(0.0, (float) DB::table('mesin')->where('id_mesin', $idMesinB)->value('tarif_listrik_per_kwh'));
+        $this->assertSame(1444.70, (float) DB::table('app_settings')->value('tarif_listrik_per_kwh'));
+
+        // Halaman pengaturan umum tidak lagi menampilkan input tarif listrik.
+        $umum = $this->get(route('pengaturan-aplikasi.edit'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('name="tarif_listrik_per_kwh"', $umum);
+        $this->assertStringContainsString(route('tarif-listrik.index'), $umum);
+    }
+
     public function test_laporan_view_renders_printing_curring_when_nonzero(): void
     {
         // Reuse checkout scenario is covered above; this test verifies actual

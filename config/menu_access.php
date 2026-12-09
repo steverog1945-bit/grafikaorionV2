@@ -84,6 +84,8 @@ return [
         'kasir' => [16],
         // Pengaturan Aplikasi (identitas toko, logo, nota) bisa diberikan ke peran lain lewat menu 37.
         'pengaturan-aplikasi' => [37],
+        // Tarif listrik per divisi (mesin) - halaman terpisah, akses sama dengan pengaturan aplikasi.
+        'pengaturan-tarif-listrik' => [37],
         // Cetak ulang nota (baca saja) dari Riwayat/Detail Penjualan dan dari Penjualan dan Jasa.
         // JANGAN pernah menambahkan id_menu 61 ("Riwayat Nota") ke daftar ini.
         // 61 dipakai supaya role bisa MELIHAT daftar nota, dan role itu tidak

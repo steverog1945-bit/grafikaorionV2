@@ -28,6 +28,18 @@ class BiayaMesinHpp
         return round(self::kwhPerJam($watt, $faktorPersen) * max(0, $tarifKwh), 2);
     }
 
+    /**
+     * Tarif yang benar-benar dipakai sebuah divisi (mesin):
+     * tarif divisi bila sudah diisi (> 0), kalau belum ikut tarif default.
+     * 0 = belum diisi, bukan tarif gratis.
+     */
+    public static function tarifEfektif(?object $mesin, float $tarifDefault): float
+    {
+        $tarifDivisi = (float) ($mesin->tarif_listrik_per_kwh ?? 0);
+
+        return $tarifDivisi > 0 ? $tarifDivisi : max(0, $tarifDefault);
+    }
+
     public static function rpPerUnit(float $watt, float $faktorPersen, float $tarifKwh, float $jamPerUnit): float
     {
         return round(self::rpPerJam($watt, $faktorPersen, $tarifKwh) * max(0, $jamPerUnit), 2);

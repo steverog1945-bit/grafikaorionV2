@@ -20,6 +20,7 @@ class Mesin extends Model
         'curring_daya_watt',
         'printing_faktor_beban_persen',
         'curring_faktor_beban_persen',
+        'tarif_listrik_per_kwh',
     ];
 
     protected $casts = [
@@ -28,6 +29,7 @@ class Mesin extends Model
         'curring_daya_watt' => 'integer',
         'printing_faktor_beban_persen' => 'float',
         'curring_faktor_beban_persen' => 'float',
+        'tarif_listrik_per_kwh' => 'float',
     ];
 
     public function bahanBaku()

@@ -657,10 +657,14 @@ class PenjualanCheckoutService
         $mesinHpp = $idMesinHpp > 0
             ? DB::table('mesin')->where('id_mesin', $idMesinHpp)->first()
             : null;
-        $tarifKwh = 0.0;
+        $tarifDefaultKwh = 0.0;
         if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'tarif_listrik_per_kwh')) {
-            $tarifKwh = (float) (\App\Models\AppSetting::current()->tarif_listrik_per_kwh ?? 0);
+            $tarifDefaultKwh = (float) (\App\Models\AppSetting::current()->tarif_listrik_per_kwh ?? 0);
         }
+        // Tarif per divisi (mesin): tarif mesin kalau diisi, kalau tidak ikut
+        // tarif default. Schema guard menjaga checkout lama tetap jalan
+        // sebelum kolom tarif divisi dimigrasi.
+        $tarifKwh = \App\Services\BiayaMesinHpp::tarifEfektif($mesinHpp, $tarifDefaultKwh);
         $biayaMesin = \App\Services\BiayaMesinHpp::hitungItem(
             $produkHpp,
             $mesinHpp,

@@ -1534,7 +1534,7 @@
         // ada id_menu yang bisa menggrant lewat role_permissions), jadi
         // dicek $isAdministrator langsung, sama seperti Periode Akuntansi.
         $grpSystemVisible = $cekAkses(6) || $cekAkses(4) || $cekAkses(37) || $cekAkses(63) || $cekAkses(66) || $cekAkses(49) || $cekAkses(50) || $cekAkses(52) || $isAdministrator;
-        $grpSystemAktif = Request::is('users', 'users/*') || Request::is('setting-akses', 'setting-akses/*') || Request::is('pengaturan-aplikasi', 'pengaturan-aplikasi/*') || Request::is('pengaturan-jam-kerja', 'pengaturan-jam-kerja/*') || Request::is('pengaturan-desainer', 'pengaturan-desainer/*') || Request::is('menu-editor', 'menu-editor/*')
+        $grpSystemAktif = Request::is('users', 'users/*') || Request::is('setting-akses', 'setting-akses/*') || Request::is('pengaturan-aplikasi', 'pengaturan-aplikasi/*') || Request::is('pengaturan-tarif-listrik', 'pengaturan-tarif-listrik/*') || Request::is('pengaturan-jam-kerja', 'pengaturan-jam-kerja/*') || Request::is('pengaturan-desainer', 'pengaturan-desainer/*') || Request::is('menu-editor', 'menu-editor/*')
             || Request::is('approval', 'approval/*') || Request::is('log-aktivitas', 'log-aktivitas/*') || Request::is('backup', 'backup/*');
     @endphp
     @if($grpSystemVisible)
@@ -1572,6 +1572,11 @@
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
     </svg>
     <span class="text-sm font-medium">Pengaturan Aplikasi</span>
+</a>
+<a href="{{ route('tarif-listrik.index') }}"
+   class="{{ $menuClass }} pl-8 {{ Request::is('pengaturan-tarif-listrik', 'pengaturan-tarif-listrik/*') ? $activeClass : $nonActiveClass }}">
+    <i class="fas fa-bolt w-5 text-center {{ Request::is('pengaturan-tarif-listrik', 'pengaturan-tarif-listrik/*') ? $iconActive : $iconNonActive }}" aria-hidden="true"></i>
+    <span class="text-sm font-medium">Tarif Listrik Divisi</span>
 </a>
 @if(str_starts_with((string) (optional(auth()->user()?->role)->nama_role ?? ''), 'Administrator'))
 <a href="{{ route('pengaturan-aplikasi.tema.index') }}"

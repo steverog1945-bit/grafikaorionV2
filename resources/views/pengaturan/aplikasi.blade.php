@@ -34,6 +34,9 @@
                 <i class="fas fa-bars-staggered mr-1.5"></i> Topbar Premium
             </a>
         @endif
+        <a href="{{ route('tarif-listrik.index') }}" class="px-5 py-3 text-xs font-medium uppercase tracking-widest text-slate-500 hover:text-indigo-600 whitespace-nowrap">
+            <i class="fas fa-bolt mr-1.5"></i> Tarif Listrik Divisi
+        </a>
     </div>
 
     <form action="{{ route('pengaturan-aplikasi.update') }}" method="POST" enctype="multipart/form-data" id="form-pengaturan-aplikasi">
@@ -160,10 +163,6 @@
 
                 <x-form.group label="Nama Aplikasi" name="nama_aplikasi" required dalam>
                     <x-form.input type="text" name="nama_aplikasi" value="{{ old('nama_aplikasi', $setting->nama_aplikasi) }}" required />
-                </x-form.group>
-
-                <x-form.group label="Tarif Listrik per kWh" name="tarif_listrik_per_kwh" help="Rp/kWh untuk HPP printing + curring mesin, mis. Rhinotec DTF60 H2. Verifikasi tarif PLN + golongan." dalam>
-                    <x-form.input type="text" name="tarif_listrik_per_kwh" value="{{ old('tarif_listrik_per_kwh', $setting->tarif_listrik_per_kwh ?? 0) }}" min="0" max="100000" step="0.01" placeholder="1.444,70" class="format-ribuan-desimal" inputmode="decimal" autocomplete="off" />
                 </x-form.group>
 
                 <x-form.group label="Alamat" name="alamat" dalam>

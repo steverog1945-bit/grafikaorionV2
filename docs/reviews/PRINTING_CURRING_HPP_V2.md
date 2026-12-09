@@ -125,10 +125,40 @@ process components run; per unit uses separate printing + curring hours.
 - `Master Produk` `Jam Printing per Unit`, `Jam Curring per Unit`; store +
   update + edit + reset + validation; `printing`, `curring`; default `0`.
 - `AppSetting::$fillable`, `current`, `tarif_listrik_per_kwh`; `Setting
-  Aplikasi` `tarif_listrik_per_kwh`, validation + update + schema guard +
-  `AppSetting::clearCache`; placeholder **Rp 1.444,70** not auto-seed in V2;
-  actual PLN golongan + tarif verify.
+  Aplikasi` `tarif_listrik_per_kwh` masih diterima controller sebagai tarif
+  **default** (fallback), tetapi inputnya **dipindah keluar** dari tab Umum -
+  lihat bagian tarif per divisi di bawah. Placeholder **Rp 1.444,70** bukan
+  auto-seed; actual PLN golongan + tarif verify.
 - No claim production master fields are filled. Synthetic H2 test only.
+
+## Tarif listrik per divisi (terpisah dari pengaturan umum)
+
+Migration `database/migrations/2026_12_09_010000_add_tarif_listrik_per_divisi.php`:
+
+```text
+mesin.tarif_listrik_per_kwh   decimal(14,2) default 0
+```
+
+- Divisi di aplikasi ini = mesin (`DivisiService` membangun tab divisi dari
+  tabel `mesin`), jadi tarif disimpan per baris mesin, bukan satu angka global.
+- `0` = divisi belum punya tarif dan **ikut tarif default**
+  `app_settings.tarif_listrik_per_kwh`; bukan tarif gratis. Fallback ini
+  menjaga order/mesin lama tidak mendadak Rp 0.
+- `BiayaMesinHpp::tarifEfektif($mesin, $tarifDefault)` dipakai checkout
+  (`PenjualanCheckoutService`) sehingga tiap item dihitung dengan tarif divisi
+  mesin produknya, bukan satu tarif untuk semua mesin.
+- Halaman **terpisah** `/pengaturan-tarif-listrik`
+  (`TarifListrikDivisiController`, route `tarif-listrik.index/update`):
+  tarif default + tarif per divisi + kWh/jam + Rp/jam printing/curring.
+  Input tarif listrik **dihapus** dari tab Umum Pengaturan Aplikasi; tab bar
+  Pengaturan Aplikasi menautkan ke halaman ini, dan sidebar punya submenu
+  "Tarif Listrik Divisi".
+- Akses route memakai menu 37 (`config/menu_access.php`), sama dengan
+  Pengaturan Aplikasi. Daya/faktor tetap di Master Mesin, bukan di halaman ini.
+- Guard `Schema::hasColumn` menjaga halaman + checkout sebelum migrasi;
+  halaman menampilkan peringatan dan tidak menyimpan bila kolom belum ada.
+- Tarif hanya memengaruhi order baru; `hpp_printing`/`hpp_curring` yang sudah
+  tersimpan tidak dihitung ulang.
 
 ## Report + print
 
@@ -166,8 +196,9 @@ Detail Printing + Curring
 
 ## Tests
 
-`tests/Feature/PrintingCurringHppTest.php`, synthetic H2, **`5 tests, 38
-assertions` targeted PASS**.
+`tests/Feature/PrintingCurringHppTest.php`, synthetic H2 + tarif divisi.
+Targeted bersama `FormatAngkaTest`: **`12 tests, 79 assertions` PASS**
+(7 test printing + curring, 5 test format angka).
 
 1. H2 `1000W printing + 3200W curring`, `faktor=100`, `tarif=1444.70`, `qty=3`.
    `printing=.2`, `curring=.3`.
@@ -193,12 +224,19 @@ assertions` targeted PASS**.
    `pengaturan-aplikasi`, printing + curring + `tarif`, `printing`,
    `curring`, `hpp`, matching + `HPP`; synthetic POST + persistence.
 5. No printing + curring output when zero + legacy output remains.
+6. Tarif per divisi dipakai checkout: mesin tarif khusus `1500/kWh` ->
+   `hpp_printing=1500`, mesin tarif `0` -> ikut default `1000/kWh` ->
+   `hpp_printing=1000`; `subtotal` tidak berubah.
+7. Halaman `/pengaturan-tarif-listrik` render + POST menyimpan tarif per
+   mesin (`1500.50`, kosong -> 0) + tarif default `1444.70`; halaman
+   pengaturan umum tidak lagi memuat input `tarif_listrik_per_kwh` dan
+   menautkan ke halaman tarif.
 
 Full test + render + smoke + print checks see final chat + CI.
 
-Full synthetic test + smoke run: `1682 passed`, `116 skipped`, `0 failed`,
-`7849 assertions`, `SMOKE checked=137`, `0` server errors; temporary smoke test
-removed after run. Print/render regression `55`, `0 failed`, `256 assertions`,
+Full synthetic test + smoke run: `1683 passed`, `116 skipped`, `0 failed`,
+`7863 assertions`, `SMOKE checked=138`, `0` server errors, 3 known 4xx empty
+state; temporary smoke test removed after run. Print/render regression `55`, `0 failed`, `256 assertions`,
 `9 skipped`, `1 PHPUnit deprecation`. `npm run build` PASS. `git diff --check`
 PASS. Final clean test + CI results must match committed HEAD.
 
