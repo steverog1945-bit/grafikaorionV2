@@ -359,3 +359,55 @@ Ini terpisah dari Log Aktivitas (audit trail database) yang sudah ada.
 - `php -l` + `git diff --check` PASS.
 - Full suite dan CI dicatat di laporan chat akhir dan harus cocok dengan HEAD
   yang di-commit.
+
+## Lanjutan 9 Des 2026 — audit V3, tarif riset, tabel daya, Log Aplikasi
+
+### Cara erpV3 menampilkan biaya kWh (audit)
+
+- `app/Services/BiayaListrikMesin.php`: `kWh/jam = watt/1000 x faktor/100`,
+  `Rp/jam = kWh/jam x tarif`; konstanta `TARIF_BAWAAN = 1444,70`.
+- Master Mesin: kolom **Daya Listrik** berisi watt, faktor beban, kWh/jam, dan
+  Rp/jam. Master Produk: panel "Rujukan Listrik Mesin".
+- Sumber angka: `docs/reviews/LISTRIK_MESIN_HPP_20261208.md` dan
+  `DAYA_MESIN_CETAK_SURVEY_20261208.md` (riset publik, bukan meter kWh).
+
+### Yang disamakan/diperbaiki di V2
+
+- `BiayaMesinHpp::TARIF_BAWAAN`, `TARIF_RISET`, `tarifDefaultEfektif()`.
+  Tarif default 0 **tidak lagi** membuat HPP listrik Rp 0; dipakai tarif riset
+  B-2/TR Rp 1.444,70/kWh sampai operator mengisi golongan nyata.
+- `/pengaturan-tarif-listrik`: panel referensi tarif PLN (B-1/TR 1.300 VA
+  Rp 966, B-1/TR 2.200–5.500 VA Rp 1.100, B-2/TR Rp 1.444,70, B-3/TM &
+  I-3/TM LWBP Rp 1.035,78) dengan tombol isi cepat. Angka dari Permen ESDM
+  7/2024; bukan pembacaan rekening PLN.
+- Master Mesin (`/mesin`): kolom **Daya Listrik** menampilkan W, faktor beban,
+  kWh/jam, dan Rp/jam; baris curring hanya untuk DTF.
+- Master Mesin — modal tambah: isian curring disembunyikan dan di-`disable`
+  sampai nama/tipe terbaca DTF. Modal edit non-DTF tidak merender curring.
+  `store()`/`update()` memaksa `curring_* = 0` untuk mesin non-DTF agar data
+  lama tidak ikut terhitung.
+
+### Log Aplikasi (ditulis ulang)
+
+- Entri dikelompokkan per header `[waktu] env.LEVEL`; stack trace menjadi satu
+  entri, bukan baris lepas.
+- **Error tersembunyi**: baris tanpa penanda level yang mengandung `PHP Fatal
+  error`, `SQLSTATE`, `Uncaught`, `Allowed memory size`, timeout, dsb.
+  ditampilkan sebagai entri "Error tersembunyi" dengan penanda jenisnya.
+- Baris bermasalah yang muncul setelah entri lain dipisah menjadi entri
+  sendiri, kecuali jelas lanjutan (`#0 ...`, indentasi, JSON konteks).
+- Ringkasan menghitung level + jumlah tersembunyi; ada filter "Hanya masalah"
+  dan tombol buka/tutup jejak lengkap.
+- **Bug ditemukan & diperbaiki saat uji**: baris kosong penutup berkas
+  membuang entri terakhir (entri INFO terakhir hilang). Sekarang baris kosong
+  menutup entri dengan menyimpannya lebih dulu.
+- Tes regresi baru: `test_error_tersembunyi_tanpa_penanda_level_tetap_ditampilkan`.
+
+### Validasi lanjutan
+
+- `LogAplikasiTest` + `PrintingCurringHppTest` + `ReferensiDayaMesinTest`:
+  15 tes, 99 asersi, PASS.
+- Full suite DB sintetis: `1691 passed`, `116 skipped`, `0 failed`,
+  `7909 assertions` (372 dtk), dijalankan pada kode yang di-commit.
+- Smoke seluruh route GET: `checked=139`, 0 HTTP 500, 3 known 404.
+- `php -l` + `git diff --check` PASS.

@@ -16,6 +16,38 @@ namespace App\Services;
 class BiayaMesinHpp
 {
     /**
+     * Tarif listrik riset yang dipakai bila pengaturan masih 0/kosong.
+     * Sumber: Permen ESDM No. 7 Tahun 2024 Lampiran III/IV. Bukan tarif
+     * produksi yang diverifikasi dari rekening PLN.
+     */
+    public const TARIF_BAWAAN = 1444.70;
+
+    public const SUMBER_TARIF = 'PLN B-2/TR Rp 1.444,70/kWh (Permen ESDM 7/2024). Sesuaikan dengan golongan pada rekening PLN.';
+
+    /**
+     * Referensi tarif PLN dari riset 8 Des 2026
+     * (`docs/reviews/LISTRIK_MESIN_HPP_20261208.md` di repo erpV3).
+     *
+     * @var array<int, array{golongan: string, tarif: float, catatan: string}>
+     */
+    public const TARIF_RISET = [
+        ['golongan' => 'B-1/TR 1.300 VA', 'tarif' => 966.00, 'catatan' => 'Rumah tangga kecil'],
+        ['golongan' => 'B-1/TR 2.200–5.500 VA', 'tarif' => 1100.00, 'catatan' => 'Rumah tangga menengah'],
+        ['golongan' => 'B-2/TR 6.600 VA–200 kVA', 'tarif' => 1444.70, 'catatan' => 'Bisnis kecil/menengah'],
+        ['golongan' => 'B-3/TM & I-3/TM (LWBP)', 'tarif' => 1035.78, 'catatan' => 'Bisnis/industri TM'],
+    ];
+
+    /**
+     * Tarif default yang benar-benar dipakai: nilai pengaturan bila sudah
+     * diisi (> 0), kalau masih 0 pakai tarif riset B-2/TR supaya kWh tidak
+     * diam-diam menjadi Rp 0.
+     */
+    public static function tarifDefaultEfektif(float $tarifTersimpan): float
+    {
+        return $tarifTersimpan > 0 ? $tarifTersimpan : self::TARIF_BAWAAN;
+    }
+
+    /**
      * Curring hanya dimiliki Rhinotec DTF / Rhino DTF. Mesin lain tidak
      * boleh punya komponen curring walau kolom `curring_*` terisi, supaya
      * HPP tidak dobel dan halaman tarif tidak menampilkan kolom yang
@@ -88,7 +120,7 @@ class BiayaMesinHpp
     {
         $tarifDivisi = (float) ($mesin->tarif_listrik_per_kwh ?? 0);
 
-        return $tarifDivisi > 0 ? $tarifDivisi : max(0, $tarifDefault);
+        return $tarifDivisi > 0 ? $tarifDivisi : self::tarifDefaultEfektif($tarifDefault);
     }
 
     public static function rpPerUnit(float $watt, float $faktorPersen, float $tarifKwh, float $jamPerUnit): float

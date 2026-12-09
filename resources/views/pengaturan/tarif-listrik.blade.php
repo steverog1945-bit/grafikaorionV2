@@ -33,15 +33,44 @@
 
         <x-card title="Tarif Default"
             subtitle="Dipakai untuk divisi yang tarifnya masih kosong atau 0. Isi sesuai tarif PLN yang benar-benar berlaku.">
-            <div class="max-w-sm">
-                <label for="tarif_default" class="block text-[11px] font-medium text-slate-400 uppercase tracking-widest mb-2 ml-1">Tarif default (Rp/kWh)</label>
-                <x-form.input type="text" name="tarif_default" id="tarif_default"
-                    value="{{ old('tarif_default', angka_input($tarifDefault, 2)) }}"
-                    class="format-ribuan-desimal" inputmode="decimal" autocomplete="off"
-                    placeholder="1.444,70" :disabled="! $siapSimpan" />
-                <p class="text-xs text-slate-400 mt-2 ml-1">
-                    Order yang sudah tersimpan tidak dihitung ulang; tarif ini dipakai untuk order baru.
-                </p>
+            <div class="grid gap-5 md:grid-cols-2 md:items-start">
+                <div class="max-w-sm">
+                    <label for="tarif_default" class="block text-[11px] font-medium text-slate-400 uppercase tracking-widest mb-2 ml-1">Tarif default (Rp/kWh)</label>
+                    <x-form.input type="text" name="tarif_default" id="tarif_default"
+                        value="{{ old('tarif_default', $tarifTersimpan > 0 ? angka_input($tarifTersimpan, 2) : '') }}"
+                        class="format-ribuan-desimal" inputmode="decimal" autocomplete="off"
+                        placeholder="{{ angka_input($tarifDefault, 2) }} (riset B-2/TR)" :disabled="! $siapSimpan" />
+                    <p class="text-xs text-slate-400 mt-2 ml-1">
+                        Kosong/0 = memakai tarif riset <b>{{ rupiah($tarifDefault) }}/kWh</b>. Order yang sudah
+                        tersimpan tidak dihitung ulang; tarif ini dipakai untuk order baru.
+                    </p>
+                </div>
+
+                <div class="rounded-2xl border border-amber-100 bg-amber-50/60 p-4">
+                    <div class="text-[11px] font-semibold uppercase tracking-widest text-amber-700 mb-1">
+                        <i class="fas fa-bolt mr-1"></i> Referensi Tarif PLN (riset 8 Des 2026)
+                    </div>
+                    <p class="text-[11px] text-amber-700/80 mb-3">{{ $sumberTarif }}</p>
+                    <div class="space-y-2">
+                        @foreach ($tarifRiset as $r)
+                            <button type="button"
+                                onclick="pakaiTarifRiset('{{ angka_input($r['tarif'], 2) }}')"
+                                class="w-full flex items-center justify-between gap-3 rounded-xl bg-white px-3 py-2 text-left border border-amber-100 hover:border-amber-300 transition">
+                                <span class="min-w-0">
+                                    <span class="block text-[12px] font-medium text-slate-700">{{ $r['golongan'] }}</span>
+                                    <span class="block text-[10px] text-slate-400">{{ $r['catatan'] }}</span>
+                                </span>
+                                <span class="text-[12px] font-semibold text-amber-600 whitespace-nowrap">
+                                    Rp {{ angka($r['tarif'], 2) }}
+                                </span>
+                            </button>
+                        @endforeach
+                    </div>
+                    <p class="text-[10px] text-amber-700/70 mt-3">
+                        Angka dari Permen ESDM 7/2024, bukan hasil pembacaan rekening PLN Anda. Verifikasi golongan
+                        tarif sebelum menyimpan.
+                    </p>
+                </div>
             </div>
         </x-card>
 
@@ -147,3 +176,17 @@
     @endif
 </div>
 @endsection
+
+@push('scripts')
+<script>
+    // Isi kolom tarif default dari referensi riset PLN. Tidak menyimpan
+    // otomatis; operator tetap menekan "Simpan Tarif" setelah memeriksa.
+    function pakaiTarifRiset(nilai) {
+        const input = document.getElementById('tarif_default');
+        if (!input) return;
+        input.value = nilai;
+        input.focus();
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+</script>
+@endpush

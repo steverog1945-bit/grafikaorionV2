@@ -179,6 +179,49 @@ class PrintingCurringHppTest extends TestCase
         $this->assertSame(1444.70, (float) DB::table('app_settings')->value('tarif_listrik_per_kwh'));
     }
 
+    public function test_mesin_non_dtf_selalu_disimpan_tanpa_curring(): void
+    {
+        $role = Role::factory()->create(['nama_role' => 'Administrator']);
+        $user = User::factory()->create(['id_role' => $role->id_role]);
+        $this->actingAs($user);
+
+        // Curring dikirim walau mesin bukan DTF: harus dibuang.
+        $this->post(url('mesin'), [
+            'nama_mesin' => 'MESIN OFFSET UJI',
+            'tipe_mesin' => 'Offset',
+            'daya_watt' => 2000,
+            'faktor_beban_persen' => 50,
+            'printing_daya_watt' => 0,
+            'curring_daya_watt' => 3200,
+            'curring_faktor_beban_persen' => 100,
+        ])->assertRedirect();
+
+        $id = (int) DB::table('mesin')->where('nama_mesin', 'MESIN OFFSET UJI')->value('id_mesin');
+        $this->assertGreaterThan(0, $id);
+        $this->assertSame(0, (int) DB::table('mesin')->where('id_mesin', $id)->value('curring_daya_watt'));
+        $this->assertSame(0.0, (float) DB::table('mesin')->where('id_mesin', $id)->value('curring_faktor_beban_persen'));
+
+        // Mesin DTF diubah menjadi non-DTF: curring lama harus ikut dihapus.
+        $this->post(url('mesin'), [
+            'nama_mesin' => 'RHINOTEC DTF60 H2 UJI',
+            'tipe_mesin' => 'DTF',
+            'curring_daya_watt' => 3200,
+            'curring_faktor_beban_persen' => 100,
+        ])->assertRedirect();
+
+        $idDtf = (int) DB::table('mesin')->where('nama_mesin', 'RHINOTEC DTF60 H2 UJI')->value('id_mesin');
+        $this->assertSame(3200, (int) DB::table('mesin')->where('id_mesin', $idDtf)->value('curring_daya_watt'));
+
+        $this->put(url('mesin/' . $idDtf), [
+            'nama_mesin' => 'MESIN DIGITAL UJI',
+            'tipe_mesin' => 'Digital',
+            'curring_daya_watt' => 3200,
+            'curring_faktor_beban_persen' => 100,
+        ])->assertRedirect();
+
+        $this->assertSame(0, (int) DB::table('mesin')->where('id_mesin', $idDtf)->value('curring_daya_watt'));
+    }
+
     public function test_tarif_listrik_per_divisi_dipakai_saat_checkout_dan_default_jadi_fallback(): void
     {
         // Tarif per divisi (mesin): mesin A punya tarif sendiri, mesin B

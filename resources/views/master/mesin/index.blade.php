@@ -46,6 +46,7 @@
                 <th class="px-4 py-5 text-center w-10">#</th>
                 <th class="px-8 py-5 text-left">Identitas Mesin</th>
                 <th class="px-6 py-5 text-center">Tipe Operasional</th>
+                <th class="px-6 py-5 text-center">Daya Listrik</th>
                 <th class="px-6 py-5 text-center">Status</th>
                 <th class="px-8 py-5 text-right">Manajemen</th>
             </tr>
@@ -76,6 +77,42 @@
                             </span>
                         </td>
 
+                        {{-- Daya Listrik: watt x faktor beban x tarif (BiayaMesinHpp). --}}
+                        <td class="px-6 py-5 text-center">
+                            @php
+                                $adalahDtf = \App\Services\BiayaMesinHpp::adalahDtf($m);
+                                $printingWatt = \App\Services\BiayaMesinHpp::dayaPrintingEfektif($m);
+                                $curringWatt = \App\Services\BiayaMesinHpp::dayaCurringEfektif($m);
+                                $printingFaktor = \App\Services\BiayaMesinHpp::faktorPrintingEfektif($m);
+                                $curringFaktor = \App\Services\BiayaMesinHpp::faktorCurringEfektif($m);
+                                $tarifMesin = \App\Services\BiayaMesinHpp::tarifEfektif($m, $tarifDefault);
+                                $printingKwh = \App\Services\BiayaMesinHpp::kwhPerJam($printingWatt, $printingFaktor);
+                                $curringKwh = \App\Services\BiayaMesinHpp::kwhPerJam($curringWatt, $curringFaktor);
+                                $printingRp = \App\Services\BiayaMesinHpp::rpPerJam($printingWatt, $printingFaktor, $tarifMesin);
+                                $curringRp = \App\Services\BiayaMesinHpp::rpPerJam($curringWatt, $curringFaktor, $tarifMesin);
+                            @endphp
+
+                            @if ($printingWatt + $curringWatt > 0)
+                                <div class="text-[12px] font-medium text-slate-700">
+                                    {{ angka($printingWatt, 0) }} W
+                                    <span class="text-slate-400">&middot; beban {{ angka($printingFaktor, 0) }}%</span>
+                                </div>
+                                <div class="text-[10px] text-slate-400">{{ angka($printingKwh, 4) }} kWh/jam</div>
+                                <div class="text-[11px] font-medium text-amber-600">Rp {{ angka($printingRp, 0) }}/jam</div>
+
+                                @if ($adalahDtf)
+                                    <div class="mt-1.5 pt-1.5 border-t border-slate-100 text-[10px] text-slate-400">
+                                        + curring {{ angka($curringWatt, 0) }} W &middot; {{ angka($curringKwh, 4) }} kWh/jam
+                                    </div>
+                                    <div class="text-[11px] font-medium text-amber-600">Rp {{ angka($curringRp, 0) }}/jam</div>
+                                @endif
+                            @else
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-medium bg-amber-50 text-amber-600">
+                                    Daya belum diisi
+                                </span>
+                            @endif
+                        </td>
+
                         {{-- Status (Placeholder Visual) --}}
                         <td class="px-6 py-5 text-center">
                             <span class="inline-flex items-center gap-1.5 text-[10px] font-medium text-emerald-500 bg-emerald-50 px-3 py-1.5 rounded-lg uppercase border border-emerald-100">
@@ -103,7 +140,7 @@
                         </td>
                     </tr>
                     @empty
-            <tr><td colspan="5"><x-empty-state title="Belum ada mesin terdaftar." /></td></tr>
+            <tr><td colspan="6"><x-empty-state title="Belum ada mesin terdaftar." /></td></tr>
             @endforelse
         </tbody>
     </x-table>
@@ -143,18 +180,22 @@
                         <label class="block text-xs font-medium text-slate-700 mb-1.5">Printing Watt</label>
                         <input type="number" name="printing_daya_watt" min="0" max="1000000" step="1" value="{{ $m->printing_daya_watt ?? 0 }}">
                     </div>
+                    @if (\App\Services\BiayaMesinHpp::adalahDtf($m))
                     <div>
                         <label class="block text-xs font-medium text-slate-700 mb-1.5">Curring Watt (integrated Rhinotec DTF)</label>
                         <input type="number" name="curring_daya_watt" min="0" max="1000000" step="1" value="{{ $m->curring_daya_watt ?? 0 }}">
                     </div>
+                    @endif
                     <div>
                         <label class="block text-xs font-medium text-slate-700 mb-1.5">Printing Faktor Beban %</label>
                         <input type="number" name="printing_faktor_beban_persen" min="0" max="100" step="0.01" value="{{ $m->printing_faktor_beban_persen ?? 100 }}">
                     </div>
+                    @if (\App\Services\BiayaMesinHpp::adalahDtf($m))
                     <div>
                         <label class="block text-xs font-medium text-slate-700 mb-1.5">Curring Faktor Beban %</label>
                         <input type="number" name="curring_faktor_beban_persen" min="0" max="100" step="0.01" value="{{ $m->curring_faktor_beban_persen ?? 100 }}">
                     </div>
+                    @endif
                 </div>
 
                 <label class="flex items-start gap-3 cursor-pointer rounded-md bg-slate-50 px-4 py-3">
@@ -183,12 +224,12 @@
         @csrf
 
         <div class="ld">
-            <input type="text" name="nama_mesin" id="mesin-nama" placeholder="Contoh: Roland RF-640" required>
+            <input type="text" name="nama_mesin" id="mesin-nama" placeholder="Contoh: Roland RF-640" required oninput="perbaruiCurringBaru()">
             <label class="ld-label" for="mesin-nama">Nama Mesin Produksi<span class="ld-wajib" aria-hidden="true">*</span></label>
         </div>
 
         <div class="ld">
-            <input type="text" name="tipe_mesin" id="mesin-tipe" placeholder="Contoh: Eco-Solvent" required>
+            <input type="text" name="tipe_mesin" id="mesin-tipe" placeholder="Contoh: Eco-Solvent" required oninput="perbaruiCurringBaru()">
             <label class="ld-label" for="mesin-tipe">Tipe / Teknologi Mesin<span class="ld-wajib" aria-hidden="true">*</span></label>
         </div>
 
@@ -202,11 +243,20 @@
             <x-form.group label="Printing Watt" dalam>
                 <x-form.input type="number" name="printing_daya_watt" min="0" max="1000000" step="1" value="0" />
             </x-form.group>
-            <x-form.group label="Curring Watt (integrated Rhinotec DTF)" dalam>
-                <x-form.input type="number" name="curring_daya_watt" min="0" max="1000000" step="1" value="0" />
-            </x-form.group>
             <x-form.group label="Printing Faktor Beban %" dalam>
                 <x-form.input type="number" name="printing_faktor_beban_persen" min="0" max="100" step="0.01" value="100" />
+            </x-form.group>
+        </div>
+
+        {{-- Curring hanya dimiliki Rhinotec/Rhino DTF. Disembunyikan dan
+             dinonaktifkan untuk mesin lain agar tidak ada isian yang
+             membingungkan atau ikut tersimpan sebagai HPP palsu. --}}
+        <div id="mesin-curring-baru" class="hidden md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-2.5 rounded-xl bg-amber-50/60 p-3 border border-amber-100">
+            <div class="md:col-span-2 text-[11px] font-medium text-amber-700">
+                <i class="fas fa-fire mr-1"></i> Curring hanya untuk Rhinotec/Rhino DTF.
+            </div>
+            <x-form.group label="Curring Watt (integrated Rhinotec DTF)" dalam>
+                <x-form.input type="number" name="curring_daya_watt" min="0" max="1000000" step="1" value="0" />
             </x-form.group>
             <x-form.group label="Curring Faktor Beban %" dalam>
                 <x-form.input type="number" name="curring_faktor_beban_persen" min="0" max="100" step="0.01" value="100" />
@@ -239,6 +289,26 @@
 @endpush
 
 <script>
+
+    // Curring hanya untuk Rhinotec/Rhino DTF. Pada modal tambah, isian
+    // curring baru muncul setelah nama/tipe mesin terbaca sebagai DTF.
+    function perbaruiCurringBaru() {
+        const nama = document.getElementById('mesin-nama');
+        const tipe = document.getElementById('mesin-tipe');
+        const wrap = document.getElementById('mesin-curring-baru');
+        if (!wrap) return;
+
+        const teks = ((nama ? nama.value : '') + ' ' + (tipe ? tipe.value : '')).toUpperCase();
+        const dtf = teks.includes('DTF') || teks.includes('RHINOTEC') || teks.includes('RHINO');
+
+        wrap.classList.toggle('hidden', !dtf);
+        wrap.querySelectorAll('input').forEach(function (el) {
+            el.disabled = !dtf;
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', perbaruiCurringBaru);
+    perbaruiCurringBaru();
 
     function confirmDeleteMesin(id, nama) {
         Swal.fire({

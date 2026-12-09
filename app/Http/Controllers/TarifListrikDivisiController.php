@@ -23,7 +23,8 @@ class TarifListrikDivisiController extends Controller
 {
     public function index()
     {
-        $tarifDefault = self::tarifDefault();
+        $tarifTersimpan = self::tarifDefault();
+        $tarifDefault = BiayaMesinHpp::tarifDefaultEfektif($tarifTersimpan);
         $siapSimpan = Schema::hasColumn('mesin', 'tarif_listrik_per_kwh');
 
         $baris = Mesin::orderBy('nama_mesin')->get()->map(function (Mesin $mesin) use ($tarifDefault) {
@@ -61,6 +62,9 @@ class TarifListrikDivisiController extends Controller
         return view('pengaturan.tarif-listrik', [
             'baris' => $baris,
             'tarifDefault' => $tarifDefault,
+            'tarifTersimpan' => $tarifTersimpan,
+            'tarifRiset' => BiayaMesinHpp::TARIF_RISET,
+            'sumberTarif' => BiayaMesinHpp::SUMBER_TARIF,
             'siapSimpan' => $siapSimpan,
             'produkBelumJam' => $this->produkBelumJam(),
         ]);
@@ -141,7 +145,7 @@ class TarifListrikDivisiController extends Controller
             ->with('success', 'Tarif listrik per divisi disimpan.');
     }
 
-    /** Tarif default (app_settings), 0 bila kolom/migrasi belum ada. */
+    /** Tarif default tersimpan (app_settings), 0 bila kolom/migrasi belum ada. */
     public static function tarifDefault(): float
     {
         if (! Schema::hasColumn('app_settings', 'tarif_listrik_per_kwh')) {

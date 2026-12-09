@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Mesin;
+use App\Services\BiayaMesinHpp;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class MesinController extends Controller
 {
@@ -23,7 +25,17 @@ class MesinController extends Controller
         $mesin = $query->orderBy('nama_mesin')->paginate(20)->withQueryString();
         $daftarTipe = Mesin::select('tipe_mesin')->distinct()->orderBy('tipe_mesin')->pluck('tipe_mesin');
 
-        return view('master.mesin.index', compact('mesin', 'daftarTipe'));
+        $tarifTersimpan = 0.0;
+        if (Schema::hasColumn('app_settings', 'tarif_listrik_per_kwh')) {
+            $tarifTersimpan = (float) (\App\Models\AppSetting::current()->tarif_listrik_per_kwh ?? 0);
+        }
+
+        return view('master.mesin.index', [
+            'mesin' => $mesin,
+            'daftarTipe' => $daftarTipe,
+            'tarifDefault' => BiayaMesinHpp::tarifDefaultEfektif($tarifTersimpan),
+            'tarifTersimpan' => $tarifTersimpan,
+        ]);
     }
 
     public function store(Request $request)
@@ -45,6 +57,14 @@ class MesinController extends Controller
         $data['curring_daya_watt'] = (int) ($request->input('curring_daya_watt', 0) ?? 0);
         $data['printing_faktor_beban_persen'] = (float) ($request->input('printing_faktor_beban_persen', 100) ?? 100);
         $data['curring_faktor_beban_persen'] = (float) ($request->input('curring_faktor_beban_persen', 100) ?? 100);
+
+        // Curring hanya untuk Rhinotec/Rhino DTF. Mesin lain disimpan 0
+        // supaya data lama tidak diam-diam ikut terhitung HPP.
+        if (! BiayaMesinHpp::adalahDtf((object) $data)) {
+            $data['curring_daya_watt'] = 0;
+            $data['curring_faktor_beban_persen'] = 0;
+        }
+
         if (! \Illuminate\Support\Facades\Schema::hasColumn('mesin', 'daya_watt')) {
             unset($data['daya_watt'], $data['faktor_beban_persen']);
         }
@@ -88,6 +108,14 @@ class MesinController extends Controller
         if ($request->has('curring_faktor_beban_persen')) {
             $data['curring_faktor_beban_persen'] = (float) ($request->input('curring_faktor_beban_persen', 100) ?? 100);
         }
+
+        // Mesin yang bukan Rhinotec/Rhino DTF selalu disimpan tanpa curring,
+        // termasuk bila sebelumnya pernah diisi saat mesin masih terbaca DTF.
+        if (! BiayaMesinHpp::adalahDtf((object) $data)) {
+            $data['curring_daya_watt'] = 0;
+            $data['curring_faktor_beban_persen'] = 0;
+        }
+
         if (! \Illuminate\Support\Facades\Schema::hasColumn('mesin', 'daya_watt')) {
             unset($data['daya_watt'], $data['faktor_beban_persen']);
         }

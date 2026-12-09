@@ -71,6 +71,28 @@ class LogAplikasiTest extends TestCase
             ->assertDontSee('DB_PASSWORD');
     }
 
+    public function test_error_tersembunyi_tanpa_penanda_level_tetap_ditampilkan(): void
+    {
+        // Baris tanpa awalan "[tanggal] env.LEVEL" - mis. output PHP fatal
+        // atau SQLSTATE dari proses lain - tidak boleh hilang begitu saja.
+        file_put_contents($this->berkas,
+            "[2026-12-09 10:00:00] production.INFO: aman\n"
+            . "PHP Fatal error: Allowed memory size exhausted in /var/www/app/Foo.php on line 12\n",
+            FILE_APPEND
+        );
+
+        $admin = User::factory()->create([
+            'id_role' => Role::factory()->create(['nama_role' => 'Administrator'])->id_role,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('log-aplikasi.index', ['berkas' => 'laravel-1999-01-01.log']))
+            ->assertOk()
+            ->assertSee('Error tersembunyi')
+            ->assertSee('Allowed memory size exhausted')
+            ->assertSee('PHP fatal');
+    }
+
     public function test_role_tanpa_menu_60_ditolak(): void
     {
         $role = Role::factory()->create(['nama_role' => 'Kasir Uji']);
