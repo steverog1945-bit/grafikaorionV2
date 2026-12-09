@@ -7,6 +7,8 @@ pemeriksaan kode di repo V2 — bukan ingatan atau klaim lisan.
 Repo: `C:\xampp\htdocs\grafikaorionV2`
 Branch: `feat/fls280-finishing-v2`
 HEAD saat audit dimulai: `f264523a` (feat(hpp): tarif listrik per divisi)
+HEAD setelah pekerjaan sesi ini: `55f96037` (daya umum mesin, impor referensi,
+curring khusus DTF, Log Aplikasi)
 Pembanding riset: `C:\repos\erpV3` HEAD `2a4ea67`
 
 ## Ringkasan status
@@ -15,13 +17,13 @@ Pembanding riset: `C:\repos\erpV3` HEAD `2a4ea67`
 |---|---|---|---|
 | 1 | HPP aditif printing + curring (Rhinotec DTF60 H2) | SELESAI | commit `74775e81`, tag `backup-printing-curring-hpp-20261208`, patch `0031` |
 | 2 | Tarif listrik per divisi + halaman `/pengaturan-tarif-listrik` | SELESAI | commit `f264523a`, tag `backup-tarif-listrik-divisi-20261209`, patch `0032` |
-| 3 | Daya umum mesin (`daya_watt`, `faktor_beban_persen`) + fallback printing | SELESAI (belum di-commit saat audit ditulis) | migrasi `2026_12_09_020000_add_daya_umum_mesin.php`, `BiayaMesinHpp::dayaPrintingEfektif()` |
-| 4 | Impor 6 mesin + daya referensi (idempoten, tidak menimpa) | SELESAI (belum di-commit saat audit ditulis) | `app/Services/ReferensiDayaMesin.php`, migrasi `2026_12_09_030000_impor_mesin_daya_referensi.php` |
-| 5 | Curring hanya untuk Rhinotec/Rhino DTF; mesin lain disembunyikan | SELESAI (belum di-commit saat audit ditulis) | `BiayaMesinHpp::adalahDtf()`, view `pengaturan/tarif-listrik.blade.php` |
-| 6 | Peringatan produk aktif yang jam printing-nya masih 0 | SELESAI (belum di-commit saat audit ditulis) | `TarifListrikDivisiController::produkBelumJam()` |
-| 7 | Log Aplikasi (baca ekor `storage/logs/laravel*.log`) | SELESAI (belum di-commit saat audit ditulis) | `LogAplikasiController`, view `log-aplikasi/index`, route `/log-aplikasi` |
+| 3 | Daya umum mesin (`daya_watt`, `faktor_beban_persen`) + fallback printing | SELESAI (commit `55f96037`) | migrasi `2026_12_09_020000_add_daya_umum_mesin.php`, `BiayaMesinHpp::dayaPrintingEfektif()` |
+| 4 | Impor 6 mesin + daya referensi (idempoten, tidak menimpa) | SELESAI (commit `55f96037`) | `app/Services/ReferensiDayaMesin.php`, migrasi `2026_12_09_030000_impor_mesin_daya_referensi.php` |
+| 5 | Curring hanya untuk Rhinotec/Rhino DTF; mesin lain disembunyikan | SELESAI (commit `55f96037`) | `BiayaMesinHpp::adalahDtf()`, view `pengaturan/tarif-listrik.blade.php` |
+| 6 | Peringatan produk aktif yang jam printing-nya masih 0 | SELESAI (commit `55f96037`) | `TarifListrikDivisiController::produkBelumJam()` |
+| 7 | Log Aplikasi (baca ekor `storage/logs/laravel*.log`) | SELESAI (commit `55f96037`) | `LogAplikasiController`, view `log-aplikasi/index`, route `/log-aplikasi` |
 | 8 | Audit fitur erpV3 yang belum ada di V2 | SELESAI | `docs/reviews/ERPV3_VS_V2_GAP_20261209.md` |
-| 9 | Cek ulang CI untuk `f264523a` | TERTUNDA | lihat bagian CI di bawah |
+| 9 | Cek ulang CI untuk `f264523a` | SELESAI (grafikaorionV2 #35 SUCCESS; `percetakan-app` tidak terverifikasi) | lihat bagian CI di bawah |
 | 10 | Diagnosis error 500 produksi | BLOCKED | DB produksi menolak koneksi; lihat bagian bawah |
 
 ## Pekerjaan yang disebut owner
@@ -96,9 +98,11 @@ QRIS bank — belum ada di V2.
 
 ## CI
 
-- `74775e81`: CI PASS (grafikaorionV2 #34, percetakan-app #47).
-- `f264523a`: CI #35 / #48 masih perlu dicek ulang. **JANGAN** dianggap PASS
-  sebelum halaman Actions menunjukkan hijau untuk SHA tersebut.
+- `74775e81`: CI PASS (grafikaorionV2 #34).
+- `f264523a`: grafikaorionV2 CI #35 **SUCCESS** (dicek via GitHub API
+  9 Des 2026). Repo `percetakan-app` mengembalikan 404 untuk akses publik,
+  jadi CI #48 di repo itu **tidak bisa diverifikasi** dari sini.
+- `55f96037`: CI dicek setelah push; hasil akhir ada di laporan chat.
 
 ## Blocker yang tidak bisa diselesaikan agen ini
 
