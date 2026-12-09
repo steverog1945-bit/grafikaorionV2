@@ -13,6 +13,11 @@ use Illuminate\Support\Facades\Schema;
  * dan BUKAN hasil meter kWh. Dipakai sebagai titik awal supaya kolom daya
  * tidak kosong; operator tetap wajib memverifikasi nameplate + meter.
  *
+ * Mesin cetak mengikuti survei DAYA_MESIN_CETAK_SURVEY_20261208. Roland G540
+ * (cutter 140 W) dan laminasi roll A3 (800 W) adalah estimasi riset umum
+ * kelas perangkat tersebut, bukan dari survei mesin cetak, dan hanya mengisi
+ * kolom daya umum (bukan printing/curring).
+ *
  * Sifat pemasangan:
  * - idempoten: dijalankan berulang tidak menambah duplikat;
  * - tidak menimpa daya non-zero yang sudah diisi operator;
@@ -76,11 +81,33 @@ class ReferensiDayaMesin
                 'curring_daya_watt' => 0,
             ],
             [
+                // Cutter plotter 54 inci. Bukan mesin cetak; daya kecil dan
+                // hanya dipakai sebagai daya umum (tampil_divisi = 0).
+                'nama' => 'ROLAND G540',
+                'token' => ['G540', 'GX540', 'GX 540'],
+                'tipe' => 'Cutter Plotter',
+                'tampil_divisi' => 0,
+                'daya_watt' => 140,
+                'printing_daya_watt' => 0,
+                'curring_daya_watt' => 0,
+            ],
+            [
+                // Laminator roll A3 kecil. Daya nameplate kelas meja
+                // 600-1000 W; 800 W titik tengah konservatif.
+                'nama' => 'LAMINASI ROLL A3',
+                'token' => ['LAMINASI', 'LAMINATOR', 'ROLL A3'],
+                'tipe' => 'Laminating',
+                'tampil_divisi' => 0,
+                'daya_watt' => 800,
+                'printing_daya_watt' => 0,
+                'curring_daya_watt' => 0,
+            ],
+            [
                 // Press roll bukan mesin cetak dan bukan curring DTF. Daya
                 // disimpan di kolom daya umum supaya riset tetap tercatat
                 // tanpa memaksa angka 21 kW masuk ke "printing".
                 'nama' => 'PENGDA PD1737C PRESS ROLL',
-                'token' => ['1737C', 'PD 1737', 'PD1737'],
+                'token' => ['PENGDA', '1737C', 'PD 1737', 'PD1737'],
                 'tipe' => 'Press Roll',
                 'tampil_divisi' => 0,
                 'daya_watt' => 21000,

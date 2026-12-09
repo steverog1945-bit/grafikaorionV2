@@ -11,6 +11,32 @@
         </x-slot:actions>
     </x-page-header>
 
+    @unless ($siapDaya)
+        <div class="mb-6 rounded-2xl bg-rose-50 border border-rose-100 p-5 text-sm text-rose-700">
+            <div class="font-semibold mb-1"><i class="fas fa-triangle-exclamation mr-1.5"></i> Kolom daya mesin belum ada di database</div>
+            Nilai daya yang Anda isi tidak akan tersimpan (kembali 0) sampai migrasi dijalankan.
+            Backup database dulu, lalu jalankan <code class="px-1.5 py-0.5 rounded bg-rose-100 font-mono text-[12px]">php artisan migrate --force</code>,
+            dan bersihkan cache konfigurasi dengan <code class="px-1.5 py-0.5 rounded bg-rose-100 font-mono text-[12px]">php artisan config:clear</code>.
+        </div>
+    @endunless
+
+    @if ($siapDaya && $tanpaDaya > 0)
+        <div class="mb-6 rounded-2xl bg-amber-50 border border-amber-100 p-5 flex flex-wrap items-center gap-4 justify-between">
+            <div class="text-sm text-amber-700 min-w-0">
+                <b>{{ $tanpaDaya }} mesin</b> di halaman ini belum punya data daya.
+                Tombol referensi mengisi otomatis mesin yang dikenali (Pengda, Roland G540, laminasi roll A3, dan mesin cetak lain)
+                dengan angka riset — hanya kolom yang masih 0, tidak menimpa isian Anda.
+            </div>
+            <form method="POST" action="{{ route('mesin.lengkapi-daya') }}"
+                onsubmit="return confirm('Lengkapi daya mesin yang masih kosong dari referensi riset? Isian yang sudah ada tidak ditimpa.')">
+                @csrf
+                <button type="submit" class="h-10 px-5 rounded-xl bg-amber-500 text-white text-[11px] font-semibold uppercase tracking-widest hover:bg-amber-600">
+                    <i class="fas fa-bolt mr-1.5"></i> Lengkapi dari Referensi
+                </button>
+            </form>
+        </div>
+    @endif
+
     {{-- FILTER & SEARCH --}}
     <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 mb-8">
         <form method="GET" action="{{ route('mesin.index') }}" class="flex flex-wrap items-end gap-4">

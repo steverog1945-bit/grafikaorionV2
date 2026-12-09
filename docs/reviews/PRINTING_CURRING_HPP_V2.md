@@ -406,8 +406,42 @@ Ini terpisah dari Log Aktivitas (audit trail database) yang sudah ada.
 ### Validasi lanjutan
 
 - `LogAplikasiTest` + `PrintingCurringHppTest` + `ReferensiDayaMesinTest`:
-  15 tes, 99 asersi, PASS.
-- Full suite DB sintetis: `1691 passed`, `116 skipped`, `0 failed`,
-  `7909 assertions` (372 dtk), dijalankan pada kode yang di-commit.
+  17 tes, 117 asersi, PASS.
+- Full suite DB sintetis: `1693 passed`, `116 skipped`, `0 failed`,
+  `7927 assertions` (378 dtk), dijalankan pada kode yang di-commit.
 - Smoke seluruh route GET: `checked=139`, 0 HTTP 500, 3 known 404.
 - `php -l` + `git diff --check` PASS.
+
+## Lanjutan 9 Des 2026 (2) — tiga mesin tanpa daya & simpan kembali 0
+
+### Penyebab nilai daya kembali 0
+
+`MesinController::store()/update()` diam-diam membuang `daya_watt` bila kolom
+`mesin.daya_watt` belum ada (migrasi `2026_12_09_020000` belum dijalankan).
+Form tetap tampil, jadi terlihat seperti "input lalu kembali 0". Sekarang:
+
+- halaman Master Mesin menampilkan banner merah dengan perintah
+  `php artisan migrate --force` + `config:clear` bila kolom belum ada;
+- penyimpanan tetap menyimpan nama/tipe, tetapi mengembalikan pesan error
+  yang menjelaskan daya tidak tersimpan (tidak lagi senyap);
+- setelah migrasi, isian daya tersimpan normal (diuji di
+  `test_mesin_non_dtf_selalu_disimpan_tanpa_curring`).
+
+### Data tiga mesin yang dilengkapi
+
+| Mesin | Daya | Dasar | Catatan |
+|---|---:|---|---|
+| PENGDA (tidak harus bernama PD1737C) | 21.000 W | Bhinneka PD-1737C | token `PENGDA` ditambahkan agar nama singkat tetap cocok |
+| ROLAND G540 | 140 W | riset cutter 54 inci | plotter/cutter, `tampil_divisi=0` |
+| LAMINASI ROLL A3 | 800 W | riset laminator meja 600–1.000 W | `tampil_divisi=0` |
+
+Angka Roland dan laminasi adalah **estimasi riset**, bukan nameplate terbaca;
+wajib diverifikasi. Keduanya hanya mengisi kolom daya umum (bukan printing),
+dan tidak dianggap curring.
+
+### Tombol "Lengkapi dari Referensi"
+
+Route `POST /mesin/lengkapi-daya` → `MesinController::lengkapiDaya()` memanggil
+`ReferensiDayaMesin::pasang()` (idempoten, hanya mengisi yang masih 0) dan
+menampilkan ringkasan ditambah/dilengkapi/dilewati. Berguna untuk mesin yang
+ditambahkan **setelah** migrasi impor pertama berjalan.

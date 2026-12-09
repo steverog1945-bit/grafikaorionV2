@@ -215,6 +215,8 @@ Route::get('/dashboard/api/kpi', [DashboardController::class, 'kpiApi'])->middle
     Route::resource('konsumen', KonsumenController::class)->except(['create', 'edit', 'show']); // tambah/ubah lewat modal; rute tanpa method membalas 500
     Route::resource('golongan', GolonganController::class)->except(['create', 'edit', 'show']); // tambah/ubah lewat modal; rute tanpa method membalas 500
     Route::resource('satuan', SatuanController::class)->except(['create', 'edit', 'show']); // tambah/ubah lewat modal; rute tanpa method membalas 500
+    Route::post('/mesin/lengkapi-daya', [MesinController::class, 'lengkapiDaya'])
+        ->name('mesin.lengkapi-daya');
     Route::resource('mesin', MesinController::class)->except(['create', 'edit', 'show']); // tambah/ubah lewat modal; rute tanpa method membalas 500
     Route::resource('produk', ProdukController::class)->except(['create', 'edit']);
     Route::patch('/produk/{id}/toggle-status', [ProdukController::class, 'toggleStatus'])

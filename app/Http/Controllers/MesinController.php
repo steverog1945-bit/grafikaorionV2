@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Mesin;
 use App\Services\BiayaMesinHpp;
+use App\Services\ReferensiDayaMesin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -30,12 +31,43 @@ class MesinController extends Controller
             $tarifTersimpan = (float) (\App\Models\AppSetting::current()->tarif_listrik_per_kwh ?? 0);
         }
 
+        $siapDaya = Schema::hasColumn('mesin', 'daya_watt')
+            && Schema::hasColumn('mesin', 'faktor_beban_persen');
+        $tanpaDaya = $mesin->getCollection()
+            ->filter(fn (Mesin $m) => BiayaMesinHpp::dayaPrintingEfektif($m) + BiayaMesinHpp::dayaCurringEfektif($m) <= 0)
+            ->count();
+
         return view('master.mesin.index', [
             'mesin' => $mesin,
             'daftarTipe' => $daftarTipe,
             'tarifDefault' => BiayaMesinHpp::tarifDefaultEfektif($tarifTersimpan),
             'tarifTersimpan' => $tarifTersimpan,
+            'siapDaya' => $siapDaya,
+            'tanpaDaya' => $tanpaDaya,
         ]);
+    }
+
+    /**
+     * Lengkapi daya mesin dari referensi riset (idempoten, hanya mengisi
+     * yang masih 0). Berguna untuk mesin yang ditambahkan setelah migrasi
+     * impor pertama berjalan.
+     */
+    public function lengkapiDaya()
+    {
+        if (! Schema::hasColumn('mesin', 'daya_watt')) {
+            return back()->with('error', 'Kolom daya mesin belum ada di database. Jalankan "php artisan migrate --force" lebih dulu, lalu ulangi.');
+        }
+
+        $hasil = ReferensiDayaMesin::pasang();
+
+        $pesan = sprintf(
+            'Referensi daya: %d mesin ditambah, %d dilengkapi, %d dilewati.',
+            count($hasil['ditambah']),
+            count($hasil['dilengkapi']),
+            count($hasil['dilewati'])
+        );
+
+        return back()->with('success', $pesan);
     }
 
     public function store(Request $request)
@@ -65,16 +97,20 @@ class MesinController extends Controller
             $data['curring_faktor_beban_persen'] = 0;
         }
 
+        $peringatanDaya = null;
         if (! \Illuminate\Support\Facades\Schema::hasColumn('mesin', 'daya_watt')) {
             unset($data['daya_watt'], $data['faktor_beban_persen']);
+            $peringatanDaya = 'Mesin tersimpan, tetapi daya mesin TIDAK tersimpan: kolom daya belum ada di database. Jalankan "php artisan migrate --force" lalu isi ulang daya.';
         }
         if (! \Illuminate\Support\Facades\Schema::hasColumn('mesin', 'printing_daya_watt')) {
             foreach (['printing_daya_watt', 'curring_daya_watt', 'printing_faktor_beban_persen', 'curring_faktor_beban_persen'] as $kolomPower) {
                 unset($data[$kolomPower]);
             }
+            $peringatanDaya ??= 'Mesin tersimpan, tetapi daya printing/curring TIDAK tersimpan: kolomnya belum ada. Jalankan "php artisan migrate --force".';
         }
         Mesin::create($data);
-        return back()->with('success', 'Mesin berhasil ditambah!');
+
+        return back()->with($peringatanDaya ? 'error' : 'success', $peringatanDaya ?: 'Mesin berhasil ditambah!');
     }
 
     public function update(Request $request, $id)
@@ -116,17 +152,21 @@ class MesinController extends Controller
             $data['curring_faktor_beban_persen'] = 0;
         }
 
+        $peringatanDaya = null;
         if (! \Illuminate\Support\Facades\Schema::hasColumn('mesin', 'daya_watt')) {
             unset($data['daya_watt'], $data['faktor_beban_persen']);
+            $peringatanDaya = 'Perubahan tersimpan, tetapi daya mesin TIDAK tersimpan: kolom daya belum ada di database. Jalankan "php artisan migrate --force" lalu isi ulang daya.';
         }
         if (! \Illuminate\Support\Facades\Schema::hasColumn('mesin', 'printing_daya_watt')) {
             foreach (['printing_daya_watt', 'curring_daya_watt', 'printing_faktor_beban_persen', 'curring_faktor_beban_persen'] as $kolomPower) {
                 unset($data[$kolomPower]);
             }
+            $peringatanDaya ??= 'Perubahan tersimpan, tetapi daya printing/curring TIDAK tersimpan: kolomnya belum ada. Jalankan "php artisan migrate --force".';
         }
         $mesin = Mesin::findOrFail($id);
         $mesin->update($data);
-        return back()->with('success', 'Mesin berhasil diubah!');
+
+        return back()->with($peringatanDaya ? 'error' : 'success', $peringatanDaya ?: 'Mesin berhasil diubah!');
     }
 
     public function destroy($id)
