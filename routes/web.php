@@ -756,6 +756,10 @@ Route::match(['post', 'patch'], '/pembelian-bahan/pelunasan/{id}', [PembelianBah
     // Administrator (lihat config/menu_access.php).
     Route::get('/log-aktivitas', [\App\Http\Controllers\AuditLogController::class, 'index'])->name('audit-log.index');
 
+    // Log Aplikasi - baca-saja ekor storage/logs untuk diagnosis error.
+    // Akses menu 60 (Audit/Owner); Administrator selalu lolos.
+    Route::get('/log-aplikasi', [\App\Http\Controllers\LogAplikasiController::class, 'index'])->name('log-aplikasi.index');
+
     // Approval Workflow (roadmap LEVEL 1) - khusus Administrator.
     Route::get('/approval', [\App\Http\Controllers\ApprovalController::class, 'index'])->name('approval.index');
     Route::patch('/approval/{approvalRequest}/approve', [\App\Http\Controllers\ApprovalController::class, 'approve'])->name('approval.approve');

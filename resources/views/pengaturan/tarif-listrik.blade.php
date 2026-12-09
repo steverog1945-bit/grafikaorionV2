@@ -69,18 +69,28 @@
                             </div>
 
                             <div class="md:col-span-3 text-xs text-slate-500 space-y-0.5">
-                                <div>Printing: <span class="font-medium text-slate-700">{{ angka($b->printing_daya_watt, 0) }} W</span>
-                                    <span class="text-slate-400">· {{ angka($b->printing_faktor_beban_persen, 0) }}%</span></div>
-                                <div>Curring: <span class="font-medium text-slate-700">{{ angka($b->curring_daya_watt, 0) }} W</span>
-                                    <span class="text-slate-400">· {{ angka($b->curring_faktor_beban_persen, 0) }}%</span></div>
-                                <div class="text-[11px] text-slate-400">
-                                    {{ angka($b->printing_kwh_per_jam, 4) }} kWh/jam · {{ angka($b->curring_kwh_per_jam, 4) }} kWh/jam
-                                </div>
+                                @if ($b->adalah_dtf)
+                                    <div>Printing: <span class="font-medium text-slate-700">{{ angka($b->printing_daya_watt, 0) }} W</span>
+                                        <span class="text-slate-400">&middot; {{ angka($b->printing_faktor_beban_persen, 0) }}%</span></div>
+                                    <div>Curring: <span class="font-medium text-slate-700">{{ angka($b->curring_daya_watt, 0) }} W</span>
+                                        <span class="text-slate-400">&middot; {{ angka($b->curring_faktor_beban_persen, 0) }}%</span></div>
+                                    <div class="text-[11px] text-slate-400">
+                                        {{ angka($b->printing_kwh_per_jam, 4) }} kWh/jam &middot; {{ angka($b->curring_kwh_per_jam, 4) }} kWh/jam
+                                    </div>
+                                @else
+                                    <div>{{ $b->printing_dari_daya_umum ? 'Daya mesin' : 'Printing' }}: <span class="font-medium text-slate-700">{{ angka($b->printing_daya_watt, 0) }} W</span>
+                                        <span class="text-slate-400">&middot; {{ angka($b->printing_faktor_beban_persen, 0) }}%</span></div>
+                                    <div class="text-[11px] text-slate-400">
+                                        {{ angka($b->printing_kwh_per_jam, 4) }} kWh/jam &middot; tanpa curring (bukan DTF)
+                                    </div>
+                                @endif
                             </div>
 
                             <div class="md:col-span-2 text-xs text-slate-500 space-y-0.5">
-                                <div>{{ rupiah($b->printing_rp_per_jam) }}<span class="text-slate-400">/jam printing</span></div>
-                                <div>{{ rupiah($b->curring_rp_per_jam) }}<span class="text-slate-400">/jam curring</span></div>
+                                <div>{{ rupiah($b->printing_rp_per_jam) }}<span class="text-slate-400">/jam</span></div>
+                                @if ($b->adalah_dtf)
+                                    <div>{{ rupiah($b->curring_rp_per_jam) }}<span class="text-slate-400">/jam curring</span></div>
+                                @endif
                             </div>
 
                             <div class="md:col-span-3">
@@ -110,5 +120,30 @@
             </div>
         </x-card>
     </form>
+
+    @if ($produkBelumJam->isNotEmpty())
+        <x-card class="mt-6" title="Jam Printing per Unit Masih 0"
+            subtitle="Daya dan tarif sudah diisi pun, HPP listrik tetap Rp 0 untuk produk ini sampai jam printing per unit diisi di Master Produk.">
+            <div class="divide-y divide-slate-100">
+                @foreach ($produkBelumJam as $p)
+                    <div class="py-3 flex flex-wrap items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="text-sm font-medium text-slate-700 break-words">{{ $p->nama_produk }}</div>
+                            <div class="text-[11px] text-slate-400">
+                                {{ $p->nama_mesin ?: 'Belum ada mesin' }}
+                            </div>
+                        </div>
+                        <a href="{{ url('/produk?search=' . urlencode($p->nama_produk)) }}"
+                            class="text-[11px] font-medium text-indigo-600 hover:text-indigo-700">
+                            Isi jam printing <i class="fas fa-arrow-right ml-1"></i>
+                        </a>
+                    </div>
+                @endforeach
+            </div>
+            <p class="text-[11px] text-slate-400 mt-3">
+                Maksimal 20 produk ditampilkan. Produk jasa/finishing yang memang tidak memakai mesin cetak boleh dibiarkan 0.
+            </p>
+        </x-card>
+    @endif
 </div>
 @endsection

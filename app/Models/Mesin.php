@@ -16,6 +16,8 @@ class Mesin extends Model
         'nama_mesin',
         'tipe_mesin',
         'tampil_divisi',
+        'daya_watt',
+        'faktor_beban_persen',
         'printing_daya_watt',
         'curring_daya_watt',
         'printing_faktor_beban_persen',
@@ -25,6 +27,8 @@ class Mesin extends Model
 
     protected $casts = [
         'tampil_divisi' => 'boolean',
+        'daya_watt' => 'integer',
+        'faktor_beban_persen' => 'float',
         'printing_daya_watt' => 'integer',
         'curring_daya_watt' => 'integer',
         'printing_faktor_beban_persen' => 'float',

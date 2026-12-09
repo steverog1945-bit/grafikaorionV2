@@ -23,6 +23,8 @@ class PrintingCurringHppTest extends TestCase
             'curring_jam_per_unit' => 0.3,
         ];
         $mesin = (object) [
+            'nama_mesin' => 'RHINOTEC DTF60 H2',
+            'tipe_mesin' => 'DTF',
             'printing_daya_watt' => 1000,
             'curring_daya_watt' => 3200, // DTF60 H2; actual nameplate must be verified
             'printing_faktor_beban_persen' => 100,
@@ -245,6 +247,34 @@ class PrintingCurringHppTest extends TestCase
         $this->assertSame(1000.0, (float) $default->hpp_printing); // 1 kWh x default Rp 1.000
         $this->assertSame(0.0, (float) $khusus->hpp_curring);
         $this->assertSame(50000.0, (float) $khusus->subtotal);
+    }
+
+    public function test_non_dtf_tidak_punya_curring_dan_daya_umum_jadi_fallback_printing(): void
+    {
+        // Mesin offset: curring watt diisi pun harus diabaikan. Daya umum
+        // 2000 W dipakai sebagai printing karena printing_daya_watt = 0.
+        $produk = (object) [
+            'printing_jam_per_unit' => 0.5,
+            'curring_jam_per_unit' => 1, // sengaja diisi; tidak boleh menambah
+        ];
+        $mesin = (object) [
+            'nama_mesin' => 'MESIN OFFSET',
+            'tipe_mesin' => 'Offset',
+            'daya_watt' => 2000,
+            'faktor_beban_persen' => 50,
+            'printing_daya_watt' => 0,
+            'curring_daya_watt' => 3200,
+            'curring_faktor_beban_persen' => 100,
+        ];
+
+        $hasil = BiayaMesinHpp::hitungItem($produk, $mesin, 2, 1000);
+
+        // 2000 W x 50% = 1 kWh/jam x Rp 1.000 = Rp 1.000/jam x 0,5 jam x 2 qty.
+        $this->assertSame(1000.0, $hasil['hpp_printing']);
+        $this->assertSame(0.0, $hasil['hpp_curring']);
+        $this->assertSame(1.0, $hasil['printing_kwh_per_jam']);
+        $this->assertSame(0.0, $hasil['curring_kwh_per_jam']);
+        $this->assertFalse(BiayaMesinHpp::adalahDtf($mesin));
     }
 
     public function test_pengaturan_tarif_listrik_per_divisi_tersimpan_per_mesin_dan_terpisah_dari_pengaturan_umum(): void

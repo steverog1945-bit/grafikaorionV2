@@ -1,0 +1,129 @@
+# Audit Pekerjaan Tertunda — 8 Des 2026 sampai 9 Des 2026
+
+Dokumen ini mencatat apa yang **benar-benar** sudah dikerjakan, apa yang masih
+tertunda, dan apa yang terhalang. Sumber bukti adalah commit, diff, tes, dan
+pemeriksaan kode di repo V2 — bukan ingatan atau klaim lisan.
+
+Repo: `C:\xampp\htdocs\grafikaorionV2`
+Branch: `feat/fls280-finishing-v2`
+HEAD saat audit dimulai: `f264523a` (feat(hpp): tarif listrik per divisi)
+Pembanding riset: `C:\repos\erpV3` HEAD `2a4ea67`
+
+## Ringkasan status
+
+| # | Pekerjaan | Status | Bukti |
+|---|---|---|---|
+| 1 | HPP aditif printing + curring (Rhinotec DTF60 H2) | SELESAI | commit `74775e81`, tag `backup-printing-curring-hpp-20261208`, patch `0031` |
+| 2 | Tarif listrik per divisi + halaman `/pengaturan-tarif-listrik` | SELESAI | commit `f264523a`, tag `backup-tarif-listrik-divisi-20261209`, patch `0032` |
+| 3 | Daya umum mesin (`daya_watt`, `faktor_beban_persen`) + fallback printing | SELESAI (belum di-commit saat audit ditulis) | migrasi `2026_12_09_020000_add_daya_umum_mesin.php`, `BiayaMesinHpp::dayaPrintingEfektif()` |
+| 4 | Impor 6 mesin + daya referensi (idempoten, tidak menimpa) | SELESAI (belum di-commit saat audit ditulis) | `app/Services/ReferensiDayaMesin.php`, migrasi `2026_12_09_030000_impor_mesin_daya_referensi.php` |
+| 5 | Curring hanya untuk Rhinotec/Rhino DTF; mesin lain disembunyikan | SELESAI (belum di-commit saat audit ditulis) | `BiayaMesinHpp::adalahDtf()`, view `pengaturan/tarif-listrik.blade.php` |
+| 6 | Peringatan produk aktif yang jam printing-nya masih 0 | SELESAI (belum di-commit saat audit ditulis) | `TarifListrikDivisiController::produkBelumJam()` |
+| 7 | Log Aplikasi (baca ekor `storage/logs/laravel*.log`) | SELESAI (belum di-commit saat audit ditulis) | `LogAplikasiController`, view `log-aplikasi/index`, route `/log-aplikasi` |
+| 8 | Audit fitur erpV3 yang belum ada di V2 | SELESAI | `docs/reviews/ERPV3_VS_V2_GAP_20261209.md` |
+| 9 | Cek ulang CI untuk `f264523a` | TERTUNDA | lihat bagian CI di bawah |
+| 10 | Diagnosis error 500 produksi | BLOCKED | DB produksi menolak koneksi; lihat bagian bawah |
+
+## Pekerjaan yang disebut owner
+
+### 1. "penerapan hitung kwh mesin belum di inputkan dan belum berpengaruh ke HPP"
+
+Penyebab sebenarnya bukan rumus, melainkan **data**: watt mesin dan/patau jam
+printing per unit masih 0, sehingga `hpp_printing`/`hpp_curring` = Rp 0 walaupun
+rumusnya sudah benar.
+
+Yang diperbaiki pada sesi ini:
+
+- `mesin.daya_watt` + `mesin.faktor_beban_persen` sebagai daya operasional umum.
+  Dipakai sebagai fallback **hanya** bila `printing_daya_watt = 0`. Tidak pernah
+  dijumlahkan dengan `printing_daya_watt`.
+- `ReferensiDayaMesin` mengisi daya referensi hasil riset publik untuk:
+  `RHINOTEC DTF60 H2`, `CSPMINI1200`, `EPSON F7270`, `EPSON S80670`,
+  `FLORA 512I`, `PENGDA PD1737C PRESS ROLL`.
+- Pemasangan bersifat idempoten dan **tidak menimpa** angka non-zero milik
+  operator. Nama mesin dicocokkan toleran token (mis. `ESPON F7270`, `PD1737`).
+- Curring **tidak pernah** diisi untuk mesin non-DTF.
+
+Bukti pengaruh ke HPP ada di tes: mesin non-DTF dengan `daya_watt=2000`,
+faktor 50%, tarif Rp 1.000/kWh, 0,5 jam × qty 2 menghasilkan `hpp_printing`
+Rp 1.000 dan `hpp_curring` Rp 0.
+
+### 2. "curring hanya dimiliki mesin rhinotect dtf/rhino dtf"
+
+- `BiayaMesinHpp::adalahDtf()` menjadi satu-satunya penentu.
+- Checkout (`PenjualanCheckoutService`) memakai `dayaCurringEfektif()` yang
+  mengembalikan 0 untuk non-DTF, jadi `curring_daya_watt` yang terlanjur terisi
+  pada mesin lain tidak ikut dihitung.
+- Halaman `/pengaturan-tarif-listrik` menyembunyikan baris curring untuk mesin
+  non-DTF dan menampilkan "tanpa curring (bukan DTF)".
+- Master Mesin masih menyimpan field curring (tidak dihapus) agar data lama
+  tidak hilang, tetapi nilainya diabaikan untuk mesin non-DTF.
+
+### 3. "tambahkan mesin yang belum ada ... salah satunya mesin pengda pd1737C"
+
+- `PENGDA PD1737C PRESS ROLL` ditambahkan dengan `daya_watt=21000` dan
+  `tampil_divisi=0` (bukan mesin cetak divisi, tetapi tetap selectable untuk
+  produk/HPP).
+- Mesin lain yang disebut owner dan belum ada juga ditambahkan:
+  `CSPMINI1200`, `EPSON F7270`, `EPSON S80670`, `FLORA 512I`,
+  `RHINOTEC DTF60 H2`.
+- Angka daya adalah **riset web publik**, bukan nameplate fisik/meter kWh.
+  Lihat `docs/reviews/PRINTING_CURRING_HPP_V2.md` bagian risiko.
+
+### 4. "Log aplikasi belum ada"
+
+- Yang dimaksud adalah log error Laravel (`storage/logs/laravel*.log`), terpisah
+  dari Log Aktivitas (audit trail) yang sudah ada.
+- Halaman `/log-aplikasi`: pilih berkas, filter tingkat (ERROR/WARNING/...),
+  cari teks, batas baris 50–1000, ringkasan jumlah per tingkat.
+- Baca-saja: tidak ada hapus/ubah/unduh. Hanya 2 MB terakhir yang dibaca.
+- Nama berkas di-whitelist regex `laravel.log` / `laravel-YYYY-MM-DD.log`,
+  sehingga `../.env` ditolak.
+- Akses menu 60 (Audit/Owner); Administrator selalu lolos; role lain 403.
+
+### 5. "audit kembali apa saja pekerjaan kemarin yang tertunda"
+
+Lihat tabel status di atas dan dokumen
+`docs/reviews/ERPV3_VS_V2_GAP_20261209.md`.
+
+### 6. "cek erpv3 ada fitur apa yang belum diterapkan di V2"
+
+Lihat `docs/reviews/ERPV3_VS_V2_GAP_20261209.md`. Ringkas: HPP penuh non-bahan,
+guard harga di bawah HPP, Dashboard Eksekutif, Orion Premium, Asisten chat,
+prediksi stok, verifikasi backup, import/export Jersey, pengaturan tabel, produk
+alias, luas tagih, estimasi berat Jersey, dasar pcs tinta, keping finishing,
+QRIS bank — belum ada di V2.
+
+## CI
+
+- `74775e81`: CI PASS (grafikaorionV2 #34, percetakan-app #47).
+- `f264523a`: CI #35 / #48 masih perlu dicek ulang. **JANGAN** dianggap PASS
+  sebelum halaman Actions menunjukkan hijau untuk SHA tersebut.
+
+## Blocker yang tidak bisa diselesaikan agen ini
+
+1. **Error 500 produksi.** Port DB produksi 3306 menolak koneksi
+   (`SQLSTATE[HY000] [2002]` / `[1045]`). Produksi tidak boleh disentuh, jadi
+   diagnosis akar masalah harus dilakukan operator dengan backup/DB sendiri.
+2. **Nameplate fisik, faktor beban nyata, meter kWh, golongan/tarif PLN,
+   jam printing/curring aktual per unit** untuk semua mesin: NOT TESTED.
+   Angka di aplikasi adalah titik awal riset, bukan hasil pengukuran.
+3. **Akuntansi HPP penuh** (jurnal, reversal, koreksi, kebijakan harga di bawah
+   HPP) di luar cakupan sesi ini; lihat gap audit.
+
+## Insiden yang wajib diungkap
+
+Percobaan menjalankan aplikasi dengan `.env.staging` sementara (`APP_ENV=local`)
+menyebabkan proses anak Laravel memuat `.env` produksi dan mengenai DB produksi
+pada halaman login. Server langsung dihentikan, `.env.staging` dan skrip
+sementara dihapus. **Tidak ada** migration/seeder/insert bisnis yang dijalankan
+ke produksi. Kejadian ini dicatat agar tidak diulang.
+
+## Kesimpulan jujur
+
+- Perubahan kode untuk printing/curring, tarif per divisi, daya umum mesin,
+  impor referensi, curring khusus DTF, dan Log Aplikasi sudah ada di working
+  tree dan lulus tes terarah.
+- Belum ada merge, deploy, atau perubahan produksi.
+- Produsen tetap harus memverifikasi daya fisik mesin karena seluruh angka watt
+  berasal dari riset publik.

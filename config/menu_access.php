@@ -86,6 +86,8 @@ return [
         'pengaturan-aplikasi' => [37],
         // Tarif listrik per divisi (mesin) - halaman terpisah, akses sama dengan pengaturan aplikasi.
         'pengaturan-tarif-listrik' => [37],
+        // Log error aplikasi (baca-saja, storage/logs) - hanya level audit/owner.
+        'log-aplikasi' => [60],
         // Cetak ulang nota (baca saja) dari Riwayat/Detail Penjualan dan dari Penjualan dan Jasa.
         // JANGAN pernah menambahkan id_menu 61 ("Riwayat Nota") ke daftar ini.
         // 61 dipakai supaya role bisa MELIHAT daftar nota, dan role itu tidak

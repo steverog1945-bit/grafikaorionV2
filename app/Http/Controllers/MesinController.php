@@ -31,16 +31,23 @@ class MesinController extends Controller
         $data = $request->validate([
             'nama_mesin' => 'required|string|max:100',
             'tipe_mesin' => 'required|string|max:50',
+            'daya_watt' => 'nullable|integer|min:0|max:1000000',
+            'faktor_beban_persen' => 'nullable|numeric|min:0|max:100',
             'printing_daya_watt' => 'nullable|integer|min:0|max:1000000',
             'curring_daya_watt' => 'nullable|integer|min:0|max:1000000',
             'printing_faktor_beban_persen' => 'nullable|numeric|min:0|max:100',
             'curring_faktor_beban_persen' => 'nullable|numeric|min:0|max:100',
         ]);
         $data['tampil_divisi'] = $request->boolean('tampil_divisi');
+        $data['daya_watt'] = (int) ($request->input('daya_watt', 0) ?? 0);
+        $data['faktor_beban_persen'] = (float) ($request->input('faktor_beban_persen', 100) ?? 100);
         $data['printing_daya_watt'] = (int) ($request->input('printing_daya_watt', 0) ?? 0);
         $data['curring_daya_watt'] = (int) ($request->input('curring_daya_watt', 0) ?? 0);
         $data['printing_faktor_beban_persen'] = (float) ($request->input('printing_faktor_beban_persen', 100) ?? 100);
         $data['curring_faktor_beban_persen'] = (float) ($request->input('curring_faktor_beban_persen', 100) ?? 100);
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('mesin', 'daya_watt')) {
+            unset($data['daya_watt'], $data['faktor_beban_persen']);
+        }
         if (! \Illuminate\Support\Facades\Schema::hasColumn('mesin', 'printing_daya_watt')) {
             foreach (['printing_daya_watt', 'curring_daya_watt', 'printing_faktor_beban_persen', 'curring_faktor_beban_persen'] as $kolomPower) {
                 unset($data[$kolomPower]);
@@ -55,12 +62,20 @@ class MesinController extends Controller
         $data = $request->validate([
             'nama_mesin' => 'required|string|max:100',
             'tipe_mesin' => 'required|string|max:50',
+            'daya_watt' => 'nullable|integer|min:0|max:1000000',
+            'faktor_beban_persen' => 'nullable|numeric|min:0|max:100',
             'printing_daya_watt' => 'nullable|integer|min:0|max:1000000',
             'curring_daya_watt' => 'nullable|integer|min:0|max:1000000',
             'printing_faktor_beban_persen' => 'nullable|numeric|min:0|max:100',
             'curring_faktor_beban_persen' => 'nullable|numeric|min:0|max:100',
         ]);
         $data['tampil_divisi'] = $request->boolean('tampil_divisi');
+        if ($request->has('daya_watt')) {
+            $data['daya_watt'] = (int) ($request->input('daya_watt', 0) ?? 0);
+        }
+        if ($request->has('faktor_beban_persen')) {
+            $data['faktor_beban_persen'] = (float) ($request->input('faktor_beban_persen', 100) ?? 100);
+        }
         if ($request->has('printing_daya_watt')) {
             $data['printing_daya_watt'] = (int) ($request->input('printing_daya_watt', 0) ?? 0);
         }
@@ -72,6 +87,9 @@ class MesinController extends Controller
         }
         if ($request->has('curring_faktor_beban_persen')) {
             $data['curring_faktor_beban_persen'] = (float) ($request->input('curring_faktor_beban_persen', 100) ?? 100);
+        }
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('mesin', 'daya_watt')) {
+            unset($data['daya_watt'], $data['faktor_beban_persen']);
         }
         if (! \Illuminate\Support\Facades\Schema::hasColumn('mesin', 'printing_daya_watt')) {
             foreach (['printing_daya_watt', 'curring_daya_watt', 'printing_faktor_beban_persen', 'curring_faktor_beban_persen'] as $kolomPower) {

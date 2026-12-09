@@ -27,10 +27,11 @@ class TarifListrikDivisiController extends Controller
         $siapSimpan = Schema::hasColumn('mesin', 'tarif_listrik_per_kwh');
 
         $baris = Mesin::orderBy('nama_mesin')->get()->map(function (Mesin $mesin) use ($tarifDefault) {
-            $printingWatt = (float) ($mesin->printing_daya_watt ?? 0);
-            $curringWatt = (float) ($mesin->curring_daya_watt ?? 0);
-            $printingFaktor = (float) ($mesin->printing_faktor_beban_persen ?? 100);
-            $curringFaktor = (float) ($mesin->curring_faktor_beban_persen ?? 100);
+            $adalahDtf = BiayaMesinHpp::adalahDtf($mesin);
+            $printingWatt = BiayaMesinHpp::dayaPrintingEfektif($mesin);
+            $curringWatt = BiayaMesinHpp::dayaCurringEfektif($mesin);
+            $printingFaktor = BiayaMesinHpp::faktorPrintingEfektif($mesin);
+            $curringFaktor = BiayaMesinHpp::faktorCurringEfektif($mesin);
             $tarifDivisi = (float) ($mesin->tarif_listrik_per_kwh ?? 0);
             $tarifEfektif = BiayaMesinHpp::tarifEfektif($mesin, $tarifDefault);
 
@@ -39,6 +40,9 @@ class TarifListrikDivisiController extends Controller
                 'nama_mesin' => (string) $mesin->nama_mesin,
                 'tipe_mesin' => (string) ($mesin->tipe_mesin ?? ''),
                 'tampil_divisi' => (bool) ($mesin->tampil_divisi ?? true),
+                'adalah_dtf' => $adalahDtf,
+                'daya_umum' => (float) ($mesin->daya_watt ?? 0),
+                'printing_dari_daya_umum' => ((float) ($mesin->printing_daya_watt ?? 0) <= 0 && (float) ($mesin->daya_watt ?? 0) > 0),
                 'printing_daya_watt' => $printingWatt,
                 'curring_daya_watt' => $curringWatt,
                 'printing_faktor_beban_persen' => $printingFaktor,
@@ -58,7 +62,34 @@ class TarifListrikDivisiController extends Controller
             'baris' => $baris,
             'tarifDefault' => $tarifDefault,
             'siapSimpan' => $siapSimpan,
+            'produkBelumJam' => $this->produkBelumJam(),
         ]);
+    }
+
+    /**
+     * Produk aktif yang jam printing per unit-nya masih 0. Tanpa jam,
+     * daya mesin tidak akan pernah menambah HPP walau watt sudah diisi.
+     *
+     * @return \Illuminate\Support\Collection<int, object>
+     */
+    private function produkBelumJam()
+    {
+        if (! Schema::hasColumn('produk', 'printing_jam_per_unit')) {
+            return collect();
+        }
+
+        return DB::table('produk')
+            ->leftJoin('mesin', 'produk.id_mesin', '=', 'mesin.id_mesin')
+            ->where('produk.status', 'Aktif')
+            ->whereRaw('COALESCE(produk.printing_jam_per_unit, 0) <= 0')
+            ->orderBy('produk.nama_produk')
+            ->limit(20)
+            ->get([
+                'produk.id_produk',
+                'produk.nama_produk',
+                'produk.id_mesin',
+                'mesin.nama_mesin',
+            ]);
     }
 
     public function update(Request $request)

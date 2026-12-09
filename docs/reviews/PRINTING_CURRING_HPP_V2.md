@@ -265,3 +265,97 @@ PASS. Final clean test + CI results must match committed HEAD.
   DB `oriondb`, backups, `C:\xampp\htdocs\grafikaorion`, production migration.
 - `git diff --check`, full test, smoke, print + render, CI HEAD match results
   only after final run.
+
+---
+
+# Lanjutan 9 Des 2026 — daya umum, impor referensi, curring khusus DTF
+
+## Daya umum mesin
+
+Migration `2026_12_09_020000_add_daya_umum_mesin.php`:
+
+```text
+mesin.daya_watt             unsigned int  default 0
+mesin.faktor_beban_persen   decimal(5,2)  default 100
+```
+
+- `daya_watt` = daya operasional umum mesin (W).
+- `faktor_beban_persen` = porsi pemakaian rata-rata saat bekerja (%).
+- **Fallback, bukan tambahan.** `BiayaMesinHpp::dayaPrintingEfektif()` memakai
+  `printing_daya_watt` bila > 0; hanya bila 0 dipakai `daya_watt`. Jadi mesin
+  yang sudah punya angka printing tidak berubah HPP-nya.
+- `BiayaMesinHpp::faktorPrintingEfektif()` mengikuti aturan yang sama: faktor
+  printing bila printing watt diisi, kalau tidak faktor umum.
+- Tujuannya menampung mesin non-cetak (mis. press roll Pengda 21 kW) tanpa
+  memaksa angka press masuk ke kolom "printing".
+
+## Curring hanya Rhinotec / Rhino DTF
+
+- `BiayaMesinHpp::adalahDtf($mesin)` memeriksa nama + tipe mesin untuk
+  `DTF`/`RHINOTEC`/`RHINO`.
+- `dayaCurringEfektif()` dan `faktorCurringEfektif()` mengembalikan 0 untuk
+  mesin non-DTF, sehingga `curring_daya_watt` yang terlanjur terisi pada mesin
+  lain **tidak** menambah HPP.
+- Halaman `/pengaturan-tarif-listrik` hanya menampilkan baris curring untuk
+  DTF; mesin lain menampilkan "tanpa curring (bukan DTF)".
+- Field curring tetap ada di Master Mesin agar data lama tidak hilang.
+
+## Impor referensi daya mesin
+
+`app/Services/ReferensiDayaMesin.php` + migration
+`2026_12_09_030000_impor_mesin_daya_referensi.php`.
+
+| Mesin | daya_watt | printing W | curring W | Sumber |
+|---|---|---|---|---|
+| RHINOTEC DTF60 H2 | 1000 | 1000 | 3200 | riset publik; H2 |
+| CSPMINI1200 DIRECT PRINT KAIN | 2000 | 2000 | 0 | working power vendor |
+| EPSON F7270 | 460 | 460 | 0 | brosur Epson |
+| EPSON S80670 | 745 | 745 | 0 | brosur Epson |
+| FLORA 512I | 3000 | 3000 | 0 | vendor KM512i |
+| PENGDA PD1737C PRESS ROLL | 21000 | 0 | 0 | name Bhinneka PD-1737C |
+
+Sifat:
+
+- idempoten (dijalankan ulang tidak menambah duplikat);
+- **tidak menimpa** daya non-zero milik operator;
+- hanya mengisi kolom yang masih 0/kosong;
+- curring hanya diisi untuk DTF dan hanya bila varian H2/H4/H5 terbaca;
+- pencocokan nama toleran token (mis. `ESPON F7270`, `PD1737`, `512I`);
+- migrasi **dilewati saat unit test** (`app()->runningUnitTests()`) supaya data
+  referensi tidak mengotori fixture `RefreshDatabase`. Perilakunya diuji
+  langsung lewat `ReferensiDayaMesinTest`.
+
+**Semua angka adalah riset web publik, bukan nameplate fisik dan bukan meter
+kWh.** Operator wajib memverifikasi.
+
+## Produk yang jam printing-nya masih 0
+
+`TarifListrikDivisiController::produkBelumJam()` menampilkan maksimal 20 produk
+aktif yang `printing_jam_per_unit <= 0`. Tanpa jam per unit, berapa pun watt dan
+tarif yang diisi, `hpp_printing` tetap Rp 0. Ini menjelaskan keluhan "kWh mesin
+belum berpengaruh ke HPP".
+
+## Log Aplikasi (bukan Log Aktivitas)
+
+Halaman `/log-aplikasi` (`LogAplikasiController`) membaca ekor
+`storage/logs/laravel.log` / `laravel-YYYY-MM-DD.log`:
+
+- baca-saja, hanya 2 MB terakhir, maksimal 1000 baris;
+- filter tingkat + pencarian teks + ringkasan per tingkat;
+- whitelist nama berkas (menolak `../.env`);
+- akses menu 60 (Audit/Owner), Administrator selalu lolos, role lain 403.
+
+Ini terpisah dari Log Aktivitas (audit trail database) yang sudah ada.
+
+## Validasi sesi ini
+
+- `PrintingCurringHppTest` + `ReferensiDayaMesinTest` + `LogAplikasiTest`:
+  14 tes, 95 asersi, PASS.
+- Regresi `FormatAngkaTest`, `DivisiOtomatisTest`, `DivisiTabBadgeTest`,
+  `KasClosingPerDivisiTest`, `MonitoringCetakTest`: 31 tes, 129 asersi, PASS.
+- Smoke seluruh route GET: `checked=139`, 0 HTTP 500, 3 known 404.
+- Full suite DB sintetis: `1690 passed`, `116 skipped`, `0 failed`,
+  `7905 assertions` (405 dtk).
+- `php -l` + `git diff --check` PASS.
+- Full suite dan CI dicatat di laporan chat akhir dan harus cocok dengan HEAD
+  yang di-commit.

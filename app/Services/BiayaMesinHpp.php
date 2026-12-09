@@ -15,6 +15,57 @@ namespace App\Services;
  */
 class BiayaMesinHpp
 {
+    /**
+     * Curring hanya dimiliki Rhinotec DTF / Rhino DTF. Mesin lain tidak
+     * boleh punya komponen curring walau kolom `curring_*` terisi, supaya
+     * HPP tidak dobel dan halaman tarif tidak menampilkan kolom yang
+     * tidak relevan.
+     */
+    public static function adalahDtf(?object $mesin): bool
+    {
+        if ($mesin === null) {
+            return false;
+        }
+
+        $teks = strtoupper(trim((string) ($mesin->nama_mesin ?? '') . ' ' . (string) ($mesin->tipe_mesin ?? '')));
+
+        return str_contains($teks, 'DTF') || str_contains($teks, 'RHINOTEC') || str_contains($teks, 'RHINO');
+    }
+
+    /**
+     * Daya printing efektif: kolom printing menang bila diisi, kalau 0
+     * pakai daya umum mesin (`daya_watt`). Tidak pernah dijumlahkan.
+     */
+    public static function dayaPrintingEfektif(?object $mesin): float
+    {
+        $printing = (float) ($mesin->printing_daya_watt ?? 0);
+
+        return $printing > 0 ? $printing : max(0, (float) ($mesin->daya_watt ?? 0));
+    }
+
+    public static function faktorPrintingEfektif(?object $mesin): float
+    {
+        $printing = (float) ($mesin->printing_daya_watt ?? 0);
+        $faktor = $printing > 0
+            ? (float) ($mesin->printing_faktor_beban_persen ?? 100)
+            : (float) ($mesin->faktor_beban_persen ?? 100);
+
+        return max(0, min(100, $faktor));
+    }
+
+    /** Daya curring efektif; 0 untuk mesin non-DTF. */
+    public static function dayaCurringEfektif(?object $mesin): float
+    {
+        return self::adalahDtf($mesin) ? max(0, (float) ($mesin->curring_daya_watt ?? 0)) : 0.0;
+    }
+
+    public static function faktorCurringEfektif(?object $mesin): float
+    {
+        return self::adalahDtf($mesin)
+            ? max(0, min(100, (float) ($mesin->curring_faktor_beban_persen ?? 100)))
+            : 0.0;
+    }
+
     public static function kwhPerJam(float $watt, float $faktorPersen = 100): float
     {
         $watt = max(0, $watt);
@@ -55,10 +106,10 @@ class BiayaMesinHpp
         $printingJamPerUnit = max(0, (float) ($produk->printing_jam_per_unit ?? 0));
         $curringJamPerUnit = max(0, (float) ($produk->curring_jam_per_unit ?? 0));
 
-        $printingWatt = max(0, (float) ($mesin->printing_daya_watt ?? 0));
-        $curringWatt = max(0, (float) ($mesin->curring_daya_watt ?? 0));
-        $printingFaktor = max(0, min(100, (float) ($mesin->printing_faktor_beban_persen ?? 100)));
-        $curringFaktor = max(0, min(100, (float) ($mesin->curring_faktor_beban_persen ?? 100)));
+        $printingWatt = self::dayaPrintingEfektif($mesin);
+        $curringWatt = self::dayaCurringEfektif($mesin);
+        $printingFaktor = self::faktorPrintingEfektif($mesin);
+        $curringFaktor = self::faktorCurringEfektif($mesin);
 
         $printingRpPerJam = self::rpPerJam($printingWatt, $printingFaktor, $tarifKwh);
         $curringRpPerJam = self::rpPerJam($curringWatt, $curringFaktor, $tarifKwh);

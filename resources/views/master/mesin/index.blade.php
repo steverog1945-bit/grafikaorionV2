@@ -132,6 +132,14 @@
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     <div>
+                        <label class="block text-xs font-medium text-slate-700 mb-1.5">Daya Mesin (W)</label>
+                        <input type="number" name="daya_watt" min="0" max="1000000" step="1" value="{{ $m->daya_watt ?? 0 }}">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-700 mb-1.5">Faktor Beban Mesin %</label>
+                        <input type="number" name="faktor_beban_persen" min="0" max="100" step="0.01" value="{{ $m->faktor_beban_persen ?? 100 }}">
+                    </div>
+                    <div>
                         <label class="block text-xs font-medium text-slate-700 mb-1.5">Printing Watt</label>
                         <input type="number" name="printing_daya_watt" min="0" max="1000000" step="1" value="{{ $m->printing_daya_watt ?? 0 }}">
                     </div>
@@ -185,6 +193,12 @@
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <x-form.group label="Daya Mesin (W)" dalam>
+                <x-form.input type="number" name="daya_watt" min="0" max="1000000" step="1" value="0" />
+            </x-form.group>
+            <x-form.group label="Faktor Beban Mesin %" dalam>
+                <x-form.input type="number" name="faktor_beban_persen" min="0" max="100" step="0.01" value="100" />
+            </x-form.group>
             <x-form.group label="Printing Watt" dalam>
                 <x-form.input type="number" name="printing_daya_watt" min="0" max="1000000" step="1" value="0" />
             </x-form.group>
