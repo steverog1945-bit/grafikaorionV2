@@ -843,3 +843,39 @@ struktur + status + pemetaan `@selected` + label + `→`, `name`/`id`/`form`
 utuh; simpan memindahkan/melepas titik. Full suite sintetis:
 **1711 passed, 116 skipped, 0 failed, 8080 assertions** (373 dtk).
 `npm run build` PASS. `git diff --check` PASS.
+
+### Penyempurnaan kontras & tap target (10 Des 2026, lanjutan)
+
+- Filter chip: `min-height` paksa 44px + kontras `text-slate-800`; penghitung
+  tidak memakai `opacity`, agar teks kecil tetap WCAG AA. Tombol
+  **Simpan Pemetaan** tidak memakai varian `x-button` oranye (putih di atasnya
+  ~2,6:1) melainkan tombol aksi `bg-indigo-600 text-white hover:bg-indigo-700`
+  (~6,1:1); icon dekoratif `aria-hidden`.
+- Field pencarian & dropdown `min-height` paksa 44px + border `slate-400`;
+  fokus `focus:border-indigo-500` + `focus-ring`. Label field terlihat.
+- Kontras `text-slate-400` di area pemetaan dinaikkan `text-slate-500`;
+  `text-amber-600` di area ini jadi `text-amber-700`; placeholder
+  **Belum dipetakan** tidak memakai em dash; pill `Divisi`/`Pendukung`,
+  `Daya belum diisi`, `DTF`, status `Terhubung`/`Belum dipetakan` pakai warna
+  ter-render yang lolos pemeriksaan.
+- `$totalTerhubung` dihitung hanya bila id titik masih ada di `$titik`
+  (referensi yatim tidak dihitung "Sudah dipetakan").
+- Skill diaktifkan: `impeccable`, `antislop`, `antislop-ui`, `antislop-human`,
+  `antislop-layoutmobile`, `web-design-guidelines`; detektor mekanis
+  impeccable bersih. Subagen **BLOCKED** (batas penggunaan gratis); inventaris
+  komponen ditelusuri manual. Antislop mode diambil **during (session
+  override)** karena pemilik meminta memakai skill dan perbaikan langsung.
+
+**Verifikasi rendered (DOM, data sintetis, halaman preview lokal):** PASS
+desktop & mobile container: no horizontal overflow di dalam kartu; no clipping;
+semua target interaktif >=44x44 CSS px; kontras teks WCAG AA (light & dark);
+rendered `name`, `id`, `value`, `form action`, `@selected`, field `mesin_titik`
+tidak berubah. **Screenshot PNG** diambil lewat browser ke berkas, tetapi
+**tidak bisa dilihat/diverifikasi model ini karena tidak ada input gambar**;
+klaim "sudah diperiksa visual screenshot" tidak dibuat. Browser memakai
+renderer halaman nyata dengan data sintetis, **bukan** DB produksi `oriondb`.
+
+**Validasi:** `PemetaanMesinTitikListrikTest` + `GabungMesinDuplikatTest` +
+`AuditTarifListrikTest` PASS sebelum full suite; `npm run build` PASS;
+impeccable `detect` PASS; `git diff --check` PASS. Full suite sintetis:
+**1711 passed, 116 skipped, 0 failed, 8080 assertions** (370 dtk).

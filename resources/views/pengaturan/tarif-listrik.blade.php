@@ -246,7 +246,11 @@
         @else
             @php
                 $totalMesin = $baris->count();
-                $totalTerhubung = $baris->filter(fn ($b) => (int) $b->titik_listrik_id > 0)->count();
+                $totalTerhubung = $baris->filter(function ($b) use ($titik) {
+                    $idTitik = (int) $b->titik_listrik_id;
+
+                    return $idTitik > 0 && $titik->firstWhere('id', $idTitik);
+                })->count();
             @endphp
 
             <div id="kartu-pemetaan-mesin">
@@ -256,21 +260,21 @@
                     {{-- Toolbar: cari + filter status --}}
                     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div class="relative w-full sm:max-w-xs min-w-0">
-                            <i class="fas fa-search pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400"></i>
+                            <i class="fas fa-search pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-500"></i>
                             <input type="search" id="pemetaan-mesin-cari"
                                 placeholder="Cari nama mesin, tipe..."
                                 autocomplete="off"
                                 aria-label="Cari mesin"
-                                class="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 min-h-[44px] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20" />
+                                class="w-full rounded-lg border border-slate-400 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 !min-h-[44px] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30" />
                         </div>
 
                         <div class="inline-flex flex-wrap rounded-lg border border-slate-200 bg-slate-50 p-1" role="group" aria-label="Filter status pemetaan">
                             <button type="button" data-pemetaan-filter="semua"
-                                class="rounded-md px-3 py-1.5 text-xs font-medium bg-indigo-600 text-white shadow-sm">Semua <span class="opacity-80">({{ $totalMesin }})</span></button>
+                                class="rounded-md px-3 py-1.5 !min-h-[44px] text-xs font-medium bg-indigo-600 text-white shadow-sm">Semua <span>({{ $totalMesin }})</span></button>
                             <button type="button" data-pemetaan-filter="belum"
-                                class="rounded-md px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-white">Belum dipetakan <span class="opacity-70">({{ $totalMesin - $totalTerhubung }})</span></button>
+                                class="rounded-md px-3 py-1.5 !min-h-[44px] text-xs font-medium text-slate-800 hover:bg-white">Belum dipetakan <span>({{ $totalMesin - $totalTerhubung }})</span></button>
                             <button type="button" data-pemetaan-filter="sudah"
-                                class="rounded-md px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-white">Sudah dipetakan <span class="opacity-70">({{ $totalTerhubung }})</span></button>
+                                class="rounded-md px-3 py-1.5 !min-h-[44px] text-xs font-medium text-slate-800 hover:bg-white">Sudah dipetakan <span>({{ $totalTerhubung }})</span></button>
                         </div>
                     </div>
 
@@ -278,7 +282,7 @@
                         <p id="pemetaan-jumlah" aria-live="polite">
                             {{ $totalMesin }} dari {{ $totalMesin }} mesin ditampilkan · {{ $totalMesin - $totalTerhubung }} belum dipetakan
                         </p>
-                        <p class="text-[11px] text-slate-400">Kosongkan = tidak dihitung listrik. Satu mesin hanya dipetakan ke satu titik; satu titik bisa dipakai banyak mesin.</p>
+                        <p class="text-[11px] text-slate-500">Kosongkan = tidak dihitung listrik. Satu mesin hanya dipetakan ke satu titik; satu titik bisa dipakai banyak mesin.</p>
                     </div>
 
                     <div class="overflow-hidden rounded-2xl border border-slate-200 divide-y divide-slate-100 bg-white">
@@ -309,27 +313,27 @@
                                             @endif
 
                                             <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium
-                                                {{ $b->tampil_divisi ? 'bg-slate-100 text-slate-600' : 'bg-slate-50 text-slate-400' }}">
+                                                {{ $b->tampil_divisi ? 'bg-slate-100 text-slate-600' : 'bg-slate-100 text-slate-500' }}">
                                                 {{ $b->tampil_divisi ? 'Divisi' : 'Pendukung' }}
                                             </span>
 
                                             @if (! $b->punya_daya)
-                                                <span class="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-600">Daya belum diisi</span>
+                                                <span class="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">Daya belum diisi</span>
                                             @endif
                                         </div>
 
                                         <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 break-words">
                                             <span>
-                                                <span class="text-slate-400">Tipe:</span>
+                                                <span>Tipe:</span>
                                                 {{ $b->tipe_mesin !== '' ? $b->tipe_mesin : 'tanpa tipe' }}
                                             </span>
                                             <span>
-                                                <span class="text-slate-400">Printing:</span>
+                                                <span>Printing:</span>
                                                 {{ angka($b->printing_daya_watt, 0) }} W
                                             </span>
                                             @if ($b->adalah_dtf)
                                                 <span>
-                                                    <span class="text-slate-400">Curring:</span>
+                                                    <span>Curring:</span>
                                                     {{ angka($b->curring_daya_watt, 0) }} W
                                                 </span>
                                             @endif
@@ -343,9 +347,9 @@
                                             Titik listrik (meteran)
                                         </label>
                                         <select name="mesin_titik[{{ $b->id_mesin }}]" id="mesin-titik-{{ $b->id_mesin }}"
-                                            class="w-full rounded-lg border border-slate-300 bg-white py-2 px-3 pr-8 text-sm text-slate-900 shadow-sm min-h-[44px] cursor-pointer
-                                                focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20">
-                                            <option value="">— Belum dipetakan —</option>
+                                            class="w-full rounded-lg border border-slate-400 bg-white py-2 px-3 pr-8 text-sm text-slate-900 shadow-sm !min-h-[44px] cursor-pointer
+                                                focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30">
+                                            <option value="">Belum dipetakan</option>
                                             @foreach ($titik as $t)
                                                 <option value="{{ $t->id }}" @selected($idTerpilih === $t->id)>
                                                     {{ $t->nama }}
@@ -353,7 +357,7 @@
                                             @endforeach
                                         </select>
                                         <p class="pemetaan-titik-nama mt-1.5 text-[11px] break-words
-                                            {{ $terhubung ? 'text-slate-500' : 'text-amber-600' }}">
+                                            {{ $terhubung ? 'text-slate-500' : 'text-amber-700' }}">
                                             {{ $terhubung ? '→ ' . ($titikTerpilih->nama ?? '') : 'Tidak dihitung listrik' }}
                                         </p>
                                     </div>
@@ -365,7 +369,7 @@
                     {{-- Empty filtered state --}}
                     <div id="pemetaan-kosong-filter" class="hidden rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-5 text-center">
                         <p class="text-sm font-medium text-slate-600">Tidak ada mesin yang cocok.</p>
-                        <p class="mt-1 text-xs text-slate-400">Ubah kata kunci atau filter status.</p>
+                        <p class="mt-1 text-xs text-slate-500">Ubah kata kunci atau filter status.</p>
                     </div>
 
                     {{-- Aksi simpan --}}
@@ -373,7 +377,12 @@
                         <p class="text-[12px] text-slate-500">
                             Kosongkan titik bila mesin tidak dihitung listrik. Perubahan semua mesin disimpan sekaligus.
                         </p>
-                        <x-button type="submit" class="!px-6 min-h-[44px]">Simpan Pemetaan</x-button>
+                        <button type="submit"
+                            class="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 !min-h-[44px] text-[13px] font-semibold text-white shadow-sm
+                                hover:bg-indigo-700 active:scale-[0.97] transition-colors transition-transform focus-visible:ring-2 focus-visible:ring-indigo-500/30">
+                            <i class="fas fa-save" aria-hidden="true"></i>
+                            Simpan Pemetaan
+                        </button>
                     </div>
                 </form>
             </div>
@@ -415,7 +424,7 @@
                         if (titikNama) {
                             titikNama.textContent = terhubung ? '→ ' + namaTitik(select) : 'Tidak dihitung listrik';
                             titikNama.classList.toggle('text-slate-500', terhubung);
-                            titikNama.classList.toggle('text-amber-600', !terhubung);
+                            titikNama.classList.toggle('text-amber-700', !terhubung);
                         }
                     }
 
@@ -466,7 +475,7 @@
                                 c.classList.toggle('bg-indigo-600', aktif);
                                 c.classList.toggle('text-white', aktif);
                                 c.classList.toggle('shadow-sm', aktif);
-                                c.classList.toggle('text-slate-600', !aktif);
+                                c.classList.toggle('text-slate-800', !aktif);
                                 c.classList.toggle('hover:bg-white', !aktif);
                             });
                             saring();
