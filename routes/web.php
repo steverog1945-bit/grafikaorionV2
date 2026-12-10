@@ -1017,6 +1017,11 @@ Route::match(['post', 'patch'], '/pembelian-bahan/pelunasan/{id}', [PembelianBah
         [TarifListrikDivisiController::class, 'impor'])
         ->name('tarif-listrik.impor');
 
+    // Gabungkan dua baris mesin yang sebenarnya satu mesin fisik.
+    Route::post('/pengaturan-tarif-listrik/mesin/gabung',
+        [TarifListrikDivisiController::class, 'gabungMesin'])
+        ->name('tarif-listrik.mesin.gabung');
+
     Route::middleware('hanya.admin')->prefix('pengaturan-aplikasi/tema')->name('pengaturan-aplikasi.tema.')->group(function () {
         Route::get('/', [BrandThemeController::class, 'index'])->name('index');
         Route::post('/', [BrandThemeController::class, 'update'])->name('update');

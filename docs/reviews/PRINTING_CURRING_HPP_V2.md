@@ -719,3 +719,89 @@ Full suite sintetis setelah perbaikan (`DB_PORT=3307`,
 `percetakan_erp_audit_fix_testing`, bukan `oriondb`): **1705 passed, 116
 skipped, 0 failed, 8028 assertions** (396 dtk). `php -l` dan `git diff --check`
 PASS. Tidak ada merge/deploy dan tidak ada akses produksi.
+
+---
+
+## 10 Des 2026 - duplikat mesin di tarif listrik + perapian tampilan
+
+### Kenapa ada dua nama mesin di halaman tarif
+
+Halaman `/pengaturan-tarif-listrik` **tidak membuat mesin**. Daftar pemetaan dan
+daftar tarif per divisi membaca apa adanya baris `mesin` dari Master Mesin
+(`Mesin::orderBy('nama_mesin')`). Bila satu mesin fisik tercatat dua kali - satu
+baris memakai nama merek, satu baris memakai nama model - keduanya muncul
+sebagai dua baris terpisah dengan daya dan tarif masing-masing.
+
+Penyebabnya data master, bukan logika halaman: penambahan mesin dari dua
+kesempatan berbeda (input manual awal vs. pencocokan nama model saat riset
+daya) menghasilkan dua baris untuk aset yang sama. `ReferensiDayaMesin` hanya
+melengkapi baris yang sudah ada dan tidak pernah membuat/menghapus mesin, jadi
+baris ganda tetap ganda.
+
+### Perbaikan: gabungkan mesin duplikat (operator, bukan hardcode)
+
+Kartu baru **Gabungkan Mesin Duplikat** = `POST /pengaturan-tarif-listrik/mesin/gabung`
+(`TarifListrikDivisiController::gabungMesin`). Operator memilih:
+
+- **mesin utama** (dipertahankan: nama, titik, tarif),
+- **baris duplikat** (dihapus setelah referensinya dipindah),
+- opsional: ambil **daya & faktor beban** dari baris duplikat (dipakai bila
+  angka watt yang benar ada di baris model).
+
+Yang dilakukan, semuanya dalam satu transaksi:
+
+| Tabel | Tindakan |
+|---|---|
+| `produk`, `jasa`, `bahan_baku`, `finishing` | `id_mesin` dipindah ke mesin utama |
+| `karyawan_mesin` | dipindah; baris yang sudah ada di mesin utama dibuang supaya tidak duplikat |
+| `pemakaian_tinta` | dipindah; bila bahan+dasar sudah ada di mesin utama, angka mesin utama dipertahankan dan baris duplikat dibuang |
+| `monitoring_mesins` | dipindah bila mesin utama belum punya; bila sudah punya, baris duplikat dilepas (`id_mesin` NULL) dan dilaporkan |
+| `mesin` | setelan kosong di mesin utama diisi dari duplikat; baris duplikat dihapus |
+
+Tidak ada nama mesin, merek, atau model di kode. Nama pada contoh di dokumen
+ini hanya penjelasan; aplikasi tidak mencocokkan teks apa pun. Setiap
+penggabungan dicatat `AuditLogger` (`merged`) berisi nama duplikat, mesin utama,
+dan jumlah referensi yang dipindah.
+
+### Perapian tampilan dan label isian
+
+Halaman ditulis ulang memakai baris `flex-wrap` (bukan grid 12 kolom padat)
+supaya nama mesin tidak terpotong satu huruf per baris pada layar sempit:
+
+- ringkasan biaya: 1 kolom di ponsel, 3 kolom di layar lebar;
+- tiap titik listrik menjadi kartu sendiri: nama + tarif efektif di atas,
+  isian di tengah, tombol "Simpan perubahan" / "Terapkan tarif" di kanan bawah;
+- label isian diperjelas beserta satuan dan hint:
+  - **Nama titik / meteran** - "Nama bebas, mis. Titik 1 - ruang produksi";
+  - **Tagihan / bulan (Rp)** - "Angka dari rekening/token";
+  - **Pemakaian (kWh)** - "Dari rekening. 0 = estimasi";
+  - **Periode** - format `YYYY-MM`;
+  - **Catatan (opsional)** - "Hanya keterangan, tidak memengaruhi hitungan";
+  - **Tarif default (Rp per kWh)** dan **Tarif mesin (Rp/kWh)**;
+  - overhead: **Nama biaya**, **Nominal / bulan (Rp)**, **Status HPP**;
+  - gabung mesin: **Mesin yang dipertahankan** dan **Mesin duplikat**;
+- pemetaan mesin menampilkan tipe + daya (dan curring untuk DTF) di kiri,
+  dropdown titik dengan lebar tetap di kanan;
+- tombol hapus overhead tetap memakai `formaction` (tanpa form bersarang);
+- ringkasan jumlah titik/biaya tetap dihitung dari data.
+
+### Bukti uji (sintetis)
+
+- `GabungMesinDuplikatTest` (4 tes): referensi produk/bahan/tinta/karyawan/
+  monitoring pindah, baris duplikat hilang, konflik `unique` tidak menghasilkan
+  baris ganda dan tidak menimpa angka mesin utama, opsi ambil daya dari baris
+  model bekerja, gabung ke diri sendiri ditolak, halaman menampilkan label baru.
+- `AuditTarifListrikTest` (6 tes) tetap PASS, termasuk larangan form bersarang
+  dan jumlah titik dinamis.
+- Total dua berkas: **10 tes / 65 asersi PASS** sebelum full suite dijalankan.
+
+### Full suite 10 Des 2026 (setelah gabung mesin)
+
+`DB_PORT=3307`, database `percetakan_erp_audit_fix_testing` (bukan
+`oriondb`): **1709 passed, 116 skipped, 0 failed, 8059 assertions**
+(380 dtk). `php -l` controller/route/tes PASS; `git diff --check` PASS.
+Duplikat yang **sudah telanjur ada** di database pemilik tidak dihapus
+otomatis oleh kode - operator memilih pasangan mesin di kartu
+"Gabungkan Mesin Duplikat" pada `/pengaturan-tarif-listrik`, karena hanya
+operator yang tahu dua baris itu benar-benar satu aset fisik. Kode tidak
+pernah mencocokkan nama merek/model.

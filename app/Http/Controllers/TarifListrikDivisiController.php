@@ -688,6 +688,219 @@ class TarifListrikDivisiController extends Controller
     }
 
     /**
+     * Gabungkan dua baris mesin yang sebenarnya satu mesin fisik (mis. satu
+     * baris memakai nama merek, satu baris memakai nama model).
+     *
+     * Semua referensi dipindahkan ke mesin utama, lalu baris duplikat dihapus.
+     * Ini operasi data yang diminta operator, bukan aturan bisnis: tidak ada
+     * nama mesin/merk yang dicocokkan otomatis di kode.
+     *
+     * @return \Illuminate\Http\RedirectResponse
+     */
+    public function gabungMesin(Request $request)
+    {
+        $data = $request->validate([
+            'id_mesin_utama' => 'required|integer',
+            'id_mesin_duplikat' => 'required|integer|different:id_mesin_utama',
+            'pakai_daya_duplikat' => 'nullable',
+        ], [
+            'id_mesin_duplikat.different' => 'Mesin utama dan mesin duplikat tidak boleh sama.',
+        ]);
+
+        $idUtama = (int) $data['id_mesin_utama'];
+        $idDuplikat = (int) $data['id_mesin_duplikat'];
+        $pakaiDayaDuplikat = filter_var($data['pakai_daya_duplikat'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+        $utama = DB::table('mesin')->where('id_mesin', $idUtama)->first();
+        $duplikat = DB::table('mesin')->where('id_mesin', $idDuplikat)->first();
+
+        if ($utama === null || $duplikat === null) {
+            return back()->with('error', 'Mesin yang dipilih tidak ditemukan.');
+        }
+
+        $dipindah = [];
+        $dilewati = [];
+        $catatan = [];
+
+        DB::transaction(function () use (
+            $idUtama,
+            $idDuplikat,
+            $utama,
+            $duplikat,
+            $pakaiDayaDuplikat,
+            &$dipindah,
+            &$dilewati,
+            &$catatan
+        ) {
+            // Referensi biasa: satu kolom id_mesin, tanpa unique constraint
+            // yang bisa bentrok. Setiap tabel dicek dulu supaya halaman ini
+            // tetap jalan pada database yang belum dimigrasi.
+            foreach (['produk', 'jasa', 'bahan_baku', 'finishing'] as $tabel) {
+                if (! Schema::hasTable($tabel) || ! Schema::hasColumn($tabel, 'id_mesin')) {
+                    continue;
+                }
+
+                $jumlah = DB::table($tabel)->where('id_mesin', $idDuplikat)->update(['id_mesin' => $idUtama]);
+                if ($jumlah > 0) {
+                    $dipindah[$tabel] = $jumlah;
+                }
+            }
+
+            // Pivot karyawan_mesin unik per (karyawan, mesin): baris yang sudah
+            // ada di mesin utama dibuang dulu supaya tidak duplikat.
+            if (Schema::hasTable('karyawan_mesin')) {
+                $karyawanUtama = DB::table('karyawan_mesin')
+                    ->where('id_mesin', $idUtama)
+                    ->pluck('id_karyawan')
+                    ->all();
+
+                if ($karyawanUtama !== []) {
+                    DB::table('karyawan_mesin')
+                        ->where('id_mesin', $idDuplikat)
+                        ->whereIn('id_karyawan', $karyawanUtama)
+                        ->delete();
+                }
+
+                $jumlah = DB::table('karyawan_mesin')->where('id_mesin', $idDuplikat)->update(['id_mesin' => $idUtama]);
+                if ($jumlah > 0) {
+                    $dipindah['karyawan_mesin'] = $jumlah;
+                }
+            }
+
+            // Pemakaian tinta unik per (mesin, bahan, dasar). Bila mesin utama
+            // sudah punya angka untuk bahan+dasar yang sama, angka mesin utama
+            // dipertahankan dan baris duplikat dibuang (tidak dijumlahkan).
+            if (Schema::hasTable('pemakaian_tinta')) {
+                $barisTinta = DB::table('pemakaian_tinta')->where('id_mesin', $idDuplikat)->get();
+                foreach ($barisTinta as $tinta) {
+                    $sudahAda = DB::table('pemakaian_tinta')
+                        ->where('id_mesin', $idUtama)
+                        ->where('id_bahan', $tinta->id_bahan)
+                        ->where('dasar', $tinta->dasar)
+                        ->exists();
+
+                    if ($sudahAda) {
+                        DB::table('pemakaian_tinta')->where('id', $tinta->id)->delete();
+                        $dilewati['pemakaian_tinta'] = ($dilewati['pemakaian_tinta'] ?? 0) + 1;
+                        continue;
+                    }
+
+                    DB::table('pemakaian_tinta')->where('id', $tinta->id)->update(['id_mesin' => $idUtama]);
+                    $dipindah['pemakaian_tinta'] = ($dipindah['pemakaian_tinta'] ?? 0) + 1;
+                }
+            }
+
+            // Monitoring cetak: kolom id_mesin unik. Bila mesin utama sudah
+            // punya baris monitoring, baris duplikat dilepas (id_mesin NULL)
+            // supaya konfigurasi agent tidak hilang tanpa jejak.
+            if (Schema::hasTable('monitoring_mesins')) {
+                $monitoringDuplikat = DB::table('monitoring_mesins')->where('id_mesin', $idDuplikat)->first();
+                if ($monitoringDuplikat !== null) {
+                    $utamaSudahPunya = DB::table('monitoring_mesins')->where('id_mesin', $idUtama)->exists();
+                    if ($utamaSudahPunya) {
+                        DB::table('monitoring_mesins')->where('id', $monitoringDuplikat->id)->update([
+                            'id_mesin' => null,
+                            'nama_mesin' => (string) $utama->nama_mesin,
+                        ]);
+                        $catatan[] = 'Baris monitoring cetak mesin duplikat dilepas (id mesin dikosongkan) karena mesin utama sudah punya konfigurasi.';
+                    } else {
+                        DB::table('monitoring_mesins')->where('id', $monitoringDuplikat->id)->update([
+                            'id_mesin' => $idUtama,
+                            'nama_mesin' => (string) $utama->nama_mesin,
+                        ]);
+                        $catatan[] = 'Konfigurasi monitoring cetak dipindahkan ke mesin utama.';
+                    }
+                }
+            }
+
+            // Setelan mesin utama: nilai yang masih kosong diisi dari duplikat.
+            // Daya/faktor bisa diambil penuh dari duplikat bila operator memilih
+            // (mis. nama merek yang benar, tetapi angka watt ada di baris model).
+            $perbarui = [];
+
+            foreach (['daya_watt', 'printing_daya_watt', 'curring_daya_watt'] as $kolom) {
+                if (! Schema::hasColumn('mesin', $kolom)) {
+                    continue;
+                }
+
+                $nilaiUtama = (float) ($utama->{$kolom} ?? 0);
+                $nilaiDuplikat = (float) ($duplikat->{$kolom} ?? 0);
+
+                if ($pakaiDayaDuplikat) {
+                    $perbarui[$kolom] = $nilaiDuplikat;
+                } elseif ($nilaiUtama <= 0 && $nilaiDuplikat > 0) {
+                    $perbarui[$kolom] = $nilaiDuplikat;
+                }
+            }
+
+            foreach (['faktor_beban_persen', 'printing_faktor_beban_persen', 'curring_faktor_beban_persen'] as $kolom) {
+                if (! Schema::hasColumn('mesin', $kolom)) {
+                    continue;
+                }
+
+                $nilaiUtama = (float) ($utama->{$kolom} ?? 0);
+                $nilaiDuplikat = (float) ($duplikat->{$kolom} ?? 0);
+
+                if ($pakaiDayaDuplikat) {
+                    // Faktor beban 0 bukan pilihan yang valid; pakai 100
+                    // sebagai netral bila baris sumber memang kosong.
+                    $perbarui[$kolom] = $nilaiDuplikat > 0 ? $nilaiDuplikat : 100;
+                } elseif ($nilaiUtama <= 0 && $nilaiDuplikat > 0) {
+                    $perbarui[$kolom] = $nilaiDuplikat;
+                }
+            }
+
+            if (Schema::hasColumn('mesin', 'titik_listrik_id') && (int) ($utama->titik_listrik_id ?? 0) === 0 && (int) ($duplikat->titik_listrik_id ?? 0) > 0) {
+                $perbarui['titik_listrik_id'] = (int) $duplikat->titik_listrik_id;
+            }
+
+            if (Schema::hasColumn('mesin', 'tarif_listrik_per_kwh') && (float) ($utama->tarif_listrik_per_kwh ?? 0) <= 0 && (float) ($duplikat->tarif_listrik_per_kwh ?? 0) > 0) {
+                $perbarui['tarif_listrik_per_kwh'] = (float) $duplikat->tarif_listrik_per_kwh;
+            }
+
+            if (trim((string) ($utama->tipe_mesin ?? '')) === '' && trim((string) ($duplikat->tipe_mesin ?? '')) !== '') {
+                $perbarui['tipe_mesin'] = trim((string) $duplikat->tipe_mesin);
+            }
+
+            if (Schema::hasColumn('mesin', 'tampil_divisi') && (bool) ($duplikat->tampil_divisi ?? false)) {
+                $perbarui['tampil_divisi'] = 1;
+            }
+
+            if ($perbarui !== []) {
+                DB::table('mesin')->where('id_mesin', $idUtama)->update($perbarui);
+            }
+
+            DB::table('mesin')->where('id_mesin', $idDuplikat)->delete();
+
+            AuditLogger::log(
+                'merged',
+                Mesin::class,
+                $idUtama,
+                ['nama_mesin' => (string) $duplikat->nama_mesin, 'id_mesin_dihapus' => $idDuplikat],
+                ['nama_mesin' => (string) $utama->nama_mesin, 'referensi_dipindah' => $dipindah],
+                'Mesin duplikat digabungkan: ' . $duplikat->nama_mesin . ' → ' . $utama->nama_mesin
+            );
+        });
+
+        $rincian = [];
+        foreach ($dipindah as $tabel => $jumlah) {
+            $rincian[] = $tabel . ': ' . $jumlah;
+        }
+
+        $pesan = 'Mesin "' . $duplikat->nama_mesin . '" digabungkan ke "' . $utama->nama_mesin . '".'
+            . ($rincian !== [] ? ' Referensi dipindah — ' . implode(', ', $rincian) . '.' : '');
+
+        if ($dilewati !== []) {
+            $catatan[] = 'Pemakaian tinta yang sudah ada di mesin utama dipertahankan; '
+                . array_sum($dilewati) . ' baris duplikat dibuang.';
+        }
+
+        $respon = back()->with('success', $pesan);
+
+        return $catatan === [] ? $respon : $respon->with('peringatan', implode(' ', $catatan));
+    }
+
+    /**
      * Produk aktif yang jam printing per unit-nya masih 0. Tanpa jam,
      * daya mesin tidak akan pernah menambah HPP walau watt sudah diisi.
      *
