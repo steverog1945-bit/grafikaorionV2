@@ -12,6 +12,9 @@
     @if (session('error'))
         <div class="bg-rose-50 text-rose-600 p-4 rounded-2xl mb-6 font-medium">{{ session('error') }}</div>
     @endif
+    @if (session('peringatan'))
+        <div class="bg-amber-50 text-amber-700 p-4 rounded-2xl mb-6 font-medium">{{ session('peringatan') }}</div>
+    @endif
     @if ($errors->any())
         <div class="bg-rose-50 text-rose-600 p-4 rounded-2xl mb-6 font-medium">
             <ul class="list-disc list-inside space-y-1">
@@ -30,21 +33,41 @@
 
     <div class="grid gap-3 sm:grid-cols-3 mb-6">
         <div class="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
-            <div class="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Listrik (3 titik)</div>
+            <div class="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Listrik ({{ $titik->count() }} titik)</div>
             <div class="mt-1 text-lg font-bold text-slate-800">{{ rupiah($ringkasanBiaya['total_listrik']) }}</div>
             <div class="text-[11px] text-slate-400">tagihan bulanan</div>
         </div>
         <div class="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
-            <div class="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Air + Gaji</div>
+            <div class="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Overhead Tetap ({{ $overheadAktif }} aktif)</div>
             <div class="mt-1 text-lg font-bold text-slate-800">{{ rupiah($ringkasanBiaya['total_overhead']) }}</div>
-            <div class="text-[11px] text-slate-400">biaya tetap bulanan</div>
+            <div class="text-[11px] text-slate-400">{{ $overhead->isEmpty() ? 'belum ada biaya tetap' : 'air, gaji, biaya tetap lain' }}</div>
         </div>
         <div class="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
             <div class="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Total Biaya Bulanan</div>
             <div class="mt-1 text-lg font-bold text-slate-800">{{ rupiah($ringkasanBiaya['total_bulanan']) }}</div>
-            <div class="text-[11px] text-slate-400">listrik + air + gaji</div>
+            <div class="text-[11px] text-slate-400">listrik + biaya tetap</div>
         </div>
     </div>
+
+    {{-- Impor data dari pemilik: titik, pemetaan mesin, dan overhead sekaligus.
+         Tidak membuat mesin baru; nama yang tidak dikenal dilaporkan. --}}
+    <x-card class="mb-6" title="Impor Data Tarif Listrik"
+        subtitle="Berkas JSON berisi titik listrik, pemetaan nama mesin ke titik, dan biaya overhead. Mesin baru tidak dibuat dari impor.">
+        <form method="POST" action="{{ route('tarif-listrik.impor') }}" enctype="multipart/form-data"
+            class="flex flex-wrap items-end gap-3">
+            @csrf
+            <div class="min-w-0 flex-1">
+                <label for="berkas-impor-tarif" class="block text-[11px] font-medium text-slate-400 uppercase tracking-widest mb-1.5">Berkas JSON</label>
+                <input type="file" name="berkas" id="berkas-impor-tarif" accept=".json,application/json"
+                    class="w-full text-sm text-slate-600" />
+            </div>
+            <x-button type="submit" class="!px-6"><i class="fas fa-file-import mr-1"></i> Impor</x-button>
+        </form>
+        <p class="text-[11px] text-slate-400 mt-3">
+            Contoh isi: <code>{"periode":"2026-11","titik":[{"nama":"Titik 1","tagihan_per_bulan":2174000,"kwh_per_bulan":1500}],
+            "mesin":{"Rhinotec DTF60":"Titik 1"},"overhead":[{"nama":"Air PAM","kategori":"air","nominal":335000,"aktif":true}],"terapkan_tarif":true}</code>
+        </p>
+    </x-card>
 
     <x-card class="mb-6" title="Titik Listrik (Tagihan Nyata)"
         subtitle="Tagihan rupiah tiap meteran, bukan tarif PLN umum. Tarif efektif = tagihan ÷ kWh. Tanpa kWh rekening, kWh diestimasi dari pemakaian mesin yang tercatat di transaksi bulan itu.">
@@ -230,6 +253,12 @@
         @else
             <form method="POST" action="{{ route('tarif-listrik.overhead.simpan') }}" class="space-y-3">
                 @csrf
+                <div class="hidden md:grid md:grid-cols-12 gap-3 pb-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+                    <div class="md:col-span-5">Nama biaya tetap</div>
+                    <div class="md:col-span-3">Nominal per bulan</div>
+                    <div class="md:col-span-3">Status HPP</div>
+                    <div class="md:col-span-1 text-right">Hapus</div>
+                </div>
                 @foreach ($overhead as $o)
                     <div class="grid gap-3 md:grid-cols-12 md:items-center py-2 border-b border-slate-100 last:border-0">
                         <div class="md:col-span-5">
@@ -248,14 +277,17 @@
                             </label>
                         </div>
                         <div class="md:col-span-1 flex items-center justify-end">
-                            <form method="POST" action="{{ route('tarif-listrik.overhead.hapus') }}"
-                                onsubmit="return confirm('Hapus baris biaya overhead ini?')">
-                                @csrf
-                                <input type="hidden" name="id" value="{{ $o->id }}">
-                                <button type="submit" class="h-9 w-9 rounded-lg text-rose-500 hover:bg-rose-50" title="Hapus">
-                                    <i class="fas fa-trash"></i>
-                                </button>
-                            </form>
+                            {{-- Tombol hapus memakai form simpan di atas (formaction),
+                                 bukan <form> bersarang: HTML tidak mengizinkan form di
+                                 dalam form sehingga tombol hapus tidak pernah mengirim. --}}
+                            <button type="submit"
+                                formaction="{{ route('tarif-listrik.overhead.hapus') }}"
+                                name="id" value="{{ $o->id }}"
+                                formnovalidate
+                                onclick="return confirm('Hapus baris biaya overhead ini?')"
+                                class="h-9 w-9 rounded-lg text-rose-500 hover:bg-rose-50" title="Hapus">
+                                <i class="fas fa-trash"></i>
+                            </button>
                         </div>
                     </div>
                 @endforeach

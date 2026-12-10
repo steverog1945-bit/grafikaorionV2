@@ -1,0 +1,39 @@
+{
+  "periode": "2026-11",
+  "titik": [
+    {
+      "nama": "Titik 1",
+      "tagihan_per_bulan": 2174000,
+      "kwh_per_bulan": 1500,
+      "catatan": "Pengda, Rhino DTF, Epson F7270, Century Star"
+    },
+    {
+      "nama": "Titik 2",
+      "tagihan_per_bulan": 1698645,
+      "kwh_per_bulan": 1175,
+      "catatan": "Epson S80670, Roland G540, Konica Minolta, Laminasi Roll A3, lainnya"
+    },
+    {
+      "nama": "Titik 3",
+      "tagihan_per_bulan": 500000,
+      "kwh_per_bulan": 321,
+      "catatan": "Flora Outdoor (listrik isi ulang)"
+    }
+  ],
+  "mesin": {
+    "Pengda": "Titik 1",
+    "Rhino DTF": "Titik 1",
+    "Epson F7270": "Titik 1",
+    "Century Star": "Titik 1",
+    "Epson S80670": "Titik 2",
+    "Roland G540": "Titik 2",
+    "Konica Minolta": "Titik 2",
+    "Laminasi Roll A3": "Titik 2",
+    "Flora Outdoor": "Titik 3"
+  },
+  "overhead": [
+    { "nama": "Air PAM", "kategori": "air", "nominal": 335000, "aktif": true },
+    { "nama": "Gaji Staf", "kategori": "gaji", "nominal": 11500000, "aktif": true }
+  ],
+  "terapkan_tarif": true
+}

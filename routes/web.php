@@ -1012,6 +1012,11 @@ Route::match(['post', 'patch'], '/pembelian-bahan/pelunasan/{id}', [PembelianBah
         [TarifListrikDivisiController::class, 'hapusOverhead'])
         ->name('tarif-listrik.overhead.hapus');
 
+    // Impor data milik pemilik (titik, pemetaan mesin, overhead) dari JSON.
+    Route::post('/pengaturan-tarif-listrik/impor',
+        [TarifListrikDivisiController::class, 'impor'])
+        ->name('tarif-listrik.impor');
+
     Route::middleware('hanya.admin')->prefix('pengaturan-aplikasi/tema')->name('pengaturan-aplikasi.tema.')->group(function () {
         Route::get('/', [BrandThemeController::class, 'index'])->name('index');
         Route::post('/', [BrandThemeController::class, 'update'])->name('update');

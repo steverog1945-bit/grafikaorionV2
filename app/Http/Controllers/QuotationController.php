@@ -275,6 +275,16 @@ class QuotationController extends Controller
                     // hpp_snapshot decimal(15,2).
                     DB::table('transaksi_detail')->where('id_detail', $idDetail)->update(['hpp_snapshot' => round($hppItemIni, 2)]);
                 }
+
+                // HPP listrik (printing + curring) + overhead tetap: jalur
+                // perhitungan yang sama dengan checkout kasir, supaya nota
+                // dari penawaran tidak berbeda dari nota yang diinput manual.
+                app(\App\Services\PenjualanCheckoutService::class)->simpanHppMesinBaris(
+                    (int) $idDetail,
+                    (int) $item->id_produk,
+                    (float) $item->qty
+                );
+
                 $totalHppSemua += $hppItemIni;
             }
 

@@ -622,3 +622,92 @@ Full suite DB sintetis: **1699 passed, 116 skipped, 0 failed, 7994 assertions**.
   memerlukan pemilik mengisi tagihan + kWh per titik, watt + faktor + jam per
   unit per mesin/produk, lalu membandingkan Laporan HPP bulan periode dengan
   rekening nyata di staging; hasilnya belum dapat diklaim di sini.
+
+---
+
+## Audit lanjutan 10 Des 2026 - tampilan, pembukuan, dan HPP nota
+
+Audit ulang diminta pemilik: "mulai dari tampilan yang tidak teratur sampai ke
+pembukuannya, juga penghitungan ke HPP sampai sempurna". Uji dibuat LEBIH DULU
+(`tests/Feature/AuditTarifListrikTest.php`, 5 tes, data sintetis), semuanya GAGAL
+sebelum perbaikan, lalu PASS sesudahnya.
+
+### Cacat yang terbukti (sebelum perbaikan)
+
+1. **Form bersarang di halaman tarif.** Tombol hapus overhead berada di dalam
+   `<form>` simpan overhead. HTML tidak mengizinkan form di dalam form, jadi
+   tombol hapus tidak pernah mengirim ke rute hapus (browser menutup form luar
+   lebih dulu). Uji memeriksa struktur HTML, bukan tampilan.
+2. **Label jumlah titik ditulis mati** "Listrik (3 titik)" walau data berisi 2
+   atau 4 titik; kartu ringkasan juga menulis "Air + Gaji" padahal kategorinya
+   bebas (air, gaji, lain-lain).
+3. **Edit nota tidak menghitung ulang HPP listrik.** `perbaruiBarisItemProduk()`
+   hanya menghitung ulang `hpp_overhead`; `hpp_printing`/`hpp_curring` tetap
+   memakai qty lama saat operator mengubah qty/produk pada koreksi nota.
+4. **Item "tetap" ikut ter-reprice.** Jalur `perbaruiItemProdukTanpaStok()`
+   (item yang isinya tidak berubah) memakai fungsi yang sama sehingga overhead
+   dihitung ulang dengan tarif hari ini - melanggar aturan "order lama tidak
+   dihitung ulang".
+5. **Nota dari penawaran tidak punya HPP listrik/overhead.**
+   `QuotationController::buatNota()` hanya menulis `hpp_snapshot`; produk yang
+   sama bisa punya HPP berbeda tergantung dibuat dari kasir atau dari penawaran.
+6. **Tidak ada jalur impor data pemilik.** Mengisi 3 titik + 9 mesin + 2
+   overhead harus manual satu per satu; tidak ada cara aman memasukkan angka
+   survey tanpa menyentuh kode.
+
+### Perbaikan
+
+- `PenjualanCheckoutService::simpanHppMesinBaris()` menjadi SATU jalur hitung +
+  simpan `hpp_printing`, `hpp_curring`, `hpp_overhead` per baris nota. Dipakai
+  order baru (`tulisItemProduk`), koreksi nota (`perbaruiBarisItemProduk`), dan
+  nota dari penawaran (`QuotationController::buatNota`). Tidak ada angka, nama
+  mesin, atau tarif di dalamnya.
+- `perbaruiBarisItemProduk(..., bool $hitungUlangHpp = true)`: item yang isinya
+  tidak berubah dipanggil dengan `false`, jadi HPP tersimpan dipertahankan.
+- View tarif: tombol hapus overhead memakai `formaction` pada form simpan
+  (tanpa form bersarang), jumlah titik/overhead dihitung dari data, header
+  kolom overhead ditambahkan, label generik "Overhead Tetap".
+- Audit trail: `simpanTitik()` mencatat nilai lama→baru (nama, tagihan, kWh,
+  periode); `simpanOverhead()` mencatat perubahan nama dan status aktif, bukan
+  hanya nominal. Perubahan tarif titik tetap tercatat lewat
+  `ListrikHpp::terapkanKeMesin()`.
+- Impor JSON `POST /pengaturan-tarif-listrik/impor` (menu 37): titik, pemetaan
+  nama mesin→titik, dan overhead. **Tidak membuat/menghapus mesin**; nama mesin
+  atau titik yang tidak dikenal dilaporkan di session `peringatan`. `terapkan_tarif`
+  opsional untuk menulis tarif titik ke mesin.
+
+### Pembukuan: mengapa listrik/overhead TIDAK dijurnal ulang
+
+- `AccountingService::postPenjualan()` sengaja hanya menjurnal HPP **bahan**
+  (Dr HPP 5000 / Cr Persediaan Bahan Baku). Listrik dan overhead tetap sudah
+  dicatat sebagai **beban tersendiri** saat dibayar (kas/beban usaha), jadi
+  menjurnalnya lagi sebagai HPP nota akan menggandakan beban di Laba Rugi.
+- Karena itu HPP total (bahan + listrik + overhead) hanya dipakai untuk
+  **laporan manajerial**: Laporan HPP & Margin, Dashboard Eksekutif, Analisis,
+  Job Costing, breakdown divisi. Ekspresinya satu: `App\Support\HppTotal`.
+- Konsekuensi yang harus dipahami operator: margin di laporan manajerial =
+  omzet - HPP penuh; laba di buku besar = omzet - HPP bahan - beban listrik/air/
+  gaji yang benar-benar dibayar. Selisihnya bukan bug, tetapi dua sudut pandang
+  yang berbeda dan tidak boleh dijumlahkan.
+
+### Data pemilik (tagihan nyata) - belum ditulis dari sesi ini
+
+Berkas `docs/reviews/assets/tarif-listrik-2026-11.json` berisi angka yang
+diberikan pemilik: 3 titik (2.174.000 / 1.698.645 / 500.000), kWh 1.500 / 1.175
+/ 321, Air PAM 335.000, dan Gaji Staf 11.500.000. Berkas ini **contoh untuk
+diimpor operator**, bukan seed: aplikasi tidak memuatnya otomatis, dan nama
+mesin di dalamnya harus dicocokkan dengan Master Mesin (nama yang tidak cocok
+dilewati + dilaporkan, tidak dibuatkan mesin baru).
+
+### Bukti uji
+
+- `AuditTarifListrikTest` 5 tes/23 asersi PASS (sebelum perbaikan: 5 FAIL):
+  struktur form + label dinamis; edit nota menghitung ulang printing/curring;
+  item tetap tidak ter-reprice; nota dari penawaran mengisi HPP listrik; impor
+  tidak membuat mesin dan melaporkan nama tak dikenal.
+- Regresi: `ListrikOverheadHppTest`, `HppSemuaSektorTest`, `QuotationTest`,
+  `KasSesiTest` (24 tes), `FinishingBahanTerpakaiTest`,
+  `KoreksiNotaDiskonTest`, `StatusTransitionTest`, `PenjualanSekaliJalanTest`,
+  `PenjualanSusulanModeTest`, `NotaKoreksiCetakTest` (40 tes) semuanya PASS.
+- Tetap NOT TESTED terhadap data lapangan: nilai kWh rekening nyata, nameplate
+  watt, jam per unit terukur, dan nama mesin di `oriondb` (dilarang diakses).

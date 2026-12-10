@@ -29,6 +29,9 @@ class TarifListrikDivisiController extends Controller
         $tarifTersimpan = self::tarifDefault();
         $tarifDefault = BiayaMesinHpp::tarifDefaultEfektif($tarifTersimpan);
         $siapSimpan = Schema::hasColumn('mesin', 'tarif_listrik_per_kwh');
+        $titik = $this->daftarTitik();
+        $overhead = $this->daftarOverhead();
+        $overheadAktif = $overhead->filter(fn ($o) => (bool) $o->aktif)->count();
 
         $baris = Mesin::orderBy('nama_mesin')->get()->map(function (Mesin $mesin) use ($tarifDefault) {
             $adalahDtf = BiayaMesinHpp::adalahDtf($mesin);
@@ -69,8 +72,9 @@ class TarifListrikDivisiController extends Controller
             'tarifTersimpan' => $tarifTersimpan,
             'siapSimpan' => $siapSimpan,
             'produkBelumJam' => $this->produkBelumJam(),
-            'titik' => $this->daftarTitik(),
+            'titik' => $titik,
             'overhead' => $this->daftarOverhead(),
+            'overheadAktif' => $overheadAktif,
             'ringkasanBiaya' => $this->ringkasanBiaya(),
         ]);
     }
@@ -173,6 +177,8 @@ class TarifListrikDivisiController extends Controller
                     continue;
                 }
 
+                $lama = DB::table('listrik_titik')->where('id', $id)->first();
+
                 $baru = [
                     'nama' => trim((string) $row['nama']),
                     'tagihan_per_bulan' => round(max(0, Angka::parse((string) ($row['tagihan_per_bulan'] ?? ''))), 2),
@@ -183,6 +189,37 @@ class TarifListrikDivisiController extends Controller
                 ];
 
                 DB::table('listrik_titik')->where('id', $id)->update($baru);
+
+                // Audit trail: perubahan tagihan/kWh titik mengubah tarif HPP
+                // semua mesin di titik itu, jadi harus terlacak siapa-kapan-nilai.
+                $sebelum = $lama ? [
+                    'nama' => (string) $lama->nama,
+                    'tagihan_per_bulan' => (float) $lama->tagihan_per_bulan,
+                    'kwh_per_bulan' => (float) $lama->kwh_per_bulan,
+                    'periode' => (string) $lama->periode,
+                ] : null;
+
+                if ($sebelum === null || $sebelum != [
+                    'nama' => $baru['nama'],
+                    'tagihan_per_bulan' => $baru['tagihan_per_bulan'],
+                    'kwh_per_bulan' => $baru['kwh_per_bulan'],
+                    'periode' => $baru['periode'],
+                ]) {
+                    AuditLogger::log(
+                        'updated',
+                        'listrik_titik',
+                        $id,
+                        $sebelum,
+                        [
+                            'nama' => $baru['nama'],
+                            'tagihan_per_bulan' => $baru['tagihan_per_bulan'],
+                            'kwh_per_bulan' => $baru['kwh_per_bulan'],
+                            'periode' => $baru['periode'],
+                        ],
+                        'Tagihan/kWh titik listrik diperbarui'
+                    );
+                }
+
                 $diubah++;
             }
         });
@@ -363,14 +400,19 @@ class TarifListrikDivisiController extends Controller
                     'updated_at' => now(),
                 ]);
 
-                if ($lama && abs((float) $lama->nominal - $nominal) >= 0.005) {
+                // Audit mencakup nama & status aktif, bukan hanya nominal:
+                // menonaktifkan/mengganti nama biaya juga mengubah tarif HPP.
+                $namaLama = trim((string) ($lama->nama ?? ''));
+                $namaBaru = trim((string) $row['nama']);
+                $aktifLama = (bool) ($lama->aktif ?? false);
+                if ($lama && (abs((float) $lama->nominal - $nominal) >= 0.005 || $namaLama !== $namaBaru || $aktifLama !== $aktif)) {
                     AuditLogger::log(
                         'updated',
                         'biaya_overhead_bulanan',
                         $id,
-                        ['nominal' => (float) $lama->nominal],
-                        ['nominal' => $nominal],
-                        'Biaya overhead bulanan diperbarui: ' . $lama->nama
+                        ['nama' => $namaLama, 'nominal' => (float) $lama->nominal, 'aktif' => $aktifLama],
+                        ['nama' => $namaBaru, 'nominal' => $nominal, 'aktif' => $aktif],
+                        'Biaya overhead bulanan diperbarui: ' . $namaLama
                     );
                 }
 
@@ -441,6 +483,208 @@ class TarifListrikDivisiController extends Controller
         );
 
         return back()->with('success', 'Biaya overhead bulanan dihapus.');
+    }
+
+    /**
+     * Impor data tarif listrik dari berkas JSON milik pemilik: titik listrik,
+     * pemetaan nama mesin → titik, dan biaya overhead bulanan.
+     *
+     * Aturan aman:
+     * - TIDAK membuat/menghapus mesin. Nama mesin yang tidak dikenal hanya
+     *   dilaporkan sebagai peringatan supaya operator memetakannya manual.
+     * - Titik dicocokkan berdasarkan NAMA persis (bukan tebakan).
+     * - Angka yang masuk tetap data operator, bukan konstanta di kode.
+     */
+    public function impor(Request $request)
+    {
+        if (! Schema::hasTable('listrik_titik') || ! Schema::hasTable('biaya_overhead_bulanan')) {
+            return back()->with('error', 'Tabel titik listrik/overhead belum ada. Jalankan migrasi terlebih dahulu.');
+        }
+
+        $request->validate([
+            'berkas' => 'required|file|max:1024',
+        ], [
+            'berkas.required' => 'Pilih berkas JSON yang akan diimpor.',
+            'berkas.max' => 'Ukuran berkas maksimal 1 MB.',
+        ]);
+
+        $mentah = (string) file_get_contents($request->file('berkas')->getRealPath());
+        $isi = json_decode($mentah, true);
+
+        if (! is_array($isi)) {
+            return back()->with('error', 'Berkas bukan JSON yang valid.');
+        }
+
+        $periode = (string) ($isi['periode'] ?? '');
+        if ($periode !== '' && ! preg_match('/^\d{4}-\d{2}$/', $periode)) {
+            return back()->with('error', 'Format periode harus YYYY-MM, misalnya 2026-11.');
+        }
+
+        $daftarTitik = is_array($isi['titik'] ?? null) ? $isi['titik'] : [];
+        $petaMesin = is_array($isi['mesin'] ?? null) ? $isi['mesin'] : [];
+        $daftarOverhead = is_array($isi['overhead'] ?? null) ? $isi['overhead'] : [];
+        $terapkanTarif = filter_var($isi['terapkan_tarif'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+        if ($daftarTitik === [] && $petaMesin === [] && $daftarOverhead === []) {
+            return back()->with('error', 'Berkas tidak berisi data "titik", "mesin", atau "overhead".');
+        }
+
+        $idTitikPerNama = [];
+        $jumlahTitik = 0;
+        $jumlahOverhead = 0;
+        $mesinTidakDitemukan = [];
+        $titikTidakDitemukan = [];
+        $mesinDipetakan = 0;
+
+        DB::transaction(function () use (
+            $daftarTitik,
+            $petaMesin,
+            $daftarOverhead,
+            $periode,
+            $terapkanTarif,
+            &$idTitikPerNama,
+            &$jumlahTitik,
+            &$jumlahOverhead,
+            &$mesinTidakDitemukan,
+            &$titikTidakDitemukan,
+            &$mesinDipetakan
+        ) {
+            foreach ($daftarTitik as $t) {
+                $nama = trim((string) ($t['nama'] ?? ''));
+                if ($nama === '') {
+                    continue;
+                }
+
+                $nilai = [
+                    'tagihan_per_bulan' => round(max(0, (float) ($t['tagihan_per_bulan'] ?? 0)), 2),
+                    'kwh_per_bulan' => round(max(0, (float) ($t['kwh_per_bulan'] ?? 0)), 2),
+                    'periode' => $periode !== '' ? $periode : (string) ($t['periode'] ?? ''),
+                    'catatan' => trim((string) ($t['catatan'] ?? '')),
+                    'updated_at' => now(),
+                ];
+
+                $lama = DB::table('listrik_titik')->where('nama', $nama)->first();
+                if ($lama) {
+                    DB::table('listrik_titik')->where('id', (int) $lama->id)->update($nilai);
+                    $id = (int) $lama->id;
+                } else {
+                    $id = (int) DB::table('listrik_titik')->insertGetId($nilai + [
+                        'nama' => $nama,
+                        'created_at' => now(),
+                    ]);
+                }
+
+                $idTitikPerNama[$nama] = $id;
+                $jumlahTitik++;
+            }
+
+            // Nama titik yang sudah ada di database tetap bisa dipakai sebagai
+            // tujuan pemetaan walau tidak ikut di daftar "titik".
+            foreach (array_unique(array_map('strval', array_values($petaMesin))) as $namaTitik) {
+                if (isset($idTitikPerNama[$namaTitik])) {
+                    continue;
+                }
+                $ada = DB::table('listrik_titik')->where('nama', $namaTitik)->value('id');
+                if ($ada) {
+                    $idTitikPerNama[$namaTitik] = (int) $ada;
+                }
+            }
+
+            foreach ($petaMesin as $namaMesin => $namaTitik) {
+                $namaMesin = (string) $namaMesin;
+                $namaTitik = (string) $namaTitik;
+
+                $mesin = DB::table('mesin')->where('nama_mesin', $namaMesin)->first();
+                if (! $mesin) {
+                    $mesinTidakDitemukan[] = $namaMesin;
+                    continue;
+                }
+
+                if (! isset($idTitikPerNama[$namaTitik])) {
+                    $titikTidakDitemukan[] = $namaTitik;
+                    continue;
+                }
+
+                $idTitik = $idTitikPerNama[$namaTitik];
+                $lamaTitik = $mesin->titik_listrik_id ? (int) $mesin->titik_listrik_id : null;
+                if ($lamaTitik !== $idTitik) {
+                    DB::table('mesin')->where('id_mesin', (int) $mesin->id_mesin)->update(['titik_listrik_id' => $idTitik]);
+                    AuditLogger::log(
+                        'updated',
+                        Mesin::class,
+                        (int) $mesin->id_mesin,
+                        ['titik_listrik_id' => $lamaTitik],
+                        ['titik_listrik_id' => $idTitik],
+                        'Pemetaan titik listrik dari impor'
+                    );
+                }
+                $mesinDipetakan++;
+            }
+
+            foreach ($daftarOverhead as $o) {
+                $nama = trim((string) ($o['nama'] ?? ''));
+                if ($nama === '') {
+                    continue;
+                }
+
+                $nilai = [
+                    'kategori' => trim((string) ($o['kategori'] ?? 'lain')),
+                    'nominal' => round(max(0, (float) ($o['nominal'] ?? 0)), 2),
+                    'aktif' => filter_var($o['aktif'] ?? true, FILTER_VALIDATE_BOOLEAN),
+                    'updated_at' => now(),
+                ];
+
+                $lama = DB::table('biaya_overhead_bulanan')->where('nama', $nama)->first();
+                if ($lama) {
+                    DB::table('biaya_overhead_bulanan')->where('id', (int) $lama->id)->update($nilai);
+                } else {
+                    DB::table('biaya_overhead_bulanan')->insert($nilai + [
+                        'nama' => $nama,
+                        'catatan' => null,
+                        'created_at' => now(),
+                    ]);
+                }
+                $jumlahOverhead++;
+            }
+
+            // Tarif titik hanya ditulis ulang bila operator memintanya.
+            if ($terapkanTarif) {
+                foreach ($idTitikPerNama as $idTitik) {
+                    $titik = DB::table('listrik_titik')->where('id', $idTitik)->first();
+                    if ($titik) {
+                        ListrikHpp::terapkanKeMesin($titik);
+                    }
+                }
+            }
+
+            AuditLogger::log(
+                'created',
+                'listrik_titik',
+                null,
+                null,
+                [
+                    'titik' => $jumlahTitik,
+                    'overhead' => $jumlahOverhead,
+                    'mesin_dipetakan' => $mesinDipetakan,
+                ],
+                'Impor data tarif listrik'
+            );
+        });
+
+        $pesan = "Impor selesai: {$jumlahTitik} titik, {$jumlahOverhead} biaya overhead, {$mesinDipetakan} mesin dipetakan"
+            . ($terapkanTarif ? ', tarif titik diterapkan ke mesin.' : '.');
+
+        $peringatan = [];
+        if ($mesinTidakDitemukan !== []) {
+            $peringatan[] = 'Mesin tidak ditemukan (tidak dibuat otomatis): ' . implode(', ', array_unique($mesinTidakDitemukan));
+        }
+        if ($titikTidakDitemukan !== []) {
+            $peringatan[] = 'Titik tujuan tidak dikenal: ' . implode(', ', array_unique($titikTidakDitemukan));
+        }
+
+        $respon = back()->with('success', $pesan);
+
+        return $peringatan === [] ? $respon : $respon->with('peringatan', implode(' | ', $peringatan));
     }
 
     /**

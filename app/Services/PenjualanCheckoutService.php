@@ -589,8 +589,11 @@ class PenjualanCheckoutService
         $jumlah_order = $item['qty_input'];
         $komisiDesain = \App\Services\DesainKomisiService::hitung($item['id_desainer'], (float) $item['biaya_desain']);
 
+        // HPP listrik & overhead dihitung SEKALI di bawah (simpanHppMesinBaris)
+        // setelah BOM/finishing ditulis, jadi jalur update tidak perlu
+        // menghitungnya lebih dulu.
         $id_detail = $idDetailLama > 0
-            ? $this->perbaruiBarisItemProduk($item, $idDetailLama, $komisiDesain, $jumlah_order)
+            ? $this->perbaruiBarisItemProduk($item, $idDetailLama, $komisiDesain, $jumlah_order, false)
             : DB::table('transaksi_detail')->insertGetId([
                 'id_transaksi'     => $idTransaksi,
                 'id_produk'        => $item['id_produk'],
@@ -648,53 +651,12 @@ class PenjualanCheckoutService
         // BOM + tinta/toner mesin produk (lihat BomCalculationService::komponen).
         $hppItemIni = $this->pakaiBahanItem($item, $id_detail, $referensiKartu, $keteranganKartu, $jumlah_order);
 
-        // Biaya listrik printing + curring (ADDITIVE HPP). Tidak ditambahkan
-        // ke hpp_snapshot, subtotal, atau jurnal; komponen ini biaya proses
-        // mesin per unit + jam printing/curring. Baris lama/master nol = 0.
-        // Bila migration belum dijalankan, checkout tetap kompatibel.
-        $produkHpp = DB::table('produk')->where('id_produk', $item['id_produk'])->first();
-        $idMesinHpp = (int) ($produkHpp->id_mesin ?? 0);
-        $mesinHpp = $idMesinHpp > 0
-            ? DB::table('mesin')->where('id_mesin', $idMesinHpp)->first()
-            : null;
-        $tarifDefaultKwh = 0.0;
-        if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'tarif_listrik_per_kwh')) {
-            $tarifDefaultKwh = (float) (\App\Models\AppSetting::current()->tarif_listrik_per_kwh ?? 0);
-        }
-        // Tarif per divisi (mesin): tarif mesin kalau diisi, kalau tidak ikut
-        // tarif default. Schema guard menjaga checkout lama tetap jalan
-        // sebelum kolom tarif divisi dimigrasi.
-        $tarifKwh = \App\Services\BiayaMesinHpp::tarifEfektif($mesinHpp, $tarifDefaultKwh);
-        $biayaMesin = \App\Services\BiayaMesinHpp::hitungItem(
-            $produkHpp,
-            $mesinHpp,
-            (float) $jumlah_order,
-            $tarifKwh
-        );
-        if (
-            \Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_printing')
-            && \Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_curring')
-        ) {
-            DB::table('transaksi_detail')->where('id_detail', $id_detail)->update([
-                'hpp_printing' => $biayaMesin['hpp_printing'],
-                'hpp_curring' => $biayaMesin['hpp_curring'],
-            ]);
-        }
-
-        // Overhead tetap bulanan (air/gaji) per jam mesin. Tarif memakai
-        // realisasi bulan sebelumnya supaya harga nota tidak berubah-ubah
-        // mengikuti jam mesin bulan berjalan.
-        if (\Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_overhead')) {
-            $hppOverhead = $this->hppOverheadBaris(
-                $id_detail,
-                $produkHpp,
-                $mesinHpp,
-                (float) $jumlah_order
-            );
-            DB::table('transaksi_detail')->where('id_detail', $id_detail)->update([
-                'hpp_overhead' => $hppOverhead,
-            ]);
-        }
+        // Biaya listrik printing + curring dan overhead tetap bulanan
+        // (ADDITIVE HPP). Tidak ditambahkan ke hpp_snapshot, subtotal, atau
+        // jurnal; komponen ini biaya proses mesin per unit + jam
+        // printing/curring. Satu implementasi untuk order baru, koreksi nota,
+        // dan nota dari penawaran supaya ketiganya selalu sama.
+        $this->simpanHppMesinBaris($id_detail, (int) $item['id_produk'], (float) $jumlah_order);
 
         // HPP bahan finishing ditambahkan ke snapshot baris yang sama. Tanpa
         // ini HPP order ber-styrofoam hanya berisi FRONTLITE, padahal bahan
@@ -709,7 +671,12 @@ class PenjualanCheckoutService
         return [$id_detail, $hppItemIni];
     }
 
-    public function perbaruiBarisItemProduk(array $item, int $idDetail, array $komisiDesain, $jumlah_order): int
+    /**
+     * @param  bool  $hitungUlangHpp  false untuk item yang isinya TIDAK berubah
+     *        (koreksi nominal saja): HPP tersimpan dipertahankan supaya nota
+     *        lama tidak ikut tarif listrik/overhead hari ini.
+     */
+    public function perbaruiBarisItemProduk(array $item, int $idDetail, array $komisiDesain, $jumlah_order, bool $hitungUlangHpp = true): int
     {
         DB::table('transaksi_detail')->where('id_detail', $idDetail)->update([
             'id_produk'        => $item['id_produk'],
@@ -746,20 +713,66 @@ class PenjualanCheckoutService
         // pemanggil dengan isi validasi terbaru.
         DB::table('transaksi_detail_finishing')->where('id_detail', $idDetail)->delete();
 
-        // Qty bisa berubah saat koreksi nota: hitung ulang overhead supaya
-        // tidak memakai qty lama.
-        if (\Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_overhead')) {
-            $produk = DB::table('produk')->where('id_produk', $item['id_produk'])->first();
-            $mesin = $produk && (int) ($produk->id_mesin ?? 0) > 0
-                ? DB::table('mesin')->where('id_mesin', (int) $produk->id_mesin)->first()
-                : null;
-
-            DB::table('transaksi_detail')->where('id_detail', $idDetail)->update([
-                'hpp_overhead' => $this->hppOverheadBaris($idDetail, $produk, $mesin, (float) $jumlah_order),
-            ]);
+        // Qty/produk bisa berubah saat koreksi nota: HPP listrik (printing +
+        // curring) dan overhead ikut dihitung ulang dari qty baru. Item yang
+        // tidak berubah isinya tidak boleh dihitung ulang.
+        if ($hitungUlangHpp) {
+            $this->simpanHppMesinBaris($idDetail, (int) $item['id_produk'], (float) $jumlah_order);
         }
 
         return $idDetail;
+    }
+
+    /**
+     * Hitung + simpan HPP mesin satu baris nota: printing, curring, dan
+     * overhead tetap bulanan. Satu-satunya jalur perhitungan HPP mesin untuk
+     * order baru, koreksi nota, dan nota dari penawaran.
+     *
+     * Schema guard menjaga checkout tetap jalan sebelum migrasi kolom.
+     */
+    public function simpanHppMesinBaris(int $idDetail, int $idProduk, float $qty): void
+    {
+        $produk = $idProduk > 0
+            ? DB::table('produk')->where('id_produk', $idProduk)->first()
+            : null;
+        $idMesin = (int) ($produk->id_mesin ?? 0);
+        $mesin = $idMesin > 0
+            ? DB::table('mesin')->where('id_mesin', $idMesin)->first()
+            : null;
+
+        // Biaya listrik printing + curring (ADDITIVE HPP). Tidak ditambahkan
+        // ke hpp_snapshot, subtotal, atau jurnal; komponen ini biaya proses
+        // mesin per unit + jam printing/curring. Baris lama/master nol = 0.
+        if (
+            \Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_printing')
+            && \Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_curring')
+        ) {
+            $tarifDefaultKwh = 0.0;
+            if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'tarif_listrik_per_kwh')) {
+                $tarifDefaultKwh = (float) (\App\Models\AppSetting::current()->tarif_listrik_per_kwh ?? 0);
+            }
+            // Tarif per divisi (mesin): tarif mesin kalau diisi, kalau tidak
+            // ikut tarif default.
+            $biayaMesin = \App\Services\BiayaMesinHpp::hitungItem(
+                $produk,
+                $mesin,
+                $qty,
+                \App\Services\BiayaMesinHpp::tarifEfektif($mesin, $tarifDefaultKwh)
+            );
+            DB::table('transaksi_detail')->where('id_detail', $idDetail)->update([
+                'hpp_printing' => $biayaMesin['hpp_printing'],
+                'hpp_curring' => $biayaMesin['hpp_curring'],
+            ]);
+        }
+
+        // Overhead tetap bulanan (air/gaji) per jam mesin. Tarif memakai
+        // realisasi bulan sebelumnya supaya harga nota tidak berubah-ubah
+        // mengikuti jam mesin bulan berjalan.
+        if (\Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_overhead')) {
+            DB::table('transaksi_detail')->where('id_detail', $idDetail)->update([
+                'hpp_overhead' => $this->hppOverheadBaris($idDetail, $produk, $mesin, $qty),
+            ]);
+        }
     }
 
     /**

@@ -321,10 +321,10 @@ class PenjualanController extends Controller
      * status_spk & is_susulan SENGAJA tidak disentuh: status produksi item
      * tidak boleh berubah diam-diam karena operator mengoreksi nominalnya.
      */
-    private function perbaruiBarisItemProduk(array $item, int $idDetail, array $komisiDesain, $jumlah_order): int
+    private function perbaruiBarisItemProduk(array $item, int $idDetail, array $komisiDesain, $jumlah_order, bool $hitungUlangHpp = true): int
     {
         return app(\App\Services\PenjualanCheckoutService::class)->perbaruiBarisItemProduk(
-            $item, $idDetail, $komisiDesain, $jumlah_order
+            $item, $idDetail, $komisiDesain, $jumlah_order, $hitungUlangHpp
         );
     }
 
@@ -412,7 +412,10 @@ class PenjualanController extends Controller
     private function perbaruiItemProdukTanpaStok(array $item, int $idDetail): void
     {
         $komisiDesain = \App\Services\DesainKomisiService::hitung($item['id_desainer'], (float) $item['biaya_desain']);
-        $this->perbaruiBarisItemProduk($item, $idDetail, $komisiDesain, $item['qty_input']);
+        // Item ini isinya tidak berubah: nominal disegarkan, tetapi HPP mesin
+        // (listrik/overhead) yang sudah tersimpan dipertahankan supaya nota
+        // lama tidak memakai tarif hari ini.
+        $this->perbaruiBarisItemProduk($item, $idDetail, $komisiDesain, $item['qty_input'], false);
         $this->tulisFinishingItem($idDetail, $item['finishing_list'] ?? []);
     }
 
