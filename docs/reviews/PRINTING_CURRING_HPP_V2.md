@@ -714,3 +714,8 @@ dilewati + dilaporkan, tidak dibuatkan mesin baru).
   `PenjualanSusulanModeTest`, `NotaKoreksiCetakTest` (40 tes) semuanya PASS.
 - Tetap NOT TESTED terhadap data lapangan: nilai kWh rekening nyata, nameplate
   watt, jam per unit terukur, dan nama mesin di `oriondb` (dilarang diakses).
+
+Full suite sintetis setelah perbaikan (`DB_PORT=3307`,
+`percetakan_erp_audit_fix_testing`, bukan `oriondb`): **1705 passed, 116
+skipped, 0 failed, 8028 assertions** (396 dtk). `php -l` dan `git diff --check`
+PASS. Tidak ada merge/deploy dan tidak ada akses produksi.
