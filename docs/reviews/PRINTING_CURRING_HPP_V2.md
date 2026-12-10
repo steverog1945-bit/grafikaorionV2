@@ -629,7 +629,7 @@ Full suite DB sintetis: **1699 passed, 116 skipped, 0 failed, 7994 assertions**.
 
 Audit ulang diminta pemilik: "mulai dari tampilan yang tidak teratur sampai ke
 pembukuannya, juga penghitungan ke HPP sampai sempurna". Uji dibuat LEBIH DULU
-(`tests/Feature/AuditTarifListrikTest.php`, 5 tes, data sintetis), semuanya GAGAL
+(`tests/Feature/AuditTarifListrikTest.php`, 6 tes, data sintetis), semuanya GAGAL
 sebelum perbaikan, lalu PASS sesudahnya.
 
 ### Cacat yang terbukti (sebelum perbaikan)
@@ -701,10 +701,13 @@ dilewati + dilaporkan, tidak dibuatkan mesin baru).
 
 ### Bukti uji
 
-- `AuditTarifListrikTest` 5 tes/23 asersi PASS (sebelum perbaikan: 5 FAIL):
+- `AuditTarifListrikTest` 6 tes/34 asersi PASS (sebelum perbaikan: 5 FAIL):
   struktur form + label dinamis; edit nota menghitung ulang printing/curring;
   item tetap tidak ter-reprice; nota dari penawaran mengisi HPP listrik; impor
-  tidak membuat mesin dan melaporkan nama tak dikenal.
+  tidak membuat mesin dan melaporkan nama tak dikenal; **berkas
+  `assets/tarif-listrik-2026-11.json` diimpor ke DB sintetis menghasilkan 3
+  titik (Rp 1.449,33 / 1.445,66 / 1.557,63 per kWh), overhead aktif
+  Rp 11.835.000, dan 9 mesin terpetakan tanpa satu mesin baru**.
 - Regresi: `ListrikOverheadHppTest`, `HppSemuaSektorTest`, `QuotationTest`,
   `KasSesiTest` (24 tes), `FinishingBahanTerpakaiTest`,
   `KoreksiNotaDiskonTest`, `StatusTransitionTest`, `PenjualanSekaliJalanTest`,

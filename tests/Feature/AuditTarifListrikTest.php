@@ -357,4 +357,53 @@ class AuditTarifListrikTest extends TestCase
             'Nama mesin yang tidak ada harus dilaporkan, bukan dibuat otomatis.'
         );
     }
+
+    /**
+     * Berkas data pemilik (docs/reviews/assets/tarif-listrik-2026-11.json)
+     * diimpor apa adanya ke DB SINTETIS. Membuktikan angka survey benar-benar
+     * masuk lewat jalur operator (bukan konstanta kode) dan tarif titik
+     * dihitung dari tagihan/kWh, tanpa membuat mesin baru.
+     */
+    public function test_impor_berkas_data_pemilik_menghasilkan_tarif_titik(): void
+    {
+        foreach (['Pengda', 'Rhino DTF', 'Epson F7270', 'Century Star', 'Epson S80670', 'Roland G540', 'Konica Minolta', 'Laminasi Roll A3', 'Flora Outdoor'] as $nama) {
+            $this->mesin($nama);
+        }
+        $jumlahMesin = (int) DB::table('mesin')->count();
+
+        $berkas = new UploadedFile(
+            base_path('docs/reviews/assets/tarif-listrik-2026-11.json'),
+            'tarif-listrik-2026-11.json',
+            'application/json',
+            null,
+            true
+        );
+
+        $res = $this->post(route('tarif-listrik.impor'), ['berkas' => $berkas]);
+
+        $res->assertRedirect();
+        $res->assertSessionHas('success');
+        $res->assertSessionMissing('peringatan');
+
+        $this->assertSame($jumlahMesin, (int) DB::table('mesin')->count(), 'Impor tidak boleh membuat mesin baru.');
+        $this->assertSame(3, (int) DB::table('listrik_titik')->count());
+        $this->assertSame(2, (int) DB::table('biaya_overhead_bulanan')->count());
+        $this->assertSame(
+            11835000.0,
+            (float) DB::table('biaya_overhead_bulanan')->where('aktif', true)->sum('nominal'),
+            'Air PAM + Gaji Staf sesuai berkas pemilik.'
+        );
+
+        // Tarif efektif = tagihan / kWh rekening (dibulatkan 2 desimal).
+        $this->assertSame(1449.33, (float) DB::table('mesin')->where('nama_mesin', 'Pengda')->value('tarif_listrik_per_kwh'));
+        $this->assertSame(1445.66, (float) DB::table('mesin')->where('nama_mesin', 'Epson S80670')->value('tarif_listrik_per_kwh'));
+        $this->assertSame(1557.63, (float) DB::table('mesin')->where('nama_mesin', 'Flora Outdoor')->value('tarif_listrik_per_kwh'));
+
+        // Pemetaan memakai nama titik di berkas, tanpa membuat titik baru.
+        $idTitik3 = (int) DB::table('listrik_titik')->where('nama', 'Titik 3')->value('id');
+        $this->assertSame(
+            $idTitik3,
+            (int) DB::table('mesin')->where('nama_mesin', 'Flora Outdoor')->value('titik_listrik_id')
+        );
+    }
 }
