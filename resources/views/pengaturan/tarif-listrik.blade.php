@@ -238,46 +238,245 @@
 
     {{-- PEMETAAN MESIN -> TITIK --}}
     <x-card title="Pemetaan Mesin ke Titik Listrik"
-        subtitle="Pilih meteran tempat tiap mesin terpasang. Mesin tanpa titik tidak dihitung listrik. Daftar ini mengikuti Master Mesin — bila satu mesin fisik tercatat dua kali (nama merek dan nama model), gabungkan di kartu di bawah.">
+        subtitle="Pilih meteran tempat tiap mesin terpasang. Mesin tanpa titik tidak dihitung listrik. Satu titik bisa dipakai banyak mesin.">
         @if ($baris->isEmpty())
             <x-empty-state title="Belum ada mesin" description="Tambahkan mesin di Master Mesin untuk dipetakan ke titik listrik." />
         @elseif ($titik->isEmpty())
             <x-empty-state title="Belum ada titik listrik" description="Tambahkan titik listrik dulu di atas, lalu pilih untuk tiap mesin." />
         @else
-            <form method="POST" action="{{ route('tarif-listrik.mesin.simpan') }}" class="space-y-3">
-                @csrf
-                <div class="divide-y divide-slate-100">
-                    @foreach ($baris as $b)
-                        <div class="py-3 flex flex-col gap-3 sm:flex-row sm:items-center">
-                            <div class="flex-1 min-w-0">
-                                <div class="text-sm font-semibold text-slate-800 break-words">{{ $b->nama_mesin }}</div>
-                                <div class="mt-0.5 text-[11px] text-slate-400 break-words">
-                                    {{ $b->tipe_mesin !== '' ? $b->tipe_mesin : 'tanpa tipe' }}
-                                    &middot; daya {{ angka($b->printing_daya_watt, 0) }} W
-                                    @if ($b->adalah_dtf)
-                                        + curring {{ angka($b->curring_daya_watt, 0) }} W
-                                    @endif
+            @php
+                $totalMesin = $baris->count();
+                $totalTerhubung = $baris->filter(fn ($b) => (int) $b->titik_listrik_id > 0)->count();
+            @endphp
+
+            <div id="kartu-pemetaan-mesin">
+                <form method="POST" action="{{ route('tarif-listrik.mesin.simpan') }}" class="space-y-4">
+                    @csrf
+
+                    {{-- Toolbar: cari + filter status --}}
+                    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div class="relative w-full sm:max-w-xs min-w-0">
+                            <i class="fas fa-search pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400"></i>
+                            <input type="search" id="pemetaan-mesin-cari"
+                                placeholder="Cari nama mesin, tipe..."
+                                autocomplete="off"
+                                aria-label="Cari mesin"
+                                class="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 min-h-[44px] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20" />
+                        </div>
+
+                        <div class="inline-flex flex-wrap rounded-lg border border-slate-200 bg-slate-50 p-1" role="group" aria-label="Filter status pemetaan">
+                            <button type="button" data-pemetaan-filter="semua"
+                                class="rounded-md px-3 py-1.5 text-xs font-medium bg-indigo-600 text-white shadow-sm">Semua <span class="opacity-80">({{ $totalMesin }})</span></button>
+                            <button type="button" data-pemetaan-filter="belum"
+                                class="rounded-md px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-white">Belum dipetakan <span class="opacity-70">({{ $totalMesin - $totalTerhubung }})</span></button>
+                            <button type="button" data-pemetaan-filter="sudah"
+                                class="rounded-md px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-white">Sudah dipetakan <span class="opacity-70">({{ $totalTerhubung }})</span></button>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-[12px] text-slate-500">
+                        <p id="pemetaan-jumlah" aria-live="polite">
+                            {{ $totalMesin }} dari {{ $totalMesin }} mesin ditampilkan · {{ $totalMesin - $totalTerhubung }} belum dipetakan
+                        </p>
+                        <p class="text-[11px] text-slate-400">Kosongkan = tidak dihitung listrik. Satu mesin hanya dipetakan ke satu titik; satu titik bisa dipakai banyak mesin.</p>
+                    </div>
+
+                    <div class="overflow-hidden rounded-2xl border border-slate-200 divide-y divide-slate-100 bg-white">
+                        @foreach ($baris as $b)
+                            @php
+                                $idTerpilih = (int) old('mesin_titik.' . $b->id_mesin, $b->titik_listrik_id);
+                                $titikTerpilih = $idTerpilih > 0 ? $titik->firstWhere('id', $idTerpilih) : null;
+                                $terhubung = $idTerpilih > 0 && $titikTerpilih;
+                                $kataCari = strtolower(trim($b->nama_mesin . ' ' . $b->tipe_mesin));
+                            @endphp
+
+                            <div class="pemetaan-row p-3.5 sm:p-4 transition-colors hover:bg-slate-50/70"
+                                data-search="{{ $kataCari }}">
+
+                                <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                    {{-- Identitas mesin --}}
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="text-sm font-semibold text-slate-900 break-words">{{ $b->nama_mesin }}</span>
+
+                                            <span class="pemetaan-status inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold
+                                                {{ $terhubung ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700' }}">
+                                                <span class="pemetaan-status-text">{{ $terhubung ? 'Terhubung' : 'Belum dipetakan' }}</span>
+                                            </span>
+
+                                            @if ($b->adalah_dtf)
+                                                <span class="inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-600">DTF</span>
+                                            @endif
+
+                                            <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium
+                                                {{ $b->tampil_divisi ? 'bg-slate-100 text-slate-600' : 'bg-slate-50 text-slate-400' }}">
+                                                {{ $b->tampil_divisi ? 'Divisi' : 'Pendukung' }}
+                                            </span>
+
+                                            @if (! $b->punya_daya)
+                                                <span class="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-600">Daya belum diisi</span>
+                                            @endif
+                                        </div>
+
+                                        <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 break-words">
+                                            <span>
+                                                <span class="text-slate-400">Tipe:</span>
+                                                {{ $b->tipe_mesin !== '' ? $b->tipe_mesin : 'tanpa tipe' }}
+                                            </span>
+                                            <span>
+                                                <span class="text-slate-400">Printing:</span>
+                                                {{ angka($b->printing_daya_watt, 0) }} W
+                                            </span>
+                                            @if ($b->adalah_dtf)
+                                                <span>
+                                                    <span class="text-slate-400">Curring:</span>
+                                                    {{ angka($b->curring_daya_watt, 0) }} W
+                                                </span>
+                                            @endif
+                                        </div>
+                                    </div>
+
+                                    {{-- Pilih titik listrik --}}
+                                    <div class="w-full sm:w-72 shrink-0">
+                                        <label for="mesin-titik-{{ $b->id_mesin }}"
+                                            class="block text-[11px] font-medium text-slate-500 uppercase tracking-widest mb-1.5">
+                                            Titik listrik (meteran)
+                                        </label>
+                                        <select name="mesin_titik[{{ $b->id_mesin }}]" id="mesin-titik-{{ $b->id_mesin }}"
+                                            class="w-full rounded-lg border border-slate-300 bg-white py-2 px-3 pr-8 text-sm text-slate-900 shadow-sm min-h-[44px] cursor-pointer
+                                                focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20">
+                                            <option value="">— Belum dipetakan —</option>
+                                            @foreach ($titik as $t)
+                                                <option value="{{ $t->id }}" @selected($idTerpilih === $t->id)>
+                                                    {{ $t->nama }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                        <p class="pemetaan-titik-nama mt-1.5 text-[11px] break-words
+                                            {{ $terhubung ? 'text-slate-500' : 'text-amber-600' }}">
+                                            {{ $terhubung ? '→ ' . ($titikTerpilih->nama ?? '') : 'Tidak dihitung listrik' }}
+                                        </p>
+                                    </div>
                                 </div>
                             </div>
-                            <div class="shrink-0 w-full sm:w-72">
-                                <label for="mesin-titik-{{ $b->id_mesin }}" class="sr-only">Titik listrik untuk {{ $b->nama_mesin }}</label>
-                                <select name="mesin_titik[{{ $b->id_mesin }}]" id="mesin-titik-{{ $b->id_mesin }}"
-                                    class="w-full rounded-lg border-slate-200 text-sm">
-                                    <option value="">— Belum dipetakan —</option>
-                                    @foreach ($titik as $t)
-                                        <option value="{{ $t->id }}" @selected(((int) old('mesin_titik.' . $b->id_mesin, $b->titik_listrik_id)) === $t->id)>
-                                            {{ $t->nama }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-                <div class="pt-3 flex justify-end">
-                    <x-button type="submit" class="!px-6">Simpan Pemetaan</x-button>
-                </div>
-            </form>
+                        @endforeach
+                    </div>
+
+                    {{-- Empty filtered state --}}
+                    <div id="pemetaan-kosong-filter" class="hidden rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-5 text-center">
+                        <p class="text-sm font-medium text-slate-600">Tidak ada mesin yang cocok.</p>
+                        <p class="mt-1 text-xs text-slate-400">Ubah kata kunci atau filter status.</p>
+                    </div>
+
+                    {{-- Aksi simpan --}}
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+                        <p class="text-[12px] text-slate-500">
+                            Kosongkan titik bila mesin tidak dihitung listrik. Perubahan semua mesin disimpan sekaligus.
+                        </p>
+                        <x-button type="submit" class="!px-6 min-h-[44px]">Simpan Pemetaan</x-button>
+                    </div>
+                </form>
+            </div>
+
+            @push('scripts')
+            <script>
+                (function () {
+                    var kartu = document.getElementById('kartu-pemetaan-mesin');
+                    if (!kartu) return;
+
+                    var cari = document.getElementById('pemetaan-mesin-cari');
+                    var kosong = document.getElementById('pemetaan-kosong-filter');
+                    var hitung = document.getElementById('pemetaan-jumlah');
+                    var chips = kartu.querySelectorAll('[data-pemetaan-filter]');
+                    var rows = kartu.querySelectorAll('.pemetaan-row');
+                    var filterMode = 'semua';
+                    var total = rows.length;
+
+                    function namaTitik(select) {
+                        var opsi = select.options[select.selectedIndex];
+                        return opsi && opsi.value ? opsi.textContent.trim() : '';
+                    }
+
+                    function perbaruiBaris(row) {
+                        var select = row.querySelector('select[name^="mesin_titik"]');
+                        if (!select) return;
+                        var terhubung = select.value !== '';
+                        var pill = row.querySelector('.pemetaan-status');
+                        var pillText = row.querySelector('.pemetaan-status-text');
+                        var titikNama = row.querySelector('.pemetaan-titik-nama');
+
+                        if (pill) {
+                            pill.classList.toggle('bg-emerald-50', terhubung);
+                            pill.classList.toggle('text-emerald-700', terhubung);
+                            pill.classList.toggle('bg-amber-50', !terhubung);
+                            pill.classList.toggle('text-amber-700', !terhubung);
+                        }
+                        if (pillText) pillText.textContent = terhubung ? 'Terhubung' : 'Belum dipetakan';
+                        if (titikNama) {
+                            titikNama.textContent = terhubung ? '→ ' + namaTitik(select) : 'Tidak dihitung listrik';
+                            titikNama.classList.toggle('text-slate-500', terhubung);
+                            titikNama.classList.toggle('text-amber-600', !terhubung);
+                        }
+                    }
+
+                    function saring() {
+                        var kata = (cari && cari.value ? cari.value : '').toLowerCase().trim();
+                        var tampil = 0;
+                        var totalBelum = 0;
+
+                        rows.forEach(function (row) {
+                            var select = row.querySelector('select[name^="mesin_titik"]');
+                            var terhubung = select ? select.value !== '' : false;
+                            if (!terhubung) totalBelum++;
+
+                            var cocokKata = kata === '' || (row.getAttribute('data-search') || '').indexOf(kata) !== -1;
+                            var cocokStatus = filterMode === 'semua'
+                                || (filterMode === 'sudah' && terhubung)
+                                || (filterMode === 'belum' && !terhubung);
+                            var tampilkan = cocokKata && cocokStatus;
+
+                            row.classList.toggle('hidden', !tampilkan);
+                            if (tampilkan) tampil++;
+                        });
+
+                        if (hitung) {
+                            hitung.textContent = tampil + ' dari ' + total + ' mesin ditampilkan · ' + totalBelum + ' belum dipetakan';
+                        }
+                        if (kosong) kosong.classList.toggle('hidden', tampil !== 0);
+                    }
+
+                    rows.forEach(perbaruiBaris);
+
+                    if (cari) cari.addEventListener('input', saring);
+
+                    rows.forEach(function (row) {
+                        var select = row.querySelector('select[name^="mesin_titik"]');
+                        if (!select) return;
+                        select.addEventListener('change', function () {
+                            perbaruiBaris(row);
+                            saring();
+                        });
+                    });
+
+                    chips.forEach(function (chip) {
+                        chip.addEventListener('click', function () {
+                            filterMode = chip.getAttribute('data-pemetaan-filter') || 'semua';
+                            chips.forEach(function (c) {
+                                var aktif = c === chip;
+                                c.classList.toggle('bg-indigo-600', aktif);
+                                c.classList.toggle('text-white', aktif);
+                                c.classList.toggle('shadow-sm', aktif);
+                                c.classList.toggle('text-slate-600', !aktif);
+                                c.classList.toggle('hover:bg-white', !aktif);
+                            });
+                            saring();
+                        });
+                    });
+
+                    saring();
+                })();
+            </script>
+            @endpush
         @endif
     </x-card>
 
@@ -493,9 +692,11 @@
                                     @if ($b->tipe_mesin !== '')
                                         <span>{{ $b->tipe_mesin }}</span>
                                     @endif
-                                    <span class="px-2 py-0.5 rounded-full {{ $b->tampil_divisi ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-100 text-slate-500' }}">
-                                        {{ $b->tampil_divisi ? 'Divisi' : 'Pendukung' }}
-                                    </span>
+                                    @if ($b->tampil_divisi)
+                                        <span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600">Divisi</span>
+                                    @else
+                                        <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">Pendukung</span>
+                                    @endif
                                     @if (! $b->punya_daya)
                                         <span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-600">Daya belum diisi</span>
                                     @endif

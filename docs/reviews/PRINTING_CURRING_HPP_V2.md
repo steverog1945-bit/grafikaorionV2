@@ -805,3 +805,41 @@ otomatis oleh kode - operator memilih pasangan mesin di kartu
 "Gabungkan Mesin Duplikat" pada `/pengaturan-tarif-listrik`, karena hanya
 operator yang tahu dua baris itu benar-benar satu aset fisik. Kode tidak
 pernah mencocokkan nama merek/model.
+
+---
+
+## 10 Des 2026 - redesign kontainer Pemetaan Mesin ke Titik Listrik
+
+Melanjutkan: dua mesin duplikat sudah dihapus pemilik karena dibuat pihak
+lain. Kartu **Pemetaan Mesin ke Titik Listrik** ditulis ulang (satu kontainer
+yang sama; `form action`, `name="mesin_titik[id_mesin]"`, `value`, `id`,
+`@selected`, dan tidak ada perubahan kontroler/route/pendaftaran mesin).
+
+**Yang kelihatan sekarang:**
+
+- Toolbar: kolom **Cari** (nama mesin/tipe, hiding baris tanpa cocok),
+  filter chip **Semua / Belum dipetakan / Sudah dipetakan** + jumlahnya,
+  kalimat jumlah "X dari Y mesin ditampilkan · Z belum dipetakan".
+- Baris per mesin (kartu, padding stabil, border, hover):
+  - nama mesin tebal + **status pill Terhubung / Belum dipetakan**,
+  - badge `DTF`, `Divisi`/`Pendukung`, `Daya belum diisi` bila relevan,
+  - baris ringkas `Tipe:` / `Printing:` W / `Curring:` W (curring hanya DTF),
+  - kolom **Titik listrik (meteran)** dengan label terlihat + dropdown lebar
+    konsisten + petunjuk `→ Nama titik` vs `Tidak dihitung listrik`.
+- Kalimat keterangan: kosong = tidak dihitung listrik; satu mesin satu titik,
+  satu titik bisa dipakai banyak mesin.
+- Empty state khusus "Tidak ada mesin yang cocok."
+- Footer: penjelasan simpan + tombol **Simpan Pemetaan** (min 44px).
+- Kontrast `Divisi`/`Pendukung` dipisah cabang `@if` (temus impeccable
+  `gray-on-color`); detektor impeccable bersih.
+
+**Fungsi terjaga:** mesin tersembunyi oleh filter/kata kunci **tetap
+mempertahankan nilai tersimpan** saat form disubmit karena barisnya tetap ada
+di DOM; baris kosong melepas titik; `simpanMesinTitik` tidak berubah;
+simpan semua mesin sekaligus.
+
+**Bukti uji:** `PemetaanMesinTitikListrikTest` (2 tes / 21 asersi baru):
+struktur + status + pemetaan `@selected` + label + `→`, `name`/`id`/`form`
+utuh; simpan memindahkan/melepas titik. Full suite sintetis:
+**1711 passed, 116 skipped, 0 failed, 8080 assertions** (373 dtk).
+`npm run build` PASS. `git diff --check` PASS.
