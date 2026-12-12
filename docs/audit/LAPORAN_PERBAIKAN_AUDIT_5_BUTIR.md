@@ -77,3 +77,24 @@
   tes tersebut lulus. Itu masalah lingkungan, bukan kode.
 - Tiga berkas perubahan pengguna di lokal V2 (`resources/views/penjualan/create.blade.php`,
   `tools/backup-v2-database.ps1`, `tools/backup-v2-database.sh`) tidak disentuh.
+
+## Uji staging total (12 Des 2026, sesi lanjutan)
+
+Dijalankan di atas branch yang sama (`feat/maint-audit-5`) di worktree terpisah,
+tanpa menyentuh lokal V2:
+
+- **PASS** - `tests/e2e/semua-halaman.spec.js`: 147 route GET dibuka di browser.
+  0 gagal. 3 route 404 yang memang nonaktif (landing page, preview published,
+  pelunasan-info tanpa parameter). 10 endpoint `/api/*` membalas 503 placeholder
+  "API eksternal masih dalam tahap persiapan" (memang disengaja).
+- **PASS** - `tests/e2e/input-pesanan.spec.js`: alur input pesanan POS penuh
+  (pilih konsumen lewat Select2, pilih produk, isi ukuran, unggah berkas,
+  tambah ke keranjang, simpan). Nota benar-benar tersimpan lewat
+  `POST /penjualan/store` dan respons `status: success`.
+- **PASS** - `tests/e2e/smoke.spec.js`: 4 tes.
+- Catatan: `bootstrap/cache/.gitignore` ditambahkan (pola standar Laravel) karena
+  folder itu tidak boleh hilang setelah berkas cache berhenti dilacak.
+- Data uji staging (bukan bagian repo): satu produk diaktifkan, BOM dan
+  setting_harga ditambahkan agar alur POS bisa diuji. Tes input pesanan
+  dilewati dengan pesan jelas bila data itu tidak tersedia.
+
