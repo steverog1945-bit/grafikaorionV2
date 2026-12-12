@@ -31,58 +31,59 @@ Tampilan desktop dipakai untuk kerja administrasi. Pada ponsel, antarmuka menyes
 ## Tampilan
 
 <p align="center">
-  <img src="docs/reviews/assets/pwa-mobile-typography/monitoring-1366-after.png" alt="Monitoring Kasir, 1366 px" width="100%">
+  <img src="docs/readme-assets/preview-monitoring-kasir.png" alt="Monitoring Kasir di jendela peramban, 1366 px" width="100%">
 </p>
 
 <p align="center">
-  <sub>Monitoring Kasir di 1366 px: ringkasan transaksi, filter per periode, dan aksi per baris.</sub>
+  <sub>Monitoring Kasir pada 1366 px: nota yang sudah dibuka kasir, status pembayaran, dan sisa tagihan dalam satu baris.</sub>
 </p>
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/reviews/assets/pwa-mobile-phase2/dashboard-1366-real.png" alt="Dashboard ERP di desktop">
-      <br><sub>Dashboard: antrean order, produksi, dan kas dalam satu layar.</sub>
+      <img src="docs/readme-assets/preview-pembelian-bahan.png" alt="Pembelian bahan, 1366 px">
+      <br><sub><b>Pembelian bahan.</b> Pemasok, item, dan total sebelum barang masuk gudang.</sub>
     </td>
     <td width="50%">
-      <img src="docs/reviews/assets/pwa-mobile-phase2/kasir-waiting-list-390-real.png" alt="Daftar tunggu kasir di ponsel, 390 px">
-      <br><sub>Daftar tunggu kasir di ponsel 390 px.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <img src="docs/reviews/assets/pwa-mobile-typography/admin-smoke-1366-pembelian-bahan.png" alt="Pembelian bahan, 1366 px">
-      <br><sub>Pembelian bahan: pemasok, item, dan total sebelum masuk gudang.</sub>
-    </td>
-    <td width="50%">
-      <img src="docs/reviews/assets/pwa-mobile-typography/admin-smoke-1366-kartu-stok.png" alt="Kartu stok, 1366 px">
-      <br><sub>Kartu stok: mutasi masuk dan keluar per bahan.</sub>
+      <img src="docs/readme-assets/preview-kartu-stok.png" alt="Kartu stok, 1366 px">
+      <br><sub><b>Kartu stok.</b> Mutasi masuk dan keluar tiap bahan, lengkap dengan saldo.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/reviews/assets/pwa-mobile-typography/admin-smoke-1366-laporan-kas.png" alt="Laporan kas, 1366 px">
-      <br><sub>Laporan kas: pemasukan, pengeluaran, dan saldo.</sub>
+      <img src="docs/readme-assets/preview-laporan-kas.png" alt="Laporan kas, 1366 px">
+      <br><sub><b>Laporan kas.</b> Rekap sesi kas harian: tunai, transfer, selisih, dan saldo fisik.</sub>
     </td>
     <td width="50%">
-      <img src="docs/reviews/assets/pwa-mobile-typography/admin-smoke-1366-bahan-baku.png" alt="Master bahan baku, 1366 px">
-      <br><sub>Master bahan baku: harga, satuan, dan stok minimum.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <img src="docs/reviews/assets/pwa-mobile-typography/admin-smoke-1366-jersey-keuangan.png" alt="Keuangan jersey, 1366 px">
-      <br><sub>Keuangan jersey: tagihan dan pembayaran per order.</sub>
-    </td>
-    <td width="50%">
-      <img src="docs/reviews/assets/pwa-mobile-phase2/kasir-kelola-kas-390-real.png" alt="Kelola kas harian di ponsel, 390 px">
-      <br><sub>Kelola kas harian di ponsel 390 px.</sub>
+      <img src="docs/readme-assets/preview-master-bahan-baku.png" alt="Master bahan baku, 1366 px">
+      <br><sub><b>Master bahan baku.</b> Harga, satuan, dan stok minimum per bahan.</sub>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <sub>Semua tangkapan layar diambil dari staging terisolasi dengan data sintetis, bukan mockup. Halaman bisa berubah seiring pengembangan. Berkas bukti lain ada di <a href="docs/reviews/">docs/reviews/</a>.</sub>
+  <sub>Di ponsel, tampilan yang sama dipakai kasir dan operator saat bekerja di lantai produksi.</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="33%" align="center">
+      <img src="docs/readme-assets/mobile-kasir-antrean.png" alt="Antrean pesanan baru di ponsel, 390 px" width="250">
+      <br><sub>Antrean pesanan baru</sub>
+    </td>
+    <td width="33%" align="center">
+      <img src="docs/readme-assets/mobile-kelola-kas.png" alt="Kelola kas harian di ponsel, 390 px" width="250">
+      <br><sub>Kelola kas harian</sub>
+    </td>
+    <td width="33%" align="center">
+      <img src="docs/readme-assets/mobile-kas-kecil.png" alt="Kas kecil di ponsel, 390 px" width="250">
+      <br><sub>Kas kecil</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <sub>Tangkapan layar asli dari staging terisolasi dengan data sintetis, dibingkai sebagai jendela peramban dan ponsel. Bukan mockup antarmuka. Berkas aslinya ada di <a href="docs/reviews/">docs/reviews/</a>.</sub>
 </p>
 
 ## Modul
