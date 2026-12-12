@@ -1,0 +1,535 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Relation ''role'' is not found in App\\Models\\User model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Console/Commands/IsiDataDemoCommand.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 1
+			path: app/Console/Commands/ProduksiCekCommand.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 1
+			path: app/Console/Commands/RapikanDataCommand.php
+
+		-
+			message: '#^Relation ''role'' is not found in App\\Models\\User model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/AksesController.php
+
+		-
+			message: '#^Relation ''decider'' is not found in App\\Models\\ApprovalRequest model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ApprovalController.php
+
+		-
+			message: '#^Relation ''requester'' is not found in App\\Models\\ApprovalRequest model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ApprovalController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\AuditLog model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/AuditLogController.php
+
+		-
+			message: '#^Relation ''jenisBahan'' is not found in App\\Models\\BahanBaku model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/BahanBakuController.php
+
+		-
+			message: '#^Relation ''kategori'' is not found in App\\Models\\BahanBaku model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/BahanBakuController.php
+
+		-
+			message: '#^Relation ''merk'' is not found in App\\Models\\BahanBaku model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/BahanBakuController.php
+
+		-
+			message: '#^Relation ''mesin'' is not found in App\\Models\\BahanBaku model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/BahanBakuController.php
+
+		-
+			message: '#^Relation ''satuanHitung'' is not found in App\\Models\\BahanBaku model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/BahanBakuController.php
+
+		-
+			message: '#^Relation ''satuanStok'' is not found in App\\Models\\BahanBaku model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/BahanBakuController.php
+
+		-
+			message: '#^Relation ''karyawan'' is not found in App\\Models\\User model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ChatController.php
+
+		-
+			message: '#^Relation ''penerima'' is not found in App\\Models\\ChatPesan model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/ChatController.php
+
+		-
+			message: '#^Relation ''pengirim'' is not found in App\\Models\\ChatPesan model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/ChatController.php
+
+		-
+			message: '#^Relation ''roleTarget'' is not found in App\\Models\\ChatPesan model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/ChatController.php
+
+		-
+			message: '#^Relation ''kategori'' is not found in App\\Models\\Finishing model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/FinishingController.php
+
+		-
+			message: '#^Relation ''mesin'' is not found in App\\Models\\Finishing model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/FinishingController.php
+
+		-
+			message: '#^Relation ''konsumen'' is not found in App\\Models\\JerseyOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Jersey/JerseyFinanceController.php
+
+		-
+			message: '#^Relation ''payments'' is not found in App\\Models\\JerseyOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Jersey/JerseyFinanceController.php
+
+		-
+			message: '#^Relation ''bahan'' is not found in App\\Models\\JerseyMaterial model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Jersey/JerseyMasterController.php
+
+		-
+			message: '#^Relation ''category'' is not found in App\\Models\\JerseyComponent model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/Jersey/JerseyMasterController.php
+
+		-
+			message: '#^Relation ''category'' is not found in App\\Models\\JerseyPriceSetting model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Jersey/JerseyMasterController.php
+
+		-
+			message: '#^Relation ''golongan'' is not found in App\\Models\\JerseyPriceSetting model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Jersey/JerseyMasterController.php
+
+		-
+			message: '#^Relation ''material'' is not found in App\\Models\\JerseyPriceSetting model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Jersey/JerseyMasterController.php
+
+		-
+			message: '#^Relation ''productType'' is not found in App\\Models\\JerseyComponent model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/Jersey/JerseyMasterController.php
+
+		-
+			message: '#^Relation ''productType'' is not found in App\\Models\\JerseyPriceSetting model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Jersey/JerseyMasterController.php
+
+		-
+			message: '#^Relation ''category'' is not found in App\\Models\\JerseyOrderLine model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Jersey/JerseyOrderController.php
+
+		-
+			message: '#^Relation ''desainer'' is not found in App\\Models\\JerseyOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/Jersey/JerseyOrderController.php
+
+		-
+			message: '#^Relation ''designer'' is not found in App\\Models\\JerseyOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/Jersey/JerseyOrderController.php
+
+		-
+			message: '#^Relation ''items'' is not found in App\\Models\\JerseyOrderLine model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Jersey/JerseyOrderController.php
+
+		-
+			message: '#^Relation ''konsumen'' is not found in App\\Models\\JerseyOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 5
+			path: app/Http/Controllers/Jersey/JerseyOrderController.php
+
+		-
+			message: '#^Relation ''lines'' is not found in App\\Models\\JerseyOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 5
+			path: app/Http/Controllers/Jersey/JerseyOrderController.php
+
+		-
+			message: '#^Relation ''material'' is not found in App\\Models\\JerseyOrderLine model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Jersey/JerseyOrderController.php
+
+		-
+			message: '#^Relation ''materials'' is not found in App\\Models\\JerseyOrderLine model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Jersey/JerseyOrderController.php
+
+		-
+			message: '#^Relation ''payments'' is not found in App\\Models\\JerseyOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Jersey/JerseyOrderController.php
+
+		-
+			message: '#^Relation ''productType'' is not found in App\\Models\\JerseyOrderLine model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Jersey/JerseyOrderController.php
+
+		-
+			message: '#^Relation ''sizeQuantities'' is not found in App\\Models\\JerseyOrderLine model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Jersey/JerseyOrderController.php
+
+		-
+			message: '#^Relation ''mesin'' is not found in App\\Models\\Karyawan model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/KaryawanController.php
+
+		-
+			message: '#^Relation ''kategori'' is not found in App\\Models\\KasKecil model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/KasKecilController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\KasKecil model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/KasKecilController.php
+
+		-
+			message: '#^Variable \$deposit on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.variable
+			count: 1
+			path: app/Http/Controllers/Kasir/KasirController.php
+
+		-
+			message: '#^Relation ''detail'' is not found in App\\Models\\KedatanganBahan model\.$#'
+			identifier: larastan.relationExistence
+			count: 5
+			path: app/Http/Controllers/KedatanganBahanController.php
+
+		-
+			message: '#^Relation ''gudang'' is not found in App\\Models\\KedatanganBahan model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/KedatanganBahanController.php
+
+		-
+			message: '#^Relation ''supplier'' is not found in App\\Models\\KedatanganBahan model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/KedatanganBahanController.php
+
+		-
+			message: '#^Relation ''desainer'' is not found in App\\Models\\JerseyOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/LaporanController.php
+
+		-
+			message: '#^Relation ''designer'' is not found in App\\Models\\JerseyOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/LaporanController.php
+
+		-
+			message: '#^Relation ''kategori'' is not found in App\\Models\\BahanBaku model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/LaporanController.php
+
+		-
+			message: '#^Relation ''konsumen'' is not found in App\\Models\\JerseyOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/LaporanController.php
+
+		-
+			message: '#^Relation ''merk'' is not found in App\\Models\\BahanBaku model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/LaporanController.php
+
+		-
+			message: '#^Relation ''satuanStok'' is not found in App\\Models\\BahanBaku model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/LaporanController.php
+
+		-
+			message: '#^Call to an undefined method App\\Http\\Controllers\\PembelianBahanController\:\:belongsTo\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/PembelianBahanController.php
+
+		-
+			message: '#^Relation ''detail'' is not found in App\\Models\\KedatanganBahan model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/PembelianBahanController.php
+
+		-
+			message: '#^Relation ''detail'' is not found in App\\Models\\PembelianBahan model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/PembelianBahanController.php
+
+		-
+			message: '#^Relation ''kedatangan'' is not found in App\\Models\\PembelianBahan model\.$#'
+			identifier: larastan.relationExistence
+			count: 5
+			path: app/Http/Controllers/PembelianBahanController.php
+
+		-
+			message: '#^Relation ''pembelian'' is not found in App\\Models\\KedatanganBahan model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PembelianBahanController.php
+
+		-
+			message: '#^Relation ''supplier'' is not found in App\\Models\\KedatanganBahan model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/PembelianBahanController.php
+
+		-
+			message: '#^Relation ''items'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PenjualanController.php
+
+		-
+			message: '#^Relation ''kategori'' is not found in App\\Models\\Post model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/PostinganController.php
+
+		-
+			message: '#^Relation ''penulis'' is not found in App\\Models\\Post model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/PostinganController.php
+
+		-
+			message: '#^Relation ''posts'' is not found in App\\Models\\PostKategori model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PostinganController.php
+
+		-
+			message: '#^Anonymous function has an unused use \$request\.$#'
+			identifier: closure.unusedUse
+			count: 1
+			path: app/Http/Controllers/ProduksiController.php
+
+		-
+			message: '#^Relation ''kategori'' is not found in App\\Models\\Post model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/PublikController.php
+
+		-
+			message: '#^Relation ''penulis'' is not found in App\\Models\\Post model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PublikController.php
+
+		-
+			message: '#^Relation ''posts'' is not found in App\\Models\\PostKategori model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PublikController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\PurchaseOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchaseOrderController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\PurchaseRequest model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchaseOrderController.php
+
+		-
+			message: '#^Relation ''kedatangan'' is not found in App\\Models\\PurchaseOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchaseOrderController.php
+
+		-
+			message: '#^Relation ''pembuat'' is not found in App\\Models\\PurchaseOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchaseOrderController.php
+
+		-
+			message: '#^Relation ''purchaseRequest'' is not found in App\\Models\\PurchaseOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchaseOrderController.php
+
+		-
+			message: '#^Relation ''supplier'' is not found in App\\Models\\PurchaseOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/PurchaseOrderController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\PurchaseRequest model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/PurchaseRequestController.php
+
+		-
+			message: '#^Relation ''pembuat'' is not found in App\\Models\\PurchaseRequest model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchaseRequestController.php
+
+		-
+			message: '#^Relation ''purchaseOrders'' is not found in App\\Models\\PurchaseRequest model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchaseRequestController.php
+
+		-
+			message: '#^Relation ''supplierRencana'' is not found in App\\Models\\PurchaseRequest model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchaseRequestController.php
+
+		-
+			message: '#^Relation ''items'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/QuotationController.php
+
+		-
+			message: '#^Relation ''pembuat'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/QuotationController.php
+
+		-
+			message: '#^Relation ''konsumen'' is not found in App\\Models\\StickyNote model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/StickyNoteController.php
+
+		-
+			message: '#^Relation ''transaksi'' is not found in App\\Models\\StickyNote model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/StickyNoteController.php
+
+		-
+			message: '#^Relation ''pembuat'' is not found in App\\Models\\StockOpname model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/StockOpnameController.php
+
+		-
+			message: '#^Relation ''karyawan'' is not found in App\\Models\\User model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/UserController.php
+
+		-
+			message: '#^Relation ''role'' is not found in App\\Models\\User model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/UserController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\Karyawan model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/UserController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\JerseyOrder\:\:\$desainer\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/JerseyOrder.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Post\:\:\$penulis\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Models/Post.php
+
+		-
+			message: '#^Relation ''role'' is not found in App\\Models\\User model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/GerbangLaporanClosing.php
+
+		-
+			message: '#^Relation ''component'' is not found in App\\Models\\JerseySizeComponentUsage model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/JerseyMaterialEstimationService.php
+
+		-
+			message: '#^Anonymous function has an unused use \$idUser\.$#'
+			identifier: closure.unusedUse
+			count: 1
+			path: app/Services/PemakaianAktualService.php
