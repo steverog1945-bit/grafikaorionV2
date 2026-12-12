@@ -2,13 +2,17 @@
 
 namespace App\Services;
 
+use App\Enums\StatusNota;
+use App\Enums\StatusOrder;
+use App\Enums\StatusPembayaran;
+use App\Enums\StatusSpk;
 use Illuminate\Validation\ValidationException;
 
 /**
  * StatusTransitionGuard - satu-satunya tempat aturan transisi status ditulis.
  *
  * Skema lifecycle order di aplikasi ini TIDAK punya satu kolom `status`
- * gabungan. Seperti hasil audit §8B, statusnya hidup di empat field yang
+ * gabungan. Seperti hasil audit A8B, statusnya hidup di empat field yang
  * terpisah:
  *
  *   transaksi.status_pembayaran : Belum Bayar | DP | Lunas
@@ -35,14 +39,23 @@ class StatusTransitionGuard
     private const SPK = ['Antre', 'Desain', 'Cetak', 'Selesai', 'Pending', 'Batal'];
     private const AMBIL = ['Belum Diambil', 'Sudah Diambil'];
 
+    private static function nilaiPembayaran(): array
+    {
+        return array_map(fn (StatusPembayaran $s) => $s->value, StatusPembayaran::cases());
+    }
+
     public static function validateStatusPembayaran(string $current, string $next): void
     {
-        self::cekAllowlist($next, self::PEMBAYARAN, 'status_pembayaran');
+        self::cekAllowlist($next, self::nilaiPembayaran(), 'status_pembayaran');
 
         // Pembayaran hanya boleh maju, tidak boleh mundur.
-        // Belum Bayar -> DP -> Lunas adalah satu-sarangnya arah yang sah.
-        $rank = array_flip(['Belum Bayar', 'DP', 'Lunas']);
-        if ($rank[$next] < $rank[$current]) {
+        // Belum Bayar -> DP -> Lunas adalah satu-satunya arah yang sah.
+        $rank = array_flip([
+            StatusPembayaran::BelumBayar->value,
+            StatusPembayaran::Dp->value,
+            StatusPembayaran::Lunas->value,
+        ]);
+        if (isset($rank[$next], $rank[$current]) && $rank[$next] < $rank[$current]) {
             throw ValidationException::withMessages([
                 'status_pembayaran' => "Transisi status pembayaran dari '{$current}' ke '{$next}' tidak sah. Pembayaran hanya dapat maju (Belum Bayar -> DP -> Lunas).",
             ]);
@@ -54,7 +67,7 @@ class StatusTransitionGuard
         self::cekAllowlist($next, self::NOTA, 'status_nota');
 
         // Sekali nota dibatalkan, ia terkunci - tidak dapat kembali ke Aktif.
-        if ($current === 'Dibatalkan' && $next !== 'Dibatalkan') {
+        if ($current === StatusNota::Dibatalkan->value && $next !== StatusNota::Dibatalkan->value) {
             throw ValidationException::withMessages([
                 'status_nota' => "Nota yang sudah 'Dibatalkan' tidak dapat diubah kembali ke '{$next}'.",
             ]);
@@ -69,20 +82,20 @@ class StatusTransitionGuard
     {
         self::cekAllowlist($next, self::ORDER, 'status_order');
 
-        if ($current === 'Diterima Kasir' && $next !== 'Diterima Kasir') {
+        if ($current === StatusOrder::DiterimaKasir->value && $next !== StatusOrder::DiterimaKasir->value) {
             throw ValidationException::withMessages([
                 'status_order' => "Transaksi yang sudah 'Diterima Kasir' tidak dapat diubah ke '{$next}'.",
             ]);
         }
 
-        if ($current === 'Dibatalkan' && $next !== 'Dibatalkan') {
+        if ($current === StatusOrder::Dibatalkan->value && $next !== StatusOrder::Dibatalkan->value) {
             throw ValidationException::withMessages([
                 'status_order' => "Transaksi yang sudah 'Dibatalkan' tidak dapat diubah ke '{$next}'.",
             ]);
         }
 
         $allowedFrom = [
-            'Menunggu Kasir' => ['Diterima Kasir', 'Dibatalkan'],
+            StatusOrder::MenungguKasir->value => [StatusOrder::DiterimaKasir->value, StatusOrder::Dibatalkan->value],
         ];
         if (isset($allowedFrom[$current]) && $next !== $current && !in_array($next, $allowedFrom[$current], true)) {
             throw ValidationException::withMessages([
@@ -101,14 +114,14 @@ class StatusTransitionGuard
         // terbukti oleh NotaKoreksiCetakTest (koreksi harus membalik stok &
         // jurnal). Pembatalan nota produk yang sudah selesai diproduksi tetap
         // terkunci di level nota, bukan di sini.
-        if ($current === 'Selesai' && $next !== 'Selesai' && $next !== 'Batal') {
+        if ($current === StatusSpk::Selesai->value && $next !== StatusSpk::Selesai->value && $next !== StatusSpk::Batal->value) {
             throw ValidationException::withMessages([
                 'status_spk' => "Status SPK yang sudah 'Selesai' tidak dapat diubah ke '{$next}'.",
             ]);
         }
 
         // Batal juga terminal.
-        if ($current === 'Batal' && $next !== 'Batal') {
+        if ($current === StatusSpk::Batal->value && $next !== StatusSpk::Batal->value) {
             throw ValidationException::withMessages([
                 'status_spk' => "Status SPK yang sudah 'Batal' tidak dapat diubah ke '{$next}'.",
             ]);
@@ -116,10 +129,10 @@ class StatusTransitionGuard
 
         // Valid next states from a given current state.
         $allowedFrom = [
-            'Antre'  => ['Desain', 'Cetak', 'Pending', 'Batal'],
-            'Desain' => ['Cetak', 'Selesai', 'Pending', 'Batal', 'Antre'],
-            'Cetak'  => ['Selesai', 'Pending', 'Batal', 'Antre'],
-            'Pending' => ['Antre', 'Desain', 'Cetak', 'Selesai', 'Batal'],
+            StatusSpk::Antre->value => [StatusSpk::Desain->value, StatusSpk::Cetak->value, StatusSpk::Pending->value, StatusSpk::Batal->value],
+            StatusSpk::Desain->value => [StatusSpk::Cetak->value, StatusSpk::Selesai->value, StatusSpk::Pending->value, StatusSpk::Batal->value, StatusSpk::Antre->value],
+            StatusSpk::Cetak->value => [StatusSpk::Selesai->value, StatusSpk::Pending->value, StatusSpk::Batal->value, StatusSpk::Antre->value],
+            StatusSpk::Pending->value => [StatusSpk::Antre->value, StatusSpk::Desain->value, StatusSpk::Cetak->value, StatusSpk::Selesai->value, StatusSpk::Batal->value],
         ];
         if (isset($allowedFrom[$current]) && $next !== $current && !in_array($next, $allowedFrom[$current], true)) {
             throw ValidationException::withMessages([

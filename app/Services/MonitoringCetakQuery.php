@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Support\Collection;
+use App\Enums\StatusSpk;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -14,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  */
 class MonitoringCetakQuery
 {
-    public const STATUS_AKTIF = ['Antre', 'Desain', 'Cetak'];
+    public const STATUS_AKTIF = [StatusSpk::Antre->value, StatusSpk::Desain->value, StatusSpk::Cetak->value];
 
     /**
      * Antrean hari ini (Asia/Jakarta), nota diterima kasir saja - sama

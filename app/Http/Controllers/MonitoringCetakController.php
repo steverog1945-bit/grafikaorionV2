@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\MonitoringCetakQuery;
 use App\Services\MonitoringCetakService;
 use App\Support\MonitoringCetakSchemaCheck;
+use App\Enums\StatusSpk;
 
 /**
  * Monitoring Cetak - pantau timing cetakan tim produksi per mesin.
@@ -74,7 +75,7 @@ class MonitoringCetakController extends Controller
             $item->eta_sampel = null;
             $item->eta_telat = false;
 
-            if ($item->status_spk === 'Cetak') {
+            if ($item->status_spk === StatusSpk::Cetak->value) {
                 $session = $sessionByErpMesin->get((int) $item->id_mesin);
                 if ($session && $session['eta']) {
                     $eta = $session['eta'];

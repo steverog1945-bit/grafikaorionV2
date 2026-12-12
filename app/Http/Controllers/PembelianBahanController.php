@@ -9,6 +9,7 @@ use App\Models\KedatanganBahan;
 use App\Models\BahanBaku;
 use Illuminate\Support\Facades\DB;
 use App\Services\AccountingService;
+use App\Enums\StatusPembayaran;
 
 class PembelianBahanController extends Controller
 {
@@ -276,7 +277,7 @@ public function kedatanganDetail(Request $request)
             }
 
             if ($request->tipe_pembelian == 'Cash') {
-                $pembelian->status_pembayaran = 'Lunas';
+                $pembelian->status_pembayaran = StatusPembayaran::Lunas->value;
                 $pembelian->tgl_pelunasan = $request->tgl_transaksi;
             } else {
                 $pembelian->status_pembayaran = 'Hutang';

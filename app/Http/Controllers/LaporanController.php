@@ -6,6 +6,8 @@ use App\Models\BahanBaku;
 use App\Models\Kategori;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Enums\StatusPembayaran;
+use App\Enums\StatusSpk;
 
 class LaporanController extends Controller
 {
@@ -110,7 +112,7 @@ class LaporanController extends Controller
             '{nota}' => (string) $t->nomor_nota,
             '{tanggal}' => \Carbon\Carbon::parse($t->tgl_order)->translatedFormat('d M Y'),
             '{total}' => number_format((float) $t->total_bayar, 0, ',', '.'),
-            '{status}' => (string) ($t->status_pembayaran ?? 'Belum Bayar'),
+            '{status}' => (string) ($t->status_pembayaran ?? StatusPembayaran::BelumBayar->value),
             '{sisa}' => number_format(max(0, (float) $t->total_bayar - (float) $t->total_dibayar), 0, ',', '.'),
             '{wa}' => (string) (\App\Models\AppSetting::current()->telepon ?? ''),
         ]);
@@ -338,7 +340,7 @@ class LaporanController extends Controller
         // Ringkasan hanya pekerjaan yang berlaku: nota dibatalkan dan SPK Batal tidak dihitung (kecuali yang
         // difilter memang status Batal). Detail di bawah tetap menampilkannya sebagai jejak.
         $ringkasanQuery = (clone $base)->where('transaksi.status_nota', '!=', 'Dibatalkan');
-        if ($request->status_spk !== 'Batal') {
+        if ($request->status_spk !== StatusSpk::Batal->value) {
             $ringkasanQuery->where('transaksi_detail.status_spk', '!=', 'Batal');
         }
         $ringkasanMentah = $ringkasanQuery

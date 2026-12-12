@@ -5,6 +5,7 @@ namespace App\Services;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use App\Enums\StatusSpk;
 
 /**
  * Koreksi estimasi BOM -> pemakaian bahan AKTUAL oleh produksi.
@@ -61,7 +62,7 @@ class PemakaianAktualService
             if (! $detail) {
                 throw new \RuntimeException('Item SPK tidak ditemukan.');
             }
-            if (in_array((string) ($detail->status_spk ?? ''), ['Batal'], true)) {
+            if (in_array((string) ($detail->status_spk ?? ''), [StatusSpk::Batal->value], true)) {
                 throw new \RuntimeException('Item SPK sudah dibatalkan.');
             }
 

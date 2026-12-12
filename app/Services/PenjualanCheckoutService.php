@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
+use App\Enums\StatusOrder;
 
 /**
  * Tahap API-3: satu implementasi checkout untuk kanal web dan, setelah
@@ -73,7 +74,7 @@ class PenjualanCheckoutService
         // 'Menunggu Kasir' aman: itemnya tetap masuk SPK begitu kasir membuka
         // nota (SPK membaca transaksi dengan status_order = 'Diterima Kasir'),
         // sama seperti item nota biasa.
-        if (!in_array($notaSusulan->status_order, ['Menunggu Kasir', 'Diterima Kasir'], true)) {
+        if (!in_array($notaSusulan->status_order, [StatusOrder::MenungguKasir->value, StatusOrder::DiterimaKasir->value], true)) {
             return response()->json([
                 'status'  => 'error',
                 'msg'     => 'Nota belum dibuka kasir.',

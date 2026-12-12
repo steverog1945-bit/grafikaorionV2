@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\StatusNota;
+use App\Enums\StatusOrder;
+use App\Enums\StatusSpk;
 use App\Services\StatusPembayaran;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -236,10 +239,10 @@ class SpkController extends Controller
         if (!$order) {
             return 'Item SPK tidak ditemukan.';
         }
-        if (($order->status_nota ?? null) === 'Dibatalkan' || ($order->status_order ?? null) === 'Dibatalkan') {
+        if (($order->status_nota ?? null) === StatusNota::Dibatalkan->value || ($order->status_order ?? null) === StatusOrder::Dibatalkan->value) {
             return "Nota {$order->nomor_nota} sudah dibatalkan - SPK tidak bisa diproses.";
         }
-        if (($order->status_order ?? 'Menunggu Kasir') !== 'Diterima Kasir') {
+        if (($order->status_order ?? StatusOrder::MenungguKasir->value) !== StatusOrder::DiterimaKasir->value) {
             return "Nota {$order->nomor_nota} belum diterima Kasir - SPK belum aktif.";
         }
 
@@ -340,7 +343,7 @@ class SpkController extends Controller
             return back()->with('error', 'Item SPK tidak ditemukan.');
         }
 
-        if ($detail->status_spk !== 'Pending') {
+        if ($detail->status_spk !== StatusSpk::Pending->value) {
             return back()->with('error', 'Item ini bukan status Pending (status saat ini: ' . $detail->status_spk . ').');
         }
 
