@@ -723,6 +723,14 @@ class PenjualanCheckoutService
         return $idDetail;
     }
 
+    /** Cache Schema::hasColumn per proses: skema tidak berubah di tengah request. */
+    private static array $kolomAda = [];
+
+    private static function punyaKolom(string $tabel, string $kolom): bool
+    {
+        return self::$kolomAda[$tabel . '.' . $kolom] ??= \Illuminate\Support\Facades\Schema::hasColumn($tabel, $kolom);
+    }
+
     /**
      * Hitung + simpan HPP mesin satu baris nota: printing, curring, dan
      * overhead tetap bulanan. Satu-satunya jalur perhitungan HPP mesin untuk
@@ -744,11 +752,11 @@ class PenjualanCheckoutService
         // ke hpp_snapshot, subtotal, atau jurnal; komponen ini biaya proses
         // mesin per unit + jam printing/curring. Baris lama/master nol = 0.
         if (
-            \Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_printing')
-            && \Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_curring')
+            self::punyaKolom('transaksi_detail', 'hpp_printing')
+            && self::punyaKolom('transaksi_detail', 'hpp_curring')
         ) {
             $tarifDefaultKwh = 0.0;
-            if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'tarif_listrik_per_kwh')) {
+            if (self::punyaKolom('app_settings', 'tarif_listrik_per_kwh')) {
                 $tarifDefaultKwh = (float) (\App\Models\AppSetting::current()->tarif_listrik_per_kwh ?? 0);
             }
             // Tarif per divisi (mesin): tarif mesin kalau diisi, kalau tidak
@@ -768,7 +776,7 @@ class PenjualanCheckoutService
         // Overhead tetap bulanan (air/gaji) per jam mesin. Tarif memakai
         // realisasi bulan sebelumnya supaya harga nota tidak berubah-ubah
         // mengikuti jam mesin bulan berjalan.
-        if (\Illuminate\Support\Facades\Schema::hasColumn('transaksi_detail', 'hpp_overhead')) {
+        if (self::punyaKolom('transaksi_detail', 'hpp_overhead')) {
             DB::table('transaksi_detail')->where('id_detail', $idDetail)->update([
                 'hpp_overhead' => $this->hppOverheadBaris($idDetail, $produk, $mesin, $qty),
             ]);

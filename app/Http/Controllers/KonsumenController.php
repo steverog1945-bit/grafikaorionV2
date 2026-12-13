@@ -105,9 +105,11 @@ class KonsumenController extends Controller
 
     public function index(Request $request)
     {
-        // Menggabungkan tabel konsumen dengan nama golongannya
+        // Menggabungkan tabel konsumen dengan nama golongannya.
+        // LEFT JOIN: id_golongan NOT NULL + FK, jadi hasil sama dengan JOIN,
+        // tetapi optimizer bebas memakai konsumen sebagai tabel pemandu.
         $query = DB::table('konsumen')
-            ->join('golongan_konsumen', 'konsumen.id_golongan', '=', 'golongan_konsumen.id_golongan')
+            ->leftJoin('golongan_konsumen', 'konsumen.id_golongan', '=', 'golongan_konsumen.id_golongan')
             ->select('konsumen.*', 'golongan_konsumen.nama_golongan');
 
         if ($request->filled('search')) {
