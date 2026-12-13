@@ -174,6 +174,10 @@ class KasSesiTest extends TestCase
     {
         AppSetting::current()->update(['libur_kas_minggu' => true]);
         AppSetting::clearCache();
+        // TestCase membuka jam_kerja hari ini (hari kalender suite); test ini
+        // secara eksplisit menutup hari Minggu agar skenario libur utuh
+        // kapan pun suite dijalankan.
+        DB::table('jam_kerja')->where('hari', 7)->update(['buka' => false]);
         Carbon::setTestNow(Carbon::parse('2026-09-27 09:00:00')); // Minggu
         $id = DB::table('kas_harian')->insertGetId([
             'tgl_kas' => '2026-09-26', 'id_user' => $this->kasir->id_user, 'saldo_awal' => 100000, 'saldo_akhir' => 100000,
