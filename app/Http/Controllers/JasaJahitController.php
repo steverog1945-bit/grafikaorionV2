@@ -7,6 +7,7 @@ use App\Services\TarifJahitJerseyService;
 use App\Services\UpahJahitService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Enums\StatusSpk;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -25,7 +26,7 @@ use Illuminate\Support\Facades\DB;
 class JasaJahitController extends Controller
 {
     /** Status SPK nota yang jahitannya masih mungkin dikerjakan. */
-    private const STATUS_MASIH_DIBUTUHKAN = ['Antre', 'Desain', 'Cetak', 'Pending'];
+    private const STATUS_MASIH_DIBUTUHKAN = [StatusSpk::Antre->value, StatusSpk::Desain->value, StatusSpk::Cetak->value, StatusSpk::Pending->value];
 
     public function index(Request $request)
     {

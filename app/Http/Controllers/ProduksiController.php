@@ -6,6 +6,9 @@ use App\Services\StokReversalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use App\Enums\StatusOrder;
+use App\Enums\StatusNota;
+use App\Enums\StatusSpk;
 
 class ProduksiController extends Controller
 {
@@ -126,10 +129,10 @@ class ProduksiController extends Controller
         if (!$order) {
             return 'Item SPK tidak ditemukan.';
         }
-        if (($order->status_nota ?? null) === 'Dibatalkan' || ($order->status_order ?? null) === 'Dibatalkan') {
+        if (($order->status_nota ?? null) === StatusNota::Dibatalkan->value || ($order->status_order ?? null) === StatusOrder::Dibatalkan->value) {
             return "Nota {$order->nomor_nota} sudah dibatalkan - produksi tidak bisa diproses.";
         }
-        if (($order->status_order ?? 'Menunggu Kasir') !== 'Diterima Kasir') {
+        if (($order->status_order ?? StatusOrder::MenungguKasir->value) !== StatusOrder::DiterimaKasir->value) {
             return "Nota {$order->nomor_nota} belum diterima Kasir - produksi belum aktif.";
         }
 
@@ -160,7 +163,7 @@ class ProduksiController extends Controller
                 return;
             }
 
-            if (in_array($detail->status_spk, ['Selesai', 'Batal'])) {
+            if (in_array($detail->status_spk, [StatusSpk::Selesai->value, StatusSpk::Batal->value])) {
                 $pesanError = 'Item ini sudah ' . $detail->status_spk . ', tidak bisa diubah lagi.';
                 return;
             }
@@ -206,13 +209,13 @@ class ProduksiController extends Controller
                 return;
             }
 
-            if (in_array($detail->status_spk, ['Selesai', 'Batal'])) {
+            if (in_array($detail->status_spk, [StatusSpk::Selesai->value, StatusSpk::Batal->value])) {
                 $pesanError = 'Item ini sudah ' . $detail->status_spk . '.';
                 return;
             }
 
             // §9: tolak transisi SPK yang tidak sah ke Selesai.
-            \App\Services\StatusTransitionGuard::validateStatusSpk((string) $detail->status_spk, 'Selesai');
+            \App\Services\StatusTransitionGuard::validateStatusSpk((string) $detail->status_spk, StatusSpk::Selesai->value);
 
             DB::table('transaksi_detail')->where('id_detail', $id)->update([
                 // Kalau qty_cetak belum pernah diisi, dianggap sesuai qty order.
@@ -289,11 +292,11 @@ class ProduksiController extends Controller
             abort(403, 'Anda tidak punya akses ke divisi pekerjaan ini.');
         }
 
-        if ($detail->status_nota !== 'Aktif' || $detail->status_order !== 'Diterima Kasir') {
+        if ($detail->status_nota !== 'Aktif' || $detail->status_order !== StatusOrder::DiterimaKasir->value) {
             abort(403, 'Order ini sudah tidak aktif.');
         }
 
-        if ($detail->status_spk !== 'Selesai') {
+        if ($detail->status_spk !== StatusSpk::Selesai->value) {
             abort(403, 'Bukti penyelesaian hanya tersedia untuk SPK berstatus Selesai.');
         }
 
@@ -521,7 +524,7 @@ class ProduksiController extends Controller
                 return;
             }
 
-            if (in_array($detail->status_spk, ['Selesai', 'Batal'])) {
+            if (in_array($detail->status_spk, [StatusSpk::Selesai->value, StatusSpk::Batal->value])) {
                 $pesanError = 'Item ini sudah ' . $detail->status_spk . ', tidak bisa dibatalkan.';
                 return;
             }

@@ -12,6 +12,8 @@ use App\Services\AccountingService;
 use App\Services\StokReversalService;
 use App\Services\DocumentNumberService;
 use Carbon\Carbon;
+use App\Enums\StatusOrder;
+use App\Enums\StatusSpk;
 
 class PenjualanController extends Controller
 {
@@ -162,7 +164,7 @@ class PenjualanController extends Controller
         if ((int) $notaSusulan->id_user_kasir !== (int) Auth::id()) {
             abort(403, 'Hanya operator yang membuat nota ini yang boleh menambah item.');
         }
-        if ($notaSusulan->status_nota !== 'Aktif' || !in_array($notaSusulan->status_order, ['Menunggu Kasir', 'Diterima Kasir'], true)) {
+        if ($notaSusulan->status_nota !== 'Aktif' || !in_array($notaSusulan->status_order, [StatusOrder::MenungguKasir->value, StatusOrder::DiterimaKasir->value], true)) {
             abort(422, 'Nota ini belum bisa ditambah item (harus Aktif dan belum dibatalkan).');
         }
         if (Carbon::parse($notaSusulan->tgl_order)->toDateString() !== now()->toDateString()) {
@@ -1137,7 +1139,7 @@ private static function hppItemBatalTanpaKembali($items): float
 {
     $nilai = 0.0;
     foreach ($items as $i) {
-        if ($i->status_spk === 'Batal' && !empty($i->id_produk)
+        if ($i->status_spk === StatusSpk::Batal->value && !empty($i->id_produk)
             && DB::table('transaksi_detail_bahan_pakai')->where('id_detail', $i->id_detail)->exists()) {
             $nilai += (float) $i->hpp_snapshot;
         }
@@ -1153,7 +1155,7 @@ private static function adaItemProduksi($items): bool
 
 private static function itemProduksiSelesai($items): ?object
 {
-    return $items->first(fn ($i) => !empty($i->id_produk) && $i->status_spk === 'Selesai');
+    return $items->first(fn ($i) => !empty($i->id_produk) && $i->status_spk === StatusSpk::Selesai->value);
 }
 
 /**
@@ -1271,12 +1273,12 @@ public function eksekusiPembatalanNota(int $id, array $payload): array
     $ringkasanStok = [];
 
     foreach ($items as $item) {
-        if ($item->status_spk === 'Batal') {
+        if ($item->status_spk === StatusSpk::Batal->value) {
             continue;
         }
 
         // P9: tolak transisi SPK yang tidak sah ke Batal.
-        \App\Services\StatusTransitionGuard::validateStatusSpk((string) $item->status_spk, 'Batal');
+        \App\Services\StatusTransitionGuard::validateStatusSpk((string) $item->status_spk, StatusSpk::Batal->value);
 
         DB::table('transaksi_detail')->where('id_detail', $item->id_detail)->update([
             'status_spk' => 'Batal',
@@ -1375,7 +1377,7 @@ public function requestEditNota(Request $request, $id)
         if ((int) $transaksi->id_user_kasir !== (int) Auth::id()) {
             return back()->with('error', 'Hanya operator yang membuat nota ini yang boleh mengedit.');
         }
-        if ($transaksi->status_nota !== 'Aktif' || $transaksi->status_order !== 'Diterima Kasir') {
+        if ($transaksi->status_nota !== 'Aktif' || $transaksi->status_order !== StatusOrder::DiterimaKasir->value) {
             return back()->with('error', 'Nota ini tidak bisa diedit (status tidak memenuhi syarat).');
         }
         if (Carbon::parse($transaksi->tgl_order)->toDateString() !== now()->toDateString()) {
@@ -1701,12 +1703,12 @@ public function applyApprovedEdit($id)
         }
 
         foreach ($items as $item) {
-            if ($item->status_spk === 'Batal') {
+            if ($item->status_spk === StatusSpk::Batal->value) {
                 continue;
             }
 
             // P9: tolak transisi SPK yang tidak sah dari ke Batal.
-            \App\Services\StatusTransitionGuard::validateStatusSpk((string) $item->status_spk, 'Batal');
+            \App\Services\StatusTransitionGuard::validateStatusSpk((string) $item->status_spk, StatusSpk::Batal->value);
 
             DB::table('transaksi_detail')->where('id_detail', $item->id_detail)->update(['status_spk' => 'Batal']);
             StokReversalService::kembalikan(

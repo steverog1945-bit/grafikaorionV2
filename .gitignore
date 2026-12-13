@@ -82,3 +82,7 @@ storage/framework/views/*.php
 /npm_build_result.txt
 /backups/
 /oriondb*.sql
+
+# Keluaran Playwright.
+/test-results/
+/playwright-report/

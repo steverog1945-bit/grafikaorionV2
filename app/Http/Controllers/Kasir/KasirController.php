@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use App\Services\AccountingService;
 use App\Http\Controllers\KonsumenDepositController;
+use App\Enums\StatusOrder;
+use App\Enums\StatusNota;
 
 class KasirController extends Controller
 {
@@ -243,7 +245,7 @@ class KasirController extends Controller
 
         // Gate: transaksi harus sudah diterima Kasir (status_order = Diterima Kasir)
         // agar form pembayaran bisa diproses. Jika belum, arahkan ke halaman terima.
-        if ($transaksi->status_order !== 'Diterima Kasir') {
+        if ($transaksi->status_order !== StatusOrder::DiterimaKasir->value) {
             return redirect()->route('kasir.index')
                 ->with('error', "Transaksi {$transaksi->nomor_nota} belum diterima Kasir. Klik 'Terima Transaksi' terlebih dahulu.");
         }
@@ -370,16 +372,16 @@ class KasirController extends Controller
             if (!$transaksi) {
                 throw new \Exception('Transaksi tidak ditemukan.');
             }
-            if (($transaksi->status_nota ?? null) === 'Dibatalkan' || ($transaksi->status_order ?? null) === 'Dibatalkan') {
+            if (($transaksi->status_nota ?? null) === StatusNota::Dibatalkan->value || ($transaksi->status_order ?? null) === StatusOrder::Dibatalkan->value) {
                 throw new \Exception('Transaksi tidak dapat diterima karena sudah dibatalkan.');
             }
-            if (($transaksi->status_order ?? 'Menunggu Kasir') === 'Diterima Kasir') {
+            if (($transaksi->status_order ?? StatusOrder::MenungguKasir->value) === StatusOrder::DiterimaKasir->value) {
                 throw new \Exception('Transaksi sudah diterima oleh Kasir.');
             }
 
             // Guard state machine tunggal - Diterima->Menunggu & Batal->Terima ditolak di sini.
             \App\Services\StatusTransitionGuard::validateStatusOrder(
-                (string) ($transaksi->status_order ?? 'Menunggu Kasir'),
+                (string) ($transaksi->status_order ?? StatusOrder::MenungguKasir->value),
                 'Diterima Kasir'
             );
 
@@ -488,7 +490,7 @@ class KasirController extends Controller
             }
             // Gate order lifecycle: pembayaran hanya untuk nota yang sudah
             // diterima kasir. Mencegah bypass bayarForm via POST langsung.
-            if (($notaTerkunci->status_order ?? 'Menunggu Kasir') !== 'Diterima Kasir') {
+            if (($notaTerkunci->status_order ?? StatusOrder::MenungguKasir->value) !== StatusOrder::DiterimaKasir->value) {
                 throw new \Exception("Nota {$notaTerkunci->nomor_nota} belum diterima Kasir - klik 'Terima Transaksi' di Antrian Baru terlebih dahulu.");
             }
             $uangDiterimaSekarang = (float) (str_replace('.', '', $request->jumlah_bayar) ?: 0);

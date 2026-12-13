@@ -300,8 +300,18 @@ class KasOpeningRekapTest extends TestCase
 
         // Deposit TIDAK pernah ikut closing (tidak menyentuh uang fisik), jadi
         // tidak punya kolom di kas_harian - harus dihitung dari pembayaran_riwayat.
+        $idNota = DB::table('transaksi')->insertGetId([
+            'nomor_nota' => 'N-DEPOSIT',
+            'tipe_order' => 'Reguler',
+            'id_konsumen' => $this->idKonsumen,
+            'id_user_kasir' => $this->kasir->id_user,
+            'tgl_order' => '2026-10-08 10:00:00',
+            'total_bayar' => 75000,
+            'status_pembayaran' => 'DP',
+            'status_nota' => 'Aktif',
+        ]);
         DB::table('pembayaran_riwayat')->insert([
-            'id_transaksi' => 1, 'nominal' => 75000, 'metode' => 'Deposit',
+            'id_transaksi' => $idNota, 'nominal' => 75000, 'metode' => 'Deposit',
             'tgl_bayar' => '2026-10-08 11:00:00',
         ]);
 

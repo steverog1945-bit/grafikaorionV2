@@ -6,6 +6,7 @@ use App\Support\Concerns\Auditable;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use App\Enums\StatusPembayaran;
 
 class JerseyOrder extends Model
 {
@@ -173,7 +174,7 @@ class JerseyOrder extends Model
      */
     public function getJatuhTempoAttribute(): bool
     {
-        return $this->status_pembayaran !== 'Lunas'
+        return $this->status_pembayaran !== StatusPembayaran::Lunas->value
             && $this->deadline
             && $this->deadline->isPast();
     }

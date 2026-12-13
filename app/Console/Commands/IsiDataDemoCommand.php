@@ -26,6 +26,7 @@ use Illuminate\Console\Command;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use App\Enums\StatusSpk;
 
 /**
  * Mengisi DATA DUMMY untuk menguji aplikasi. Data riil (bahan baku, mesin,
@@ -236,7 +237,7 @@ class IsiDataDemoCommand extends Command
             };
 
             foreach ($detail as $d) {
-                if ($d->status_spk === 'Selesai' && $d->id_produk === null) {
+                if ($d->status_spk === StatusSpk::Selesai->value && $d->id_produk === null) {
                     continue; // baris jasa sudah Selesai sejak dibuat
                 }
                 DB::table('transaksi_detail')->where('id_detail', $d->id_detail)->update([

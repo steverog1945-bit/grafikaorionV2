@@ -19,11 +19,14 @@ class PelunasanHutangPecahanTest extends TestCase
     use RefreshDatabase;
 
     private int $idSup;
+    private int $idUser;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->actingAs(User::factory()->create(['id_role' => Role::factory()->create(['nama_role' => 'Administrator'])->id_role]));
+        $admin = User::factory()->create(['id_role' => Role::factory()->create(['nama_role' => 'Administrator'])->id_role]);
+        $this->actingAs($admin);
+        $this->idUser = $admin->id_user;
         $this->idSup = DB::table('supplier')->insertGetId(['nama_supplier' => 'WUJUD UNGGUL', 'kontak' => '-']);
     }
 
@@ -41,7 +44,7 @@ class PelunasanHutangPecahanTest extends TestCase
         AccountingService::postPembayaranHutang('SO-WU/0926/00049/BYR-0', 'SO-WU/0926/00049', 4102999.00, 'Transfer');
         DB::table('pembayaran_hutang')->insert([
             'id_pembelian' => $id, 'tanggal' => now()->toDateString(), 'nominal' => 4102999.00,
-            'metode' => 'Transfer', 'no_referensi_jurnal' => 'SO-WU/0926/00049/BYR-0', 'id_user' => 1,
+            'metode' => 'Transfer', 'no_referensi_jurnal' => 'SO-WU/0926/00049/BYR-0', 'id_user' => $this->idUser,
             'created_at' => now(), 'updated_at' => now(),
         ]);
 

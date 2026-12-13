@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use App\Enums\StatusPembayaran;
 
 class CollectingController extends Controller
 {
@@ -143,7 +144,7 @@ class CollectingController extends Controller
             // memang punya piutang), tetapi harus sengaja: konfirmasi + alasan, dan keduanya tercatat di audit.
             $sisaTagihan = 0.0;
             $alasanBelumLunas = null;
-            if ($transaksi->status_pembayaran !== 'Lunas') {
+            if ($transaksi->status_pembayaran !== StatusPembayaran::Lunas->value) {
                 $terbayar = (float) DB::table('pembayaran_riwayat')->where('id_transaksi', $id)->whereNull('voided_at')->sum('nominal');
                 $sisaTagihan = max(0, round((float) $transaksi->total_bayar - $terbayar, 2));
 

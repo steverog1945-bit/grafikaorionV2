@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use App\Enums\StatusSpk;
 
 /**
  * Quality Control & Rework (LEVEL 2, bagian 21-22 dokumen audit).
@@ -31,7 +32,7 @@ class QcService
                 throw new \RuntimeException('Item order tidak ditemukan.');
             }
 
-            if (in_array($detail->status_spk, ['Batal', 'Antre', 'Pending'], true)) {
+            if (in_array($detail->status_spk, [StatusSpk::Batal->value, StatusSpk::Antre->value, StatusSpk::Pending->value], true)) {
                 throw new \RuntimeException("Item berstatus {$detail->status_spk} belum bisa di-QC.");
             }
 
