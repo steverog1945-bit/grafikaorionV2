@@ -19,6 +19,7 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <env name="APP_DEBUG" value="false" force="true"/>
         <!-- Pin locale uji. Runner CI tidak punya .env, jadi tanpa ini Laravel
              memakai default 'en' dan seluruh test pesan validasi Bahasa Indonesia
              gagal walaupun kode aplikasi benar. force=true mencegah nilai

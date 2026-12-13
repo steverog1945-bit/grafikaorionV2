@@ -50,17 +50,24 @@ abstract class TestCase extends BaseTestCase
         // Skenario uji = toko BUKA. Migrasi menanam jam_kerja Minggu=libur,
         // jadi suite yang kebetulan jalan di hari libur membuat transaksi
         // baru ditolak di mana-mana (KasSesiService/JamKerjaService) —
-        // ratusan tes gagal hanya karena kalender. Buka hari ini saja;
-        // test khusus JamKerja mengatur barisnya sendiri atau memakai
-        // tanggal eksplisit (JamKerjaMenuEditorTest) sehingga tidak terpengaruh.
+        // ratusan tes gagal hanya karena kalender. Bila hari ini tertutup,
+        // geser jam tes ke hari buka berikutnya pukul 09:00. Sengaja JANGAN
+        // mengubah baris jam_kerja: KasSesiTest menulis tanggal Minggu
+        // secara eksplisit untuk menguji blokir libur, dan baris hari itu
+        // harus tetap tertutup. Pada hari buka tidak ada perubahan sama
+        // sekali terhadap perilaku suite.
         try {
+            \Carbon\Carbon::setTestNow();
+
             if (\Illuminate\Support\Facades\Schema::hasTable('jam_kerja')) {
-                \Illuminate\Support\Facades\DB::table('jam_kerja')
-                    ->where('hari', now()->dayOfWeekIso)
-                    ->update(['buka' => true]);
+                $percobaan = 0;
+                while ($percobaan < 8 && \App\Services\JamKerjaService::alasanTutup() !== null) {
+                    \Carbon\Carbon::setTestNow(now()->addDay()->startOfDay()->addHours(9));
+                    $percobaan++;
+                }
             }
         } catch (\Throwable) {
-            // Unit test tanpa database ter-migrasi: tidak ada yang perlu dibuka.
+            // Unit test tanpa database ter-migrasi: tidak ada kalender untuk digeser.
         }
     }
 
