@@ -698,13 +698,19 @@ class AccountingService
      * pembayaran_riwayat-nya akan membuat uang tercatat masuk tapi hilang
      * dari buku besar. Koreksi pembayaran memakai jalur void tersendiri.
      *
+     * K1: jurnal penjualan satu nota bisa tersebar di tiga referensi:
+     * nomor nota polos, "<nota>-susulan" (PenjualanCheckoutService, item
+     * tambahan ke nota jalan), dan "<nota>-dari-penawaran"
+     * (QuotationController). Ketiganya WAJIB ikut dibalik; sebelumnya hanya
+     * referensi polos yang dibalik sehingga pendapatan/HPP sufiks menggantung.
+     *
      * $termasukHpp = false: nota batal yang bahannya TIDAK dikembalikan ke stok (sudah terpakai/rusak). Pasangan
      * HPP/Persediaan dibiarkan: bahannya memang sudah keluar, jadi nilai Persediaan tetap sama dengan stok fisik.
      */
     public static function reversePenjualan(string $noNota, bool $termasukHpp = true): void
     {
         $baris = DB::table('jurnal_umum')
-            ->where('no_referensi', $noNota)
+            ->whereIn('no_referensi', [$noNota, $noNota . '-susulan', $noNota . '-dari-penawaran'])
             ->where('no_referensi', 'not like', $noNota . '-BYR-%')
             ->when(!$termasukHpp, fn ($q) => $q->whereNotIn('kode_akun', [self::AKUN_HPP, self::AKUN_PERSEDIAAN_BAHAN]))
             ->get();
