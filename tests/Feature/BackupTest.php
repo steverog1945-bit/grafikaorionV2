@@ -36,6 +36,12 @@ class BackupTest extends TestCase
         // menumpuk/menghapus file backup sungguhan.
         $this->tempDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'percetakan_test_backups_' . uniqid();
         Config::set('backup.disk_path', $this->tempDir);
+
+        // Suite harus deterministik terhadap .env mesin: test di bawah menguji
+        // dump polos. Mode terenkripsi diuji khusus pada
+        // test_backup_terenkripsi_format_jla2_dan_lolos_verifikasi.
+        Config::set('backup.encryption', false);
+        Config::set('backup.encryption_key', null);
     }
 
     protected function tearDown(): void
@@ -90,8 +96,26 @@ class BackupTest extends TestCase
         BackupService::run('manual');
         BackupService::run('manual');
 
-        $files = glob($this->tempDir . '/manual/*.sql');
+        $files = array_merge(
+            glob($this->tempDir . '/manual/*.sql') ?: [],
+            glob($this->tempDir . '/manual/*.sql.enc') ?: []
+        );
         $this->assertCount(2, $files);
+    }
+
+    public function test_backup_terenkripsi_format_jla2_dan_lolos_verifikasi(): void
+    {
+        Config::set('backup.encryption', true);
+        Config::set('backup.encryption_key', base64_encode(random_bytes(32)));
+
+        $log = BackupService::run('manual');
+
+        $this->assertEquals('Sukses', $log->status);
+        $this->assertStringEndsWith('.sql.enc', (string) $log->file_path);
+        $this->assertEquals('JLA2', substr((string) file_get_contents($log->file_path, false, null, 0, 4), 0, 4));
+
+        $verifikasi = BackupService::verifikasi($log->fresh());
+        $this->assertTrue($verifikasi['ok'], $verifikasi['pesan'] ?? '');
     }
 
     public function test_command_backup_run_tipe_tidak_valid_gagal(): void
