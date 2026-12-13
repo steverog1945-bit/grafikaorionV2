@@ -76,12 +76,21 @@ test('peringatan minimum order muncul saat panjang di bawah minimum', async ({ p
         await page.waitForTimeout(1800);
 
         // 100x48: panjang di bawah minimum -> peringatan WAJIB tampil.
-        await page.evaluate(async () => { await cekMinOrder(100, 48, 1, 0, 0); });
+        // Cek dimensi membaca ukuran mentah dari input (paritas server T4).
+        await page.evaluate(async () => {
+            document.getElementById('input_p').value = '100';
+            document.getElementById('input_l').value = '48';
+            await cekMinOrder(100, 48, 1, 0, 0);
+        });
         await expect(page.locator('#min_order_warning')).toBeVisible();
         await expect(page.locator('#min_order_warning_detail')).toContainText('panjang min 153 cm (input 100 cm)');
 
         // 153x48: memenuhi kedua minimum -> peringatan hilang.
-        await page.evaluate(async () => { await cekMinOrder(153, 48, 1, 0, 0); });
+        await page.evaluate(async () => {
+            document.getElementById('input_p').value = '153';
+            document.getElementById('input_l').value = '48';
+            await cekMinOrder(153, 48, 1, 0, 0);
+        });
         await expect(page.locator('#min_order_warning')).toBeHidden();
     } finally {
         tinkerMin(produk.id, 0, 0);

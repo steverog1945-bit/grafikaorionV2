@@ -3154,8 +3154,22 @@ let peringatanMinDaftar = 0;
         if (currentProduk.metode_hitung === 'ukuran') {
             const minP = parseFloat(currentProduk.min_panjang) || 0;
             const minL = parseFloat(currentProduk.min_lebar) || 0;
-            const kurangP = minP > 0 && p > 0 && p < minP;
-            const kurangL = minL > 0 && l > 0 && l < minL;
+            // Cek dimensi memakai ukuran MENTAH dari input — persis nilai
+            // yang dikirim sebagai p/l dan divalidasi server T4. Parameter
+            // p/l fungsi ini adalah ukuran TAGIHAN (setelah tambahan
+            // finishing seperti slobok FLS280 via ukuranBahanEfektif) dan
+            // hanya dipakai untuk hitung harga/stok; memakainya di sini
+            // membuat peringatan bisa berbeda dari keputusan server.
+            // Produk tanpa konfigurasi dimensi (min_panjang = min_lebar = 0,
+            // mis. seluruh FLS280 yang minimumnya berbasis min_luas_total +
+            // kelompok) tidak pernah masuk jalur ini — perhitungan FLS280
+            // tidak berubah sama sekali.
+            const elP = document.getElementById('input_p');
+            const elL = document.getElementById('input_l');
+            const pMentah = elP ? (parseFloat(elP.value) || 0) : p;
+            const lMentah = elL ? (parseFloat(elL.value) || 0) : l;
+            const kurangP = minP > 0 && pMentah > 0 && pMentah < minP;
+            const kurangL = minL > 0 && lMentah > 0 && lMentah < minL;
             if (kurangP || kurangL) {
                 // Eksempsi (keputusan owner 2026-11-14): produk sama sudah
                 // muncul >= 2 baris di keranjang -> hitungan minimum tidak
@@ -3176,8 +3190,8 @@ let peringatanMinDaftar = 0;
                 // operator tidak bingung bila salah satu dimensi sudah memenuhi
                 // (mis. lebar cukup tapi panjang kurang).
                 const bagian = [];
-                if (kurangP) bagian.push(`panjang min ${minP} cm (input ${p} cm)`);
-                if (kurangL) bagian.push(`lebar min ${minL} cm (input ${l} cm)`);
+                if (kurangP) bagian.push(`panjang min ${minP} cm (input ${pMentah} cm)`);
+                if (kurangL) bagian.push(`lebar min ${minL} cm (input ${lMentah} cm)`);
                 detail.innerText = `Input di bawah minimum order produk ini: ${bagian.join('; ')}. Disarankan input >= minimum.`;
                 box.hidden = false;
                 return;
