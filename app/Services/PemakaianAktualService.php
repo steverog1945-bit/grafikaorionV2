@@ -125,6 +125,16 @@ class PemakaianAktualService
                     $stokSebelum = (float) ($bahan->stok ?? 0);
                     // stok = sebelum - delta: delta positif = pakai lebih (OUT), negatif = kembalikan (IN).
                     $stokSesudah = $stokSebelum - $delta;
+
+                    // Penjaga stok negatif: koreksi pemakaian tidak boleh
+                    // membuat stok di bawah nol secara diam-diam. Stok yang
+                    // kurang dicatat lewat stok masuk/opname terlebih dahulu
+                    // (pengecualian $bolehMinus di StokKeluarService tidak
+                    // dipakai jalur koreksi ini).
+                    if ($stokSesudah < -0.00005) {
+                        throw new \RuntimeException('Stok ' . $nama . ' tidak cukup untuk koreksi pemakaian (tersisa ' . angka($stokSebelum, 2) . ', koreksi menambah pemakaian ' . angka($delta, 2) . ' ' . $satuan . '). Catat stok masuk/opname terlebih dahulu.');
+                    }
+
                     DB::table('bahan_baku')->where('id_bahan', $idBahan)->update(['stok' => $stokSesudah]);
 
                     $tipe = $delta > 0 ? 'OUT' : 'IN';

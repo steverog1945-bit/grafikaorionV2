@@ -250,4 +250,23 @@ class PemakaianAktualServiceTest extends TestCase
         $kredit = (float) DB::table('jurnal_umum')->whereNull('deleted_at')->sum('kredit');
         $this->assertEqualsWithDelta($debet, $kredit, 0.01);
     }
+
+    public function test_koreksi_yang_membuat_stok_negatif_ditolak_dan_rollback(): void
+    {
+        // FLS280: estimasi 5, stok sistem 95. Koreksi ke 200 -> delta +195,
+        // stok sesudah akan -100 -> harus ditolak sebelum ada perubahan.
+        $kartuSebelum = DB::table('kartu_stok')->count();
+
+        try {
+            PemakaianAktualService::simpan($this->idDetail, [
+                ['id_bahan' => $this->idBahanFls, 'qty' => 200.0],
+            ], 'koreksi berlebih', $this->idUser);
+            $this->fail('Koreksi yang membuat stok negatif harus ditolak.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('tidak cukup', $e->getMessage());
+        }
+
+        $this->assertEqualsWithDelta(95.0, $this->stok($this->idBahanFls), 0.0001);
+        $this->assertSame($kartuSebelum, DB::table('kartu_stok')->count());
+    }
 }
