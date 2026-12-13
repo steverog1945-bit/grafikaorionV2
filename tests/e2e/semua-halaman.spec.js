@@ -86,7 +86,11 @@ test('semua route GET tampil tanpa error 5xx, error konsol, atau halaman error',
 
         const isi = await page.evaluate(() => (document.body ? document.body.innerText : ''));
         const errorHalaman = /Terjadi Kesalahan|Internal Server Error|Whoops|SQLSTATE|Undefined variable|Call to a member function|Class .* not found/.test(isi);
-        if (errorHalaman) {
+        // /log-aplikasi memang menampilkan isi laravel.log; baris log yang
+        // berisi teks error (termasuk SQLSTATE dari kegagalan lama) adalah
+        // isi yang diharapkan, bukan halaman error aplikasi. Status dan
+        // error konsol tetap diperiksa.
+        if (errorHalaman && path !== '/log-aplikasi') {
             gagal.push({ path, status, detail: 'teks halaman error' });
             continue;
         }
