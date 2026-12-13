@@ -3164,40 +3164,23 @@ let peringatanMinDaftar = 0;
                     box.hidden = true;
                     return;
                 }
-                // Total kelompok yang menentukan (keputusan owner 2026-11-12):
-                // tidak diperingatkan bila total luas kelompoknya di keranjang
-                // (termasuk input saat ini) sudah memenuhi minimum order
-                // produk - baris di bawah ukuran minimum tetap sah, konsisten
-                // dengan relax di tombol Tambah dan di server. Hanya baris
-                // se-KATEGORI yang dihitung (kelompok + kategori sama).
-                const labelMin = (currentProduk.kelompok_minimum || String(currentProduk.id_produk)) + '|' + String(currentKategori || '0');
-                const minLuasProduk = (parseFloat(currentProduk.min_luas_total) > 0)
-                    ? parseFloat(currentProduk.min_luas_total)
-                    : ((minP > 0 && minL > 0) ? (minP * minL / 10000) : 0);
-                let luasKelompok = (p > 0 && l > 0) ? (p * l / 10000) * qU : 0;
-                cart.forEach((it, idx) => {
-                    if (idx === editIndex) return; // baris yang sedang diedit digantikan input saat ini
-                    if (it.metode_hitung !== 'ukuran') return;
-                    const labelIt = (it.kelompok_minimum || String(it.id_produk)) + '|' + String(it.kategori_produk || '0');
-                    if (labelIt !== labelMin) return;
-                    luasKelompok += luasTagihanBaris(it);
-                });
-                if (minLuasProduk > 0
-                    && Math.round(luasKelompok * 10000) / 10000 >= Math.round(minLuasProduk * 10000) / 10000) {
-                    box.hidden = true;
-                    // Jangan return: peringatan minimum daftar harga di bawah
-                    // tetap perlu dievaluasi (isu harga, terpisah dari ukuran).
-                } else {
-                    // Sebutkan dimensi yang benar-benar di bawah minimum, supaya
-                    // operator tidak bingung bila salah satu dimensi sudah memenuhi
-                    // (mis. lebar cukup tapi panjang kurang).
-                    const bagian = [];
-                    if (kurangP) bagian.push(`panjang min ${minP} cm (input ${p} cm)`);
-                    if (kurangL) bagian.push(`lebar min ${minL} cm (input ${l} cm)`);
-                    detail.innerText = `Input di bawah minimum order produk ini: ${bagian.join('; ')}. Disarankan input >= minimum.`;
-                    box.hidden = false;
-                    return;
-                }
+                // Selaras server T4 (keputusan owner 2026-11-15): dimensi di
+                // bawah minimum DITOLAK saat simpan per dimensi — total luas
+                // yang sudah memenuhi min_panjang x min_lebar TIDAK lagi
+                // meniadakan peringatan. Relaksasi berbasis luas kelompok
+                // (2026-11-12) dihapus karena membuat operator tidak melihat
+                // peringatan apa pun, lalu ditolak mendadak saat simpan
+                // (mis. 100x48 cm pada produk min 153x20: luas 0,48 m2 lolos
+                // relaksasi lama, tetapi panjang 100 < 153 ditolak server).
+                // Sebutkan dimensi yang benar-benar di bawah minimum, supaya
+                // operator tidak bingung bila salah satu dimensi sudah memenuhi
+                // (mis. lebar cukup tapi panjang kurang).
+                const bagian = [];
+                if (kurangP) bagian.push(`panjang min ${minP} cm (input ${p} cm)`);
+                if (kurangL) bagian.push(`lebar min ${minL} cm (input ${l} cm)`);
+                detail.innerText = `Input di bawah minimum order produk ini: ${bagian.join('; ')}. Disarankan input >= minimum.`;
+                box.hidden = false;
+                return;
             }
             // Minimum DAFTAR HARGA (range_min tier terkecil). Master produk bisa
             // membolehkan 120 x 200 (2,4 m2) padahal daftar harga baru menagih
