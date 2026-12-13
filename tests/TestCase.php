@@ -46,6 +46,22 @@ abstract class TestCase extends BaseTestCase
         // Yang diuji adalah perilaku aplikasi, bukan hasil kompilasi aset;
         // kelengkapan manifest tetap dijaga job "Frontend build" di CI.
         $this->withoutVite();
+
+        // Skenario uji = toko BUKA. Migrasi menanam jam_kerja Minggu=libur,
+        // jadi suite yang kebetulan jalan di hari libur membuat transaksi
+        // baru ditolak di mana-mana (KasSesiService/JamKerjaService) —
+        // ratusan tes gagal hanya karena kalender. Buka hari ini saja;
+        // test khusus JamKerja mengatur barisnya sendiri atau memakai
+        // tanggal eksplisit (JamKerjaMenuEditorTest) sehingga tidak terpengaruh.
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('jam_kerja')) {
+                \Illuminate\Support\Facades\DB::table('jam_kerja')
+                    ->where('hari', now()->dayOfWeekIso)
+                    ->update(['buka' => true]);
+            }
+        } catch (\Throwable) {
+            // Unit test tanpa database ter-migrasi: tidak ada yang perlu dibuka.
+        }
     }
 
     public function createApplication()
@@ -105,7 +121,9 @@ abstract class TestCase extends BaseTestCase
      * Berhenti sebelum satu query pun dijalankan bila target database tidak aman.
      *
      * Aturan:
-     *  - nama wajib mengandung 'testing' (ATAU :memory:)
+     *  - nama wajib mengandung 'testing', tepat 'test' (schema sekali-pakai
+     *    bawaan MySQL/MariaDB, untuk mesin tanpa hak CREATE DATABASE), atau
+     *    :memory:
      *  - nama wajib TIDAK mengandung salah satu fragmen terlarang
      *  - nama wajib bukan kosong
      */
@@ -130,7 +148,7 @@ abstract class TestCase extends BaseTestCase
             }
         }
 
-        if (!str_contains($normalized, 'testing')) {
+        if ($normalized !== 'test' && ! str_contains($normalized, 'testing')) {
             $this->bail(
                 "nama database '{$db}' tidak mengandung 'testing'. "
                 . 'Kemungkinan konfigurasi ter-cache. Jalankan: php artisan config:clear'
