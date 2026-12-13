@@ -66,6 +66,10 @@ ib_logfile*
 /.zencoder/
 /.qwen/
 
+# Cache bootstrap dibuat ulang oleh composer/artisan; jangan dilacak.
+/bootstrap/cache/*.php
+!/bootstrap/cache/.gitignore
+
 # Skrip uji coba sementara & berkas bantu audit lokal.
 /storage/app/audit/
 /public/upload-test/
