@@ -1,13 +1,19 @@
 # Foreign Key Kritis
 
-Migrasi `2026_12_12_010000_tambah_foreign_key_kritis` menambahkan foreign key
-pada kolom referensi uang dan stok. Daftar lengkapnya ada di `$fks` pada berkas
-migrasi tersebut.
+Migrasi `2026_12_12_010000_tambah_foreign_key_kritis` memastikan foreign key
+pada kolom referensi uang dan stok ada di database. Daftar lengkapnya ada di
+`$fks` pada berkas migrasi tersebut.
+
+Migrasi ini **idempotent**: FK yang sudah ada pada kolom yang sama dilewati,
+jadi aman pada instalasi baru (FK sudah dibuat migrasi asli /
+`2026_09_30_120000_restore_missing_foreign_keys`) maupun pada database yang
+mengalami schema drift (FK hilang, mis. hasil impor ulang).
 
 ## Sebelum deploy ke database berisi data
 
-Migrasi akan gagal bila masih ada referensi yatim, dan itu disengaja. Periksa
-setiap pasangan tabel lebih dulu:
+Wajib backup database lebih dulu. Baris yatim (kolom terisi tetapi induknya
+tidak ada) **diarsipkan** ke `storage/app/orphan_fk_*.json` lalu dibuang oleh
+migrasi agar FK bisa dibuat. Periksa hitungan yatim lebih dulu:
 
 ```sql
 SELECT COUNT(*) AS yatim
@@ -36,8 +42,12 @@ Pasangan yang diperiksa:
 | transaksi_detail_bahan_pakai | id_bahan, id_detail | bahan_baku, transaksi_detail |
 | transaksi_detail_finishing | id_detail, id_finishing | transaksi_detail, finishing |
 
-Baris yatim harus dibersihkan atau diperbaiki dulu, bukan dengan menonaktifkan
-migrasi.
+Baris yatim harus diperiksa isinya sebelum deploy. Bila migrasi tetap
+dijalankan, baris tersebut diarsipkan ke JSON (dapat dipulihkan) lalu dibuang —
+jangan menonaktifkan migrasi sebagai jalan pintas.
+
+`down()` migrasi ini sengaja kosong: FK-FK-nya bisa berasal dari migrasi asli,
+melepasnya akan merusak skema. Rollback = restore backup database.
 
 ## Aturan hapus
 
