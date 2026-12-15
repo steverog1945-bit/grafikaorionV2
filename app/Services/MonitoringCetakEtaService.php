@@ -52,12 +52,28 @@ class MonitoringCetakEtaService
                 if ($e->event === 'started') {
                     // Job yang sama tidak menimpa jam mulai sesi yang sudah
                     // terbuka (retry started tidak boleh menggeser mulai).
-                    $open[$kunci] ??= $e->created_at;
+                    $open[$kunci] ??= ['mulai' => $e->created_at, 'doc' => (string) ($e->doc_name ?? '')];
                     continue;
                 }
-                if (isset($open[$kunci])) {
-                    $mulai = $open[$kunci];
-                    unset($open[$kunci]);
+                // completed: cocokkan kunci persis; bila tidak ada (agent lama
+                // mengirim completed tanpa job_id), tutup sesi job tertua
+                // dengan dokumen yang sama — pasangan FIFO.
+                $kunciCocok = $kunci;
+                if (! isset($open[$kunciCocok])) {
+                    $docTarget = mb_strtolower(trim((string) ($e->doc_name ?? '')));
+                    $terlama = null;
+                    foreach ($open as $k => $sesi) {
+                        if (str_starts_with($k, $mid . '|job:') && mb_strtolower(trim($sesi['doc'])) === $docTarget) {
+                            if ($terlama === null || $sesi['mulai']->lt($open[$terlama]['mulai'])) {
+                                $terlama = $k;
+                            }
+                        }
+                    }
+                    $kunciCocok = $terlama;
+                }
+                if ($kunciCocok !== null && isset($open[$kunciCocok])) {
+                    $mulai = $open[$kunciCocok]['mulai'];
+                    unset($open[$kunciCocok]);
                     $detik = abs($e->created_at->diffInSeconds($mulai));
                     if ($detik >= 5 && $detik < 12 * 3600) {
                         $durasi[$mid][] = $detik;

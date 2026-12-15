@@ -231,9 +231,17 @@ class MonitoringCetakService
                 }
             } elseif ($e->event === 'progress') {
                 if (! isset($open[$kunci])) {
-                    // Progress tanpa started (started hilang/terlewat):
-                    // sesi tetap dibuka dari progress pertama.
-                    $open[$kunci] = $this->sesiBaru($kunci, $e);
+                    // Progress legacy tanpa job_id untuk job yang started-nya
+                    // memakai job_id: tempel ke sesi dokumen yang sama, jangan
+                    // buka sesi kedua untuk job yang sama.
+                    $kunciLama = $this->kunciSesiDariDokumen($open, (string) ($e->doc_name ?? ''));
+                    if ($kunciLama !== null) {
+                        $kunci = $kunciLama;
+                    } else {
+                        // Progress tanpa started (started hilang/terlewat):
+                        // sesi tetap dibuka dari progress pertama.
+                        $open[$kunci] = $this->sesiBaru($kunci, $e);
+                    }
                 }
                 $s = $open[$kunci];
                 $s = $this->perbaruiTotal($s, $e);
@@ -252,6 +260,20 @@ class MonitoringCetakService
                 $open[$kunci] = $s;
             } elseif ($e->event === 'completed' || $e->event === 'error') {
                 unset($open[$kunci]);
+                // Fallback identitas legacy: agent lama mengirim started
+                // dengan detail.job_id tetapi completed TANPA job_id apa pun
+                // (terbukti di data nyata F7270). Tanpa jembatan ini sesi
+                // tersebut tidak pernah tertutup dan mesin tampil CETAK
+                // selama 48 jam. completed job-key menutup sesi doc-nya;
+                // completed doc-key menutup sesi job tertua berdokumen sama.
+                if (str_starts_with($kunci, 'job:')) {
+                    unset($open['doc:' . mb_strtolower(trim((string) ($e->doc_name ?? '')))]);
+                } else {
+                    $kunciLama = $this->kunciSesiDariDokumen($open, (string) ($e->doc_name ?? ''));
+                    if ($kunciLama !== null) {
+                        unset($open[$kunciLama]);
+                    }
+                }
             }
         }
 
@@ -260,6 +282,28 @@ class MonitoringCetakService
         }
 
         return collect($open)->sortByDesc(fn ($s) => [$s['last_at']->timestamp, $s['started_at']->timestamp])->first();
+    }
+
+    /** Kunci sesi terbuka tertua yang dokumennya sama (fallback legacy). */
+    private function kunciSesiDariDokumen(array $open, string $docName): ?string
+    {
+        $target = mb_strtolower(trim($docName));
+        if ($target === '') {
+            return null;
+        }
+
+        $kandidat = null;
+        $terlama = null;
+        foreach ($open as $kunci => $sesi) {
+            if (mb_strtolower(trim((string) ($sesi['doc_name'] ?? ''))) === $target) {
+                if ($terlama === null || $sesi['started_at']->lt($terlama)) {
+                    $terlama = $sesi['started_at'];
+                    $kandidat = $kunci;
+                }
+            }
+        }
+
+        return $kandidat;
     }
 
     private function sesiBaru(string $kunci, $e): array

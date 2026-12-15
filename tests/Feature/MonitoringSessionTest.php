@@ -248,4 +248,41 @@ class MonitoringSessionTest extends TestCase
             ->assertOk()
             ->assertJsonPath('agent_api_enabled', true);
     }
+
+    /**
+     * Regresi data nyata F7270: agent lama mengirim started dengan
+     * detail.job_id tetapi completed TANPA job_id/detail sama sekali.
+     * Tanpa jembatan identitas, sesi itu tidak pernah tertutup dan mesin
+     * tampil CETAK selama 48 jam padahal spooler kosong.
+     */
+    public function test_completed_legacy_tanpa_job_id_menutup_sesi_detail_job_id(): void
+    {
+        $this->buatAgent($this->idMesinA, 'PC-A', 'token-a');
+
+        Carbon::setTestNow(Carbon::parse('2026-12-15 09:00:00'));
+        $this->agentPost(['event' => 'started', 'doc_name' => 'Badur Sample.pdf', 'pages_total' => 1, 'detail' => ['job_id' => 63, 'status' => 'Printing, Retained']], 'token-a')->assertOk();
+        Carbon::setTestNow(Carbon::parse('2026-12-15 09:20:00'));
+        $this->agentPost(['event' => 'completed', 'doc_name' => 'Badur Sample.pdf'], 'token-a')->assertOk();
+        $this->ping('token-a');
+
+        $s = $this->stateMesinA();
+        $this->assertSame('idle', $s['state'], 'sesi legacy sudah ditutup completed tanpa job_id');
+        $this->assertNull($s['current_doc']);
+    }
+
+    /** Progress legacy tanpa job_id menempel ke sesi started detail.job_id. */
+    public function test_progress_legacy_tanpa_job_id_menempel_ke_sesi(): void
+    {
+        $this->buatAgent($this->idMesinA, 'PC-A', 'token-a');
+
+        Carbon::setTestNow(Carbon::parse('2026-12-15 09:00:00'));
+        $this->agentPost(['event' => 'started', 'doc_name' => 'Legacy.pdf', 'pages_total' => 10, 'detail' => ['job_id' => 77]], 'token-a')->assertOk();
+        Carbon::setTestNow(Carbon::parse('2026-12-15 09:05:00'));
+        $this->agentPost(['event' => 'progress', 'doc_name' => 'Legacy.pdf', 'pages_total' => 10, 'pages_done' => 5], 'token-a')->assertOk();
+        $this->ping('token-a');
+
+        $s = $this->stateMesinA();
+        $this->assertSame('printing', $s['state']);
+        $this->assertSame(50, $s['progres']);
+    }
 }

@@ -26,7 +26,11 @@ staging terisolasi sebelum fast-forward; produksi (`grafikaorion`) tidak disentu
 ### Server (`MonitoringCetakService`, ETA, controller agent, payload)
 - Sesi sebelumnya satu flag per mesin: `completed` job A menutup sesi job B yang
   masih berjalan. Kini sesi dipasangkan **per job_id** (kolom baru + `detail.job_id`
-  lama), progress tanpa started membuka sesi, jendela sesi 48 jam.
+  lama), progress tanpa started membuka sesi, jendela sesi 48 jam. Jembatan
+  identitas legacy ditambahkan setelah verifikasi live di V2 membuktikan agent
+  lama mengirim `started` dengan `detail.job_id` tetapi `completed` tanpa job_id
+  sama sekali — completed seperti itu kini menutup sesi job tertua berdokumen
+  sama (FIFO), dan progress legacy menempel ke sesi dokumen yang sama.
 - Status `printing` sebelumnya dikunci agent online <2 menit: agent putus =
   job berjalan disembunyikan jadi OFFLINE. Kini sesi terbuka tetap `printing`
   dengan tanda `session_stale`; agent dipilih yang paling baru terlihat
@@ -142,7 +146,7 @@ PC F7270 (server ini sendiri): agent lama diganti script repo current
 
 | Uji | Hasil |
 | --- | --- |
-| `MonitoringSessionTest` (baru, 10 tes) | PASS - sesi per-job, progres counter 50% + ETA berjangkar, tanpa counter → null + perkiraan 20%, stale printing, progress-tanpa-started, routing 422/sufiks, dedup client_event_id, create-agent menonaktifkan lama, agent terbaru terpilih, flag payload |
+| `MonitoringSessionTest` (baru, 12 tes) | PASS - sesi per-job, progres counter 50% + ETA berjangkar, tanpa counter → null + perkiraan 20%, stale printing, progress-tanpa-started, routing 422/sufiks, dedup client_event_id, create-agent menonaktifkan lama, agent terbaru terpilih, flag payload, jembatan identitas legacy (completed/progress tanpa job_id) |
 | `MonitoringAgentScriptTest` (baru, 8 tes) | PASS - penjaga statis PS2.0/progress/retry/installer |
 | `SublimeMonitoringTest` (12 tes) + `PemakaianMesinMonitoringTest` (4) | PASS - parser baru, token anti false-match, field utama tidak ditimpa total mesin, siklus produksi terakhir |
 | `JerseyBiayaDesainTest` (10 tes) | PASS - bypass parsial ditolak, preview ikut guard, format jutaan |
