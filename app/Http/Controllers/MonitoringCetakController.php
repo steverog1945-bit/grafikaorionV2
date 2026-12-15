@@ -106,6 +106,10 @@ class MonitoringCetakController extends Controller
             // Pemakaian Sublime dari event mesin hari ini - dipakai panel order
             // jersey dan kartu ringkas di halaman ini.
             'sublime' => app(\App\Services\SublimeMonitoringService::class)->ringkasan(now()->startOfDay(), now()),
+            // Pemakaian per mesin lain (CENTURY STAR, FLORA, EPSON S80670, dst)
+            // dari event completed masing-masing mesin - mesin Sublime tidak
+            // diduplikasi karena sudah diringkas pada kartu khusus di atas.
+            'pemakaian_mesin' => app(\App\Services\PemakaianMesinMonitoringService::class)->semuaHariIni(),
             'now' => now()->toIso8601String(),
         ];
     }

@@ -147,6 +147,57 @@
 </div>
 @endif
 
+{{-- PEMAKAIAN PER MESIN LAIN (event completed tiap mesin, real-time) --}}
+@if(!empty($pemakaian_mesin))
+<div class="mb-6" id="pemakaian-mesin-section">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <h2 class="text-sm font-semibold text-slate-800"><i class="fas fa-chart-column text-indigo-500 mr-1"></i> Pemakaian Bahan &amp; Tinta per Mesin Hari Ini</h2>
+        <p class="text-[11px] text-slate-500">dari event <code class="bg-white border border-slate-200 rounded px-1">completed</code> tiap mesin &middot; luas dibaca dari ukuran di nama berkas &middot; angka usulan (stok dipotong lewat pencatatan pemakaian) &middot; mesin Sublime diringkas pada kartu khusus di atas</p>
+    </div>
+    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        @foreach($pemakaian_mesin as $pm)
+        <div class="rounded-xl border border-slate-200 bg-white p-4" data-pm-mesin="{{ $pm['mesin']['id'] }}">
+            <p class="text-sm font-semibold text-slate-800">{{ $pm['mesin']['nama'] }}@if($pm['mesin']['tipe']) <span class="text-[11px] font-medium text-slate-400">&middot; {{ $pm['mesin']['tipe'] }}</span>@endif</p>
+            <div class="grid grid-cols-3 gap-2 mt-3 text-center">
+                <div class="rounded-lg bg-slate-50 px-2 py-2">
+                    <p class="text-[10px] uppercase tracking-widest text-slate-400">Job Selesai</p>
+                    <p class="text-sm font-medium text-slate-800 tabular-nums" data-pm="job">{{ $pm['job'] }}</p>
+                </div>
+                <div class="rounded-lg bg-slate-50 px-2 py-2">
+                    <p class="text-[10px] uppercase tracking-widest text-slate-400">Luas Tercetak</p>
+                    <p class="text-sm font-medium text-slate-800 tabular-nums" data-pm="luas">{{ number_format((float) $pm['luas_m2'], 2, ',', '.') }} m²</p>
+                </div>
+                <div class="rounded-lg bg-slate-50 px-2 py-2">
+                    <p class="text-[10px] uppercase tracking-widest text-slate-400">Tanpa Ukuran</p>
+                    <p class="text-sm font-medium text-slate-800 tabular-nums" data-pm="tanpa">{{ $pm['tanpa_dimensi'] }}</p>
+                </div>
+            </div>
+            <div class="mt-3 space-y-1 text-[11px] text-slate-600" data-pm="rincian">
+                @foreach(($pm['kertas'] ?? []) as $k)
+                    <p><strong>{{ $k['nama_bahan'] }}</strong>: {{ number_format((float) $k['qty'], 4, ',', '.') }} {{ $k['satuan_stok'] }} <span class="text-slate-400">(setara roll bila semua luas pada bahan ini)</span></p>
+                @endforeach
+                @foreach(($pm['tinta'] ?? []) as $t)
+                    <p><strong>{{ $t['nama_bahan'] }}</strong>: {{ number_format((float) $t['qty'], 4, ',', '.') }} {{ $t['satuan_stok'] }} (&asymp; {{ number_format((float) $t['ml'], 2, ',', '.') }} ml)</p>
+                @endforeach
+                @if(empty($pm['kertas']) && empty($pm['tinta']))
+                    <p>-</p>
+                @endif
+            </div>
+            <p class="mt-2 text-[11px] text-slate-500" data-pm="catatan">
+                @if(($pm['job'] ?? 0) === 0)
+                    Belum ada job selesai hari ini pada mesin ini &mdash; kartu menyegarkan sendiri tiap 4 detik.
+                @elseif(($pm['tanpa_dimensi'] ?? 0) > 0)
+                    {{ $pm['tanpa_dimensi'] }} job tanpa ukuran terbaca di nama berkas (tidak dihitung ke luas).
+                @else
+                    Semua job selesai punya ukuran terbaca.
+                @endif
+            </p>
+        </div>
+        @endforeach
+    </div>
+</div>
+@endif
+
 {{-- ANTREAN --}}
 <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
     <h2 class="text-sm font-semibold text-slate-800">Antrean Hari Ini</h2>
@@ -293,6 +344,55 @@
                 : 'Semua job selesai punya ukuran terbaca.');
     }
 
+    // Kartu pemakaian per mesin lain (CENTURY STAR, FLORA, EPSON S80670, dst):
+    // angka dari payload status yang sama (4 dtk), diperbarui per kartu mesin.
+    function renderPemakaianMesin(list) {
+        if (!Array.isArray(list)) return;
+        const nf = (n, d) => (Number(n) || 0).toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d });
+        list.forEach(function (pm) {
+            const card = document.querySelector('[data-pm-mesin="' + (pm.mesin && pm.mesin.id) + '"]');
+            if (!card) return;
+            const set = (k, v) => { const n = card.querySelector('[data-pm="' + k + '"]'); if (n) n.textContent = v; };
+            set('job', pm.job ?? 0);
+            set('luas', nf(pm.luas_m2, 2) + ' m²');
+            set('tanpa', pm.tanpa_dimensi ?? 0);
+
+            const rincian = card.querySelector('[data-pm="rincian"]');
+            if (rincian) {
+                rincian.innerHTML = '';
+                const baris = function (nama, isi, catatan) {
+                    const p = document.createElement('p');
+                    const strong = document.createElement('strong');
+                    strong.textContent = nama;
+                    p.appendChild(strong);
+                    p.appendChild(document.createTextNode(': ' + isi));
+                    if (catatan) {
+                        const span = document.createElement('span');
+                        span.className = 'text-slate-400';
+                        span.textContent = ' ' + catatan;
+                        p.appendChild(span);
+                    }
+                    rincian.appendChild(p);
+                };
+                (pm.kertas || []).forEach(function (k) {
+                    baris(k.nama_bahan, nf(k.qty, 4) + ' ' + k.satuan_stok, '(setara roll bila semua luas pada bahan ini)');
+                });
+                (pm.tinta || []).forEach(function (t) {
+                    baris(t.nama_bahan, nf(t.qty, 4) + ' ' + t.satuan_stok + ' (≈ ' + nf(t.ml, 2) + ' ml)');
+                });
+                if (!(pm.kertas || []).length && !(pm.tinta || []).length) {
+                    rincian.textContent = '-';
+                }
+            }
+
+            set('catatan', (Number(pm.job) || 0) === 0
+                ? 'Belum ada job selesai hari ini pada mesin ini — kartu menyegarkan sendiri tiap 4 detik.'
+                : (pm.tanpa_dimensi || 0) > 0
+                    ? (pm.tanpa_dimensi + ' job tanpa ukuran terbaca di nama berkas (tidak dihitung ke luas).')
+                    : 'Semua job selesai punya ukuran terbaca.');
+        });
+    }
+
     async function refresh() {
         try {
             const res = await fetch(STATUS_URL, { headers: { Accept: 'application/json' }, cache: 'no-store' });
@@ -308,6 +408,7 @@
             document.getElementById('queue-count').textContent = d.queue.length;
             grid.innerHTML = d.machines.map(machineHTML).join('') || '';
             renderSublime(d.sublime);
+            renderPemakaianMesin(d.pemakaian_mesin);
 
             const nowPrinting = new Set(d.machines.filter((m) => m.state === 'printing').map((m) => String(m.id)));
             for (const id of prevPrinting) {
