@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
   ORION Monitor Agent (ERP) - kompatibel Windows 7 / PowerShell 2.0 / .NET 3.5
-
 .DESCRIPTION
-  Pantau spooler Windows (Win32_PrintJob) dan laporkan started/completed ke ERP.
-  Tanpa menggunakan ConvertFrom-Json / ConvertTo-Json (tidak ada di PS 2.0).
-  Config pakai format key=value sederhana; event dikirim sebagai JSON rakit manual.
+  Pantau spooler Windows (Win32_PrintJob) dan laporkan started/progress/
+  completed ke ERP. Tanpa menggunakan ConvertFrom-Json / ConvertTo-Json
+  (tidak ada di PS 2.0). Config pakai format key=value sederhana; event
+  dikirim sebagai JSON rakit manual.
 
   Kirim log ke: <Server><AgentPath>/hello | /event | /ping
 #>
@@ -67,34 +67,53 @@ function Json-Escape([string]$s) {
     return $s.Replace('\','\\').Replace('"','\"').Replace("`r",'').Replace("`n",'')
 }
 
-function Json-Obj($kv) {
-    $b = ''
-    foreach ($k in $kv.Keys) {
-        $v = $kv[$k]
-        if ($v -is [int] -or $v -is [long] -or $v -is [double]) {
-            $b += ('"{0}":{1},' -f $k, $v)
-        } else {
-            $b += ('"{0}":"{1}",' -f $k, (Json-Escape "$v"))
-        }
-    }
-    return '{' + $b.TrimEnd(',') + '}'
+function Truncate-Text([string]$s, [int]$max) {
+    if ($null -eq $s) { return '' }
+    if ($s.Length -gt $max) { return $s.Substring(0, $max) }
+    return $s
 }
 
+# Mengembalikan $true hanya bila server menerima (HTTP sukses). Status dan
+# body respons dicatat pada kegagalan supaya 401/422/429/503 terbedakan di
+# log — sebelumnya semua kegagalan ditelan dan state tetap ditandai sukses,
+# sehingga started/completed hilang permanen.
 function Post-Json([string]$url, [string]$json) {
-    $req = [System.Net.HttpWebRequest]::Create($url)
-    $req.Method = 'POST'
-    $req.ContentType = 'application/json'
-    $req.Timeout = 10000
-    $req.Headers.Add('X-Agent-Token', $script:Cfg.Token)
-    $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
-    $req.ContentLength = $bytes.Length
-    $s = $req.GetRequestStream()
-    $s.Write($bytes, 0, $bytes.Length)
-    $s.Close()
-    $resp = $req.GetResponse()
-    $resp.Close()
+    try {
+        $req = [System.Net.HttpWebRequest]::Create($url)
+        $req.Method = 'POST'
+        $req.ContentType = 'application/json'
+        $req.Timeout = 10000
+        $req.Headers.Add('X-Agent-Token', $script:Cfg.Token)
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
+        $req.ContentLength = $bytes.Length
+        $s = $req.GetRequestStream()
+        $s.Write($bytes, 0, $bytes.Length)
+        $s.Close()
+        $resp = $req.GetResponse()
+        $status = [int]$resp.StatusCode
+        $resp.Close()
+        return ($status -ge 200 -and $status -lt 300)
+    } catch [System.Net.WebException] {
+        $detail = $_.Exception.Message
+        try {
+            $resp2 = $_.Exception.Response
+            if ($resp2) {
+                $reader = New-Object System.IO.StreamReader($resp2.GetResponseStream())
+                $body = $reader.ReadToEnd()
+                $reader.Close()
+                if ($body) { $detail = $detail + ' body=' + $body }
+            }
+        } catch { }
+        Write-Log "POST gagal $url : $detail"
+        return $false
+    } catch {
+        Write-Log "POST gagal $url : $($_.Exception.Message)"
+        return $false
+    }
 }
 
+# Null = query WMI gagal (jangan disamakan dengan "tidak ada job": itu akan
+# menghasilkan completed palsu untuk semua job yang sedang berjalan).
 function Get-PrintJobs([string]$PrinterName) {
     try {
         $jobs = @()
@@ -106,8 +125,12 @@ function Get-PrintJobs([string]$PrinterName) {
         }
         return $jobs
     } catch {
-        return @()
+        return $null
     }
+}
+
+function Get-IntProp($obj, [string]$name) {
+    try { return [int]$obj.$name } catch { return 0 }
 }
 
 try { $script:Cfg = Read-Config } catch {
@@ -117,13 +140,32 @@ try { $script:Cfg = Read-Config } catch {
 
 Write-Log "Agent mulai (PS2.0/Win7). Server=$($script:Cfg.Server) Path=$($script:Cfg.AgentPath) Printers=$($script:Cfg.Printers -join ', ')"
 
-# Verifikasi server & token
+# Validasi nama printer di startup: config yang tidak persis sama dengan
+# queue Windows membuat agent online tetapi tidak pernah melihat satu pun
+# job — tampilkan daftar yang tersedia supaya bisa diperbaiki dari log.
 try {
-    Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/hello" '{}'
-    Write-Log 'Hello OK - token tervalidasi server.'
+    $tersedia = @(Get-WmiObject -Class Win32_Printer | ForEach-Object { $_.Name })
+    foreach ($p in $script:Cfg.Printers) {
+        if ($tersedia -notcontains $p) {
+            Write-Log "PERINGATAN: printer config '$p' TIDAK ada di Win32_Printer. Tersedia: $($tersedia -join ' | ')"
+        }
+    }
 } catch {
-    Write-Log "FATAL: server/token ditolak: $($_.Exception.Message)"
-    exit 1
+    Write-Log "PERINGATAN: tidak bisa membaca daftar printer WMI: $($_.Exception.Message)"
+}
+
+# Verifikasi server & token DENGAN RETRY: kegagalan sesaat saat boot
+# (jaringan belum siap, flag server belum dinyalakan) tidak boleh mematikan
+# agent permanen sampai reboot berikutnya.
+$helloOk = $false
+while (-not $helloOk) {
+    if (Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/hello" '{}') {
+        $helloOk = $true
+        Write-Log 'Hello OK - token tervalidasi server.'
+    } else {
+        Write-Log 'hello gagal, retry 30d (cek Server/token/flag MONITORING_CETAK_AGENT_ENABLED di server).'
+        Start-Sleep -Seconds 30
+    }
 }
 
 $pollSec = [int]$script:Cfg.PollSeconds
@@ -139,45 +181,132 @@ while ($true) {
     try {
         $sekarang = Get-Date
 
+        # Heartbeat di AWAL iterasi juga: satu POST/WMI yang macet di tengah
+        # pemindaian tidak boleh membuat agent terlihat offline >2 menit.
+        if (($sekarang - $terakhirHeartbeat).TotalSeconds -ge $heartbeatSec) {
+            if (Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/ping" '{}') { }
+            $terakhirHeartbeat = $sekarang
+        }
+
         foreach ($printer in $script:Cfg.Printers) {
-            $current = @(Get-PrintJobs $printer)
+            $current = Get-PrintJobs $printer
+            if ($null -eq $current) { continue }
+            $current = @($current)
             $currentMap = @{}
             foreach ($j in $current) {
                 $jobId = $j.JobId
                 if (-not $jobId) { $jobId = $j.Name }
-                $key = "$printer|$jobId"
+                $tsSubmitted = ''
+                try { $tsSubmitted = [string]$j.TimeSubmitted } catch { }
+                $docName = Truncate-Text ([string]$j.Document) 250
+                # Key menyertakan waktu submit + nama dokumen: JobId spooler
+                # yang dipakai ulang untuk job berikutnya tidak lagi menelan
+                # started job baru secara diam-diam.
+                $key = "$printer|$jobId|$tsSubmitted|$docName"
                 $currentMap[$key] = $j
 
+                # Nama queue aktual dari WMI ("NamaPrinter, JobId") — yang
+                # dikirim ke server, bukan string config apa adanya.
+                $actualPrinter = $printer
+                try {
+                    $lastComma = ([string]$j.Name).LastIndexOf(',')
+                    if ($lastComma -gt 0) { $actualPrinter = ([string]$j.Name).Substring(0, $lastComma).Trim() }
+                } catch { }
+
+                $pages = Get-IntProp $j 'TotalPages'
+                $printed = Get-IntProp $j 'PagesPrinted'
+                $sizeBytes = 0
+                try { $sizeBytes = [long]$j.Size } catch { }
+                $jobIdOut = Truncate-Text (($jobId.ToString() + '-' + ($tsSubmitted -replace '[^0-9]','')) ) 64
+
                 if (-not $jobs.ContainsKey($key)) {
-                    $pages = 0
-                    try { $pages = [int]$j.TotalPages } catch { }
-                    $sizeBytes = 0
-                    try { $sizeBytes = [long]$j.Size } catch { }
-                    $doc = Json-Escape ([string]$j.Document)
+                    $clientId = [guid]::NewGuid().ToString()
+                    $docEsc = Json-Escape $docName
+                    $printerEsc = Json-Escape $actualPrinter
                     $evt = (
-                        '{"event":"started","printer":"' + $printer + '","doc_name":"' + $doc + '","pages_total":' + $pages + ',"pages_done":0,"bytes_total":' + $sizeBytes + ',"bytes_done":0,"detail":{"job_id":"' + ($jobId -replace '"','\"') + '"}}'
+                        '{"event":"started","printer":"' + $printerEsc + '","doc_name":"' + $docEsc + '","job_id":"' + $jobIdOut + '","client_event_id":"' + $clientId + '","pages_total":' + $pages + ',"pages_done":' + $printed + ',"bytes_total":' + $sizeBytes + ',"bytes_done":0,"detail":{"job_id":"' + $jobIdOut + '"}}'
                     )
-                    try { Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/event" $evt } catch { Write-Log 'POST event started gagal' }
-                    $jobs[$key] = @{ Doc = [string]$j.Document; Pages = $pages }
-                    Write-Log "started: $printer [$jobId] $($j.Document) ($pages hal)"
+                    if (Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/event" $evt) {
+                        $jobs[$key] = @{ Doc = $docName; Printer = $actualPrinter; JobIdOut = $jobIdOut; Pages = $pages; PagesDone = $printed; BytesTotal = $sizeBytes; Missed = 0; LastProgress = $sekarang; CompletedId = ''; ErrorSent = $false }
+                        Write-Log "started: $actualPrinter [$jobId] $docName ($pages hal)"
+                    } else {
+                        Write-Log 'POST started gagal - dicoba lagi poll berikutnya'
+                    }
+                } else {
+                    $info = $jobs[$key]
+                    $info.Missed = 0
+                    # Total halaman/bytes terbaru menang atas nilai beku.
+                    if ($pages -gt 0) { $info.Pages = $pages }
+                    if ($sizeBytes -gt 0) { $info.BytesTotal = $sizeBytes }
+
+                    # Job error/dihapus operator dilaporkan sebagai error,
+                    # bukan completed — completed palsu mengotori histori
+                    # ETA dan menyembunyikan kegagalan cetak dari operator.
+                    $jobStatus = ''
+                    try { $jobStatus = [string]$j.JobStatus } catch { }
+                    if (($jobStatus -match 'Error' -or $jobStatus -match 'Deleting') -and -not $info.ErrorSent) {
+                        $clientId = [guid]::NewGuid().ToString()
+                        $docEsc = Json-Escape ([string]$info.Doc)
+                        $printerEsc = Json-Escape ([string]$info.Printer)
+                        $statusEsc = Json-Escape $jobStatus
+                        $evt = (
+                            '{"event":"error","printer":"' + $printerEsc + '","doc_name":"' + $docEsc + '","job_id":"' + $jobIdOut + '","client_event_id":"' + $clientId + '","pages_total":' + [int]$info.Pages + ',"pages_done":' + [int]$info.PagesDone + ',"detail":{"job_id":"' + $jobIdOut + '","status":"' + $statusEsc + '"}}'
+                        )
+                        if (Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/event" $evt) {
+                            Write-Log "error: $($info.Printer) $($info.Doc) status=$jobStatus"
+                            $jobs.Remove($key)
+                            continue
+                        }
+                        $info.ErrorSent = $true
+                    }
+
+                    # Progress berkala dari counter spooler (bila driver
+                    # melaporkannya). Dibatasi >=10 dtk per job. Job 1 halaman
+                    # atau RIP yang PagesPrinted-nya selalu 0 tidak akan
+                    # pernah mengunggah progress — untuk itu server memakai
+                    # perkiraan ETA, bukan persen palsu.
+                    if ($printed -gt [int]$info.PagesDone -and [int]$info.Pages -gt 0 -and ($sekarang - $info.LastProgress).TotalSeconds -ge 10) {
+                        $clientId = [guid]::NewGuid().ToString()
+                        $docEsc = Json-Escape ([string]$info.Doc)
+                        $printerEsc = Json-Escape ([string]$info.Printer)
+                        $evt = (
+                            '{"event":"progress","printer":"' + $printerEsc + '","doc_name":"' + $docEsc + '","job_id":"' + $jobIdOut + '","client_event_id":"' + $clientId + '","pages_total":' + [int]$info.Pages + ',"pages_done":' + $printed + ',"bytes_total":' + [long]$info.BytesTotal + ',"bytes_done":0,"detail":{"job_id":"' + $jobIdOut + '"}}'
+                        )
+                        if (Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/event" $evt) {
+                            $info.PagesDone = $printed
+                            $info.LastProgress = $sekarang
+                        }
+                    }
                 }
             }
 
-            foreach ($key in @($jobs.Keys)) {
-                if (-not $currentMap.ContainsKey($key) -and $key.StartsWith("$printer|")) {
-                    $info = $jobs[$key]
-                    $doc = Json-Escape ([string]$info.Doc)
-                    $pages = [int]$info.Pages
-                    $evt = '{"event":"completed","printer":"' + $printer + '","doc_name":"' + $doc + '","pages_total":' + $pages + ',"pages_done":' + $pages + '}'
-                    try { Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/event" $evt } catch { }
-                    Write-Log "completed: $printer $($info.Doc)"
-                    $jobs.Remove($key)
+            foreach ($k in @($jobs.Keys)) {
+                if (-not $currentMap.ContainsKey($k) -and $k.StartsWith("$printer|")) {
+                    $info = $jobs[$k]
+                    $info.Missed = [int]$info.Missed + 1
+                    # Hilang 1 poll bisa jadi gangguan sesaat — completed
+                    # hanya dinyatakan setelah 2 poll berturut-turut hilang.
+                    if ([int]$info.Missed -ge 2) {
+                        if (-not $info.CompletedId) { $info.CompletedId = [guid]::NewGuid().ToString() }
+                        $docEsc = Json-Escape (Truncate-Text ([string]$info.Doc) 250)
+                        $printerEsc = Json-Escape ([string]$info.Printer)
+                        $donePages = [int]$info.PagesDone
+                        if ($donePages -le 0) { $donePages = [int]$info.Pages }
+                        $evt = '{"event":"completed","printer":"' + $printerEsc + '","doc_name":"' + $docEsc + '","job_id":"' + ([string]$info.JobIdOut) + '","client_event_id":"' + $info.CompletedId + '","pages_total":' + [int]$info.Pages + ',"pages_done":' + $donePages + ',"bytes_total":' + [long]$info.BytesTotal + '}'
+                        if (Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/event" $evt) {
+                            Write-Log "completed: $($info.Printer) $($info.Doc)"
+                            $jobs.Remove($k)
+                        } else {
+                            Write-Log 'POST completed gagal - dicoba lagi poll berikutnya'
+                        }
+                    }
                 }
             }
         }
 
+        $sekarang = Get-Date
         if (($sekarang - $terakhirHeartbeat).TotalSeconds -ge $heartbeatSec) {
-            try { Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/ping" '{}' } catch { }
+            if (Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/ping" '{}') { }
             $terakhirHeartbeat = $sekarang
         }
 

@@ -30,7 +30,7 @@ PC produksi  ──HTTP LAN──▶  ERP (http://<host-erp>/api/monitoring-ceta
 ```
 
 Tidak butuh internet, tidak butuh database prod di PC, tidak mengubah apa pun
-di PC selain Scheduled Task + file di `Program Files\OrionMonitor`.
+di PC selain Scheduled Task + file di `C:\OrionMonitor`.
 
 ## Prasyarat server (operator + owner)
 
@@ -56,10 +56,22 @@ php artisan monitoring-cetak:create-agent <monitoring_mesin_id> --nama="PC-PRODU
 # 2. Copy folder tools\monitoring-agent\ ke PC itu (USB/network share)
 
 # 3. Di PC itu, PowerShell SEBAGAI ADMINISTRATOR, folder tools\monitoring-agent:
-.\install-agent.ps1                                # mode interaktif (tanya Server/Token/Printers)
+.\install-agent.ps1                                # interaktif: tanya Token + Printers (Server default http://192.168.1.26/grafikaorionV2)
 # ATAU non-interaktif:
-.\install-agent.ps1 -Server http://<host-erp>/<subpath-erp> -Token <token> -Printers 'EPSON SC-F7200 Series Comm Driver'
+.\install-agent.ps1 -Server http://<host-erp>/<subpath-erp> -Token <token> -Printers '<NAMA PERSIS WMI>'
 ```
+
+Installer memvalidasi nama printer persis ada di `Win32_Printer`, menghentikan
+instance lama sebelum memasang ulang, memeriksa exit-code `schtasks`, dan hanya
+menyatakan sukses setelah log agent memuat `Hello OK`. Agent sendiri me-retry
+`hello` tanpa batas (30 dtk) — kegagalan sesaat saat boot (jaringan/flag server)
+tidak lagi mematikan agent permanen sampai reboot.
+
+Progress berjalan: agent spooler mengirim event `progress` dari counter halaman
+spooler (`PagesPrinted`) bila driver melaporkannya. Job 1 halaman / jalur RIP
+yang counternya selalu 0 tidak bisa memberi % dari spooler — untuk itu server
+menampilkan **perkiraan ETA** (label "~%") dari histori durasi mesin yang sama,
+bukan 0% yang tampak seperti macet.
 
 Verifikasi (PC mana pun di LAN, atau browser): buka
 `http://<host-erp>/monitoring-cetak` — mesin harus muncul **SIAGA** dalam
@@ -77,31 +89,46 @@ KONICA MINOLTA = printer Windows terpasang lokal (tidak perlu dishare). Di PC in
 ```powershell
 # Cek nama PERSIS printer Windows (Win7 — via WMI)
 Get-WmiObject Win32_Printer | Format-Table Name, DriverName, PortName -AutoSize
-# lalu tulis agent.config (key=value; lihat contoh di agent.config.example):
-#   Server     = http://192.168.1.26/grafikaorionV2
-#   Token      = <token mesin INDOOR-EPSON>
-#   Printers   = EPSON SC-S80670   <-- NAMA PERSIS dari WMI
-#   AgentPath  = /api/monitoring-cetak/agent
+# Queue INDOOR yang terlihat di LAN bernama persis:
+#   EPSON_SureColor_S80670-4_Onyx_RIPCenter_18_EPSON-INDOOR-PC
+# (nama contoh lama "EPSON SC-S80670" TIDAK akan pernah cocok dengan
+#  pencocokan prefix agent — selalu salin dari output WMI di atas.)
+# Lalu pasang dengan installer (menulis agent.config sendiri):
+.\install-agent-win7.ps1 -Token <token mesin INDOOR> -Printers 'EPSON_SureColor_S80670-4_Onyx_RIPCenter_18_EPSON-INDOOR-PC'
 ```
 
-Untuk KONICA MINOLTA (driver Windows): buat token kedua untuk mesin KONICA,
-buat config kedua (mis. `agent.konica.config`) dengan
-`Printers=<NAMA PERSIS KONICA>`, daftarkan Scheduled Task terpisah
-`OrionMonitorAgent-KONICA`. Satu agent tidak bisa memakai dua token;
-satu agent boleh `Printers` lebih dari satu bila token sama untuk semua
-mesin di PC itu (tidak disarankan).
+Catatan jujur jalur INDOOR: queue di atas adalah gerbang **Onyx RIPCenter** —
+agent spooler hanya melihat serah-terima job Windows ke RIP (started langsung
+disusul completed saat RIP menerima), bukan proses cetak fisik di printer.
+Progress fisik jalur ini tidak bisa diturunkan dari `Win32_PrintJob`; yang
+tampil di dashboard adalah waktu tunggu/serah-terima + perkiraan ETA server.
+Untuk progress fisik RIP, sumbernya harus folder/log output RIP itu sendiri.
+
+Untuk KONICA MINOLTA (driver Windows) di PC yang sama: buat token kedua untuk
+mesin KONICA, lalu pasang agent kedua terpisah dengan config + task sendiri
+(installer kini mendukungnya langsung):
+
+```powershell
+.\install-agent-win7.ps1 -Token <token mesin KONICA> -Printers '<NAMA PERSIS KONICA DARI WMI>' -ConfigName agent.konica.config -TaskName OrionMonitorAgent-KONICA
+```
+
+Satu agent tidak bisa memakai dua token; satu token/config per printer adalah
+model yang disarankan (event tidak akan pernah tertukar kartu). Mencampur
+banyak `Printers` dalam satu config/token diizinkan installer, tetapi server
+hanya menerima event printer yang terdaftar untuk mesin pemilik token —
+nama printer lain tertolak 422.
 
 ## Contoh: PC 192.168.1.149 (FLORA OUTDOOR — hotfolder RIP)
 
 FLORA OUTDOOR menerima pekerjaan lewat **hotfolder**, bukan Windows spooler,
-jadi agent spooler tidak akan melihat apa pun. Gunakan `OrionHotfolderAgent.ps1`:
+jadi agent spooler tidak akan melihat apa pun. Gunakan installer hotfolder
+khususnya (menyalin `OrionHotfolderAgent.ps1` ke `C:\OrionMonitor`, menulis
+config sendiri termasuk `HotPath`, dan mendaftarkan task yang menunjuk file
+hasil copy — bukan file sumber di USB):
 
 ```powershell
-.\install-agent-win7.ps1 -Token <token mesin FLORA>
-# lalu jalankan hotfolder agent:
-schtasks /create /tn OrionMonitorAgent-FLORA /tr "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PWD\OrionHotfolderAgent.ps1`"" /sc onstart /ru SYSTEM /rl HIGHEST /f
-schtasks /run /tn OrionMonitorAgent-FLORA
-# Isi agent.config (key=value) sebelum menjalankan:
+.\install-hotfolder-agent.ps1 -Token <token mesin FLORA> -HotPath 'C:\RIP\IN' -Printers 'FLORA OUTDOOR'
+# Config yang ditulis installer (agent.hotfolder.config):
 #   Server     = http://192.168.1.26/grafikaorionV2
 #   Token      = <token mesin FLORA OUTDOOR>
 #   Printers   = FLORA OUTDOOR
@@ -144,8 +171,14 @@ ERP di `192.168.1.26`; dari sini kita tidak bisa mengetes. Yang bisa dilakukan:
 
 1. Pasang folder ini di PC CENTURY (USB/network) — langkahnya sama seperti PC
    lain.
-2. Pastikan `Test-NetConnection 192.168.1.26 -Port 80` dari PC CENTURY OK
-   (koneksi jaringan antara subnet 192.168.18.x dan 192.168.1.x).
+2. Pastikan PC CENTURY bisa membuka ERP di `192.168.1.26:80` (koneksi jaringan
+   antara subnet 192.168.18.x dan 192.168.1.x). Di Win7/PS2.0
+   `Test-NetConnection` tidak tersedia — pakai TcpClient:
+
+   ```powershell
+   try { (New-Object System.Net.Sockets.TcpClient).Connect('192.168.1.26', 80)
+         'TCP 80 OK' } catch { 'GAGAL: ' + $_.Exception.Message }
+   ```
 3. Jika tidak terjangkau, naikkan ke administrator jaringan — tidak bisa
    diselesaikan dari sisi aplikasi.
 
@@ -157,7 +190,7 @@ ERP di `192.168.1.26`; dari sini kita tidak bisa mengetes. Yang bisa dilakukan:
 | Server | `http://<host-erp>/<subpath>` | Base URL ERP lengkap, contoh `http://192.168.1.26/grafikaorionV2` |
 | Token | — | Token plaintext dari `create-agent` (hanya tampil sekali di terminal) |
 | Printers | — | Nama printer PERSIS WMI (Win7) — `Get-WmiObject Win32_Printer` (boleh >1 dipisah koma atau pipe) |
-| AgentPath | `/api/monitoring-cetak/agent` | Untuk standalone monitor lama: `/api/agent` |
+| AgentPath | `/api/monitoring-cetak/agent` | Satu-satunya path yang didukung paket ini (ERP). Path standalone lama `/api/agent` **tidak** ada di ERP ini — memakainya membuat hello gagal selamanya. |
 | PollSeconds | `2` | Jeda poll spooler |
 | HeartbeatSeconds | `30` | Jeda `ping` (status online) |
 | SettleSeconds | `15` | File harus stabil sebelum dilaporkan (hotfolder RIP) |

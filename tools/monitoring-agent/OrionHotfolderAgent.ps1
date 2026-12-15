@@ -72,19 +72,47 @@ function Json-Escape([string]$s) {
     return $s.Replace('\','\\').Replace('"','\"').Replace("`r",'').Replace("`n",'')
 }
 
+function Truncate-Text([string]$s, [int]$max) {
+    if ($null -eq $s) { return '' }
+    if ($s.Length -gt $max) { return $s.Substring(0, $max) }
+    return $s
+}
+
+# Mengembalikan $true hanya bila server menerima. Kegagalan dicatat dengan
+# status/body respons supaya 401/422/429/503 terbedakan di log.
 function Post-Json([string]$url, [string]$json) {
-    $req = [System.Net.HttpWebRequest]::Create($url)
-    $req.Method = 'POST'
-    $req.ContentType = 'application/json'
-    $req.Timeout = 10000
-    $req.Headers.Add('X-Agent-Token', $script:Cfg.Token)
-    $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
-    $req.ContentLength = $bytes.Length
-    $s = $req.GetRequestStream()
-    $s.Write($bytes, 0, $bytes.Length)
-    $s.Close()
-    $resp = $req.GetResponse()
-    $resp.Close()
+    try {
+        $req = [System.Net.HttpWebRequest]::Create($url)
+        $req.Method = 'POST'
+        $req.ContentType = 'application/json'
+        $req.Timeout = 10000
+        $req.Headers.Add('X-Agent-Token', $script:Cfg.Token)
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
+        $req.ContentLength = $bytes.Length
+        $s = $req.GetRequestStream()
+        $s.Write($bytes, 0, $bytes.Length)
+        $s.Close()
+        $resp = $req.GetResponse()
+        $status = [int]$resp.StatusCode
+        $resp.Close()
+        return ($status -ge 200 -and $status -lt 300)
+    } catch [System.Net.WebException] {
+        $detail = $_.Exception.Message
+        try {
+            $resp2 = $_.Exception.Response
+            if ($resp2) {
+                $reader = New-Object System.IO.StreamReader($resp2.GetResponseStream())
+                $body = $reader.ReadToEnd()
+                $reader.Close()
+                if ($body) { $detail = $detail + ' body=' + $body }
+            }
+        } catch { }
+        Write-Log "POST gagal $url : $detail"
+        return $false
+    } catch {
+        Write-Log "POST gagal $url : $($_.Exception.Message)"
+        return $false
+    }
 }
 
 try { $script:Cfg = Read-Config } catch {
@@ -98,19 +126,30 @@ if (-not $script:Cfg.HotPath) {
 }
 $hotPath = $script:Cfg.HotPath
 if ($hotPath.StartsWith('"') -and $hotPath.EndsWith('"')) { $hotPath = $hotPath.Trim('"') }
-if (-not (Test-Path $hotPath)) {
-    Write-Log "FATAL: HotPath tidak ada: $hotPath"
-    exit 1
+# Hotfolder yang belum dibuat/dimount tidak boleh mematikan agent: tunggu
+# dan coba lagi (log berkala), bukan exit permanen.
+$hotPathDitulis = $false
+while (-not (Test-Path $hotPath)) {
+    if (-not $hotPathDitulis) {
+        Write-Log "Menunggu HotPath yang belum ada: $hotPath"
+        $hotPathDitulis = $true
+    }
+    Start-Sleep -Seconds 30
 }
 
 Write-Log "Hotfolder agent mulai. HotPath=$hotPath Printers=$($script:Cfg.Printers -join ', ')"
 
-try {
-    Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/hello" '{}'
-    Write-Log 'Hello OK - token tervalidasi server.'
-} catch {
-    Write-Log "FATAL: server/token ditolak: $($_.Exception.Message)"
-    exit 1
+# Hello dengan retry tak terbatas ber-backoff: kegagalan sesaat saat boot
+# (jaringan/flag server) tidak boleh mematikan agent sampai reboot.
+$helloOk = $false
+while (-not $helloOk) {
+    if (Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/hello" '{}') {
+        $helloOk = $true
+        Write-Log 'Hello OK - token tervalidasi server.'
+    } else {
+        Write-Log 'hello gagal, retry 30d (cek Server/token/flag MONITORING_CETAK_AGENT_ENABLED di server).'
+        Start-Sleep -Seconds 30
+    }
 }
 
 $state = @{}          # key = "printer|fullpath" -> @{ size; firstSeen; reported }
@@ -126,14 +165,24 @@ while ($true) {
     try {
         $sekarang = Get-Date
 
+        # Heartbeat di awal iterasi juga (agent tidak terlihat offline hanya
+        # karena satu iterasi pemindaian memakan waktu).
+        if (($sekarang - $terakhirHeartbeat).TotalSeconds -ge $heartbeatSec) {
+            if (Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/ping" '{}') { }
+            $terakhirHeartbeat = $sekarang
+        }
+
         foreach ($printer in $script:Cfg.Printers) {
-            $files = Get-ChildItem -Path $hotPath -File -ErrorAction SilentlyContinue |
-                Where-Object { $_.Length -gt 0 }
+            # TANPA -File: parameter itu tidak dikenal PowerShell 2.0 dan
+            # membuat seluruh loop crash setiap iterasi di Win7.
+            $files = Get-ChildItem -Path $hotPath -ErrorAction SilentlyContinue |
+                Where-Object { -not $_.PSIsContainer -and $_.Length -gt 0 }
 
             foreach ($f in $files) {
                 $key = "$printer|$($f.FullName)"
                 if (-not $state.ContainsKey($key)) {
-                    $state[$key] = @{ size = $f.Length; firstSeen = $sekarang; reported = $false }
+                    $jobIdOut = Truncate-Text ($f.Name + '-' + $sekarang.ToString('yyyyMMddHHmmss')) 64
+                    $state[$key] = @{ size = $f.Length; firstSeen = $sekarang; reported = $false; clientId = [guid]::NewGuid().ToString(); jobIdOut = $jobIdOut; completedId = '' }
                 }
                 $s = $state[$key]
                 if ($f.Length -ne $s.size) {
@@ -142,11 +191,15 @@ while ($true) {
                 }
                 $umur = ($sekarang - $s.firstSeen).TotalSeconds
                 if (-not $s.reported -and $umur -ge $settleSec) {
-                    $doc = Json-Escape $f.Name
-                    $evt = "{`"event`":`"started`",`"printer`":`"$printer`",`"doc_name`":`"$doc`",`"pages_total`":0,`"pages_done`":0,`"bytes_total`":$($f.Length),`"bytes_done`":0,`"detail`":{}}"
-                    try { Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/event" $evt } catch { Write-Log 'POST started gagal' }
-                    $s.reported = $true
-                    Write-Log "started: $printer $($f.Name) ($($f.Length) bytes)"
+                    $doc = Json-Escape (Truncate-Text $f.Name 250)
+                    $printerEsc = Json-Escape $printer
+                    $evt = "{`"event`":`"started`",`"printer`":`"$printerEsc`",`"doc_name`":`"$doc`",`"job_id`":`"$($s.jobIdOut)`",`"client_event_id`":`"$($s.clientId)`",`"pages_total`":0,`"pages_done`":0,`"bytes_total`":$($f.Length),`"bytes_done`":0,`"detail`":{`"job_id`":`"$($s.jobIdOut)`"}}"
+                    if (Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/event" $evt) {
+                        $s.reported = $true
+                        Write-Log "started: $printer $($f.Name) ($($f.Length) bytes)"
+                    } else {
+                        Write-Log 'POST started gagal - dicoba lagi poll berikutnya'
+                    }
                 }
             }
 
@@ -158,14 +211,20 @@ while ($true) {
                 if (-not (Test-Path $path)) {
                     $s = $state[$key]
                     if ($s.reported) {
-                        $doc = Split-Path $path -Leaf
                         $docName = Split-Path $path -Leaf
-                        $escdoc = Json-Escape $docName
-                        $evt = "{`"event`":`"completed`",`"printer`":`"$printer`",`"doc_name`":`"$escdoc`",`"pages_total`":0,`"pages_done`":0}"
-                        try { Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/event" $evt } catch { }
-                        Write-Log "completed: $printer $escdoc"
+                        $escdoc = Json-Escape (Truncate-Text $docName 250)
+                        $printerEsc = Json-Escape $printer
+                        if (-not $s.completedId) { $s.completedId = [guid]::NewGuid().ToString() }
+                        $evt = "{`"event`":`"completed`",`"printer`":`"$printerEsc`",`"doc_name`":`"$escdoc`",`"job_id`":`"$($s.jobIdOut)`",`"client_event_id`":`"$($s.completedId)`",`"pages_total`":0,`"pages_done`":0,`"bytes_total`":$($s.size),`"bytes_done`":$($s.size)}"
+                        if (Post-Json "$($script:Cfg.Server)$($script:Cfg.AgentPath)/event" $evt) {
+                            Write-Log "completed: $printer $docName"
+                            $state.Remove($key)
+                        } else {
+                            Write-Log 'POST completed gagal - dicoba lagi poll berikutnya'
+                        }
+                    } else {
+                        $state.Remove($key)
                     }
-                    $state.Remove($key)
                 }
             }
         }

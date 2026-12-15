@@ -1,9 +1,20 @@
-# Konfigurasi agent (plain key=value) - lihat isto install-agent-win7.ps1.
+# Konfigurasi agent (plain key=value) — lihat install-agent.ps1 / install-agent-win7.ps1.
 # Server adalah base URL ERP lengkap, BUKAN hanya IP/host.
 # Token diciptakan dari server ERP (php artisan monitoring-cetak:create-agent <id_mesin> --nama=PC-XX)
 Server=http://192.168.1.26/grafikaorionV2
 Token=TEMPEL_TOKEN_AGENT_DI_SINI
+# Printers WAJIB nama queue PERSIS dari Win32_Printer di PC ini
+# (Get-WmiObject Win32_Printer | Select Name). Nama contoh di bawah ini
+# HANYA contoh F7270 — ganti dengan nama di PC Anda sebelum menjalankan.
 Printers=EPSON SC-F7200 Series Comm Driver
 AgentPath=/api/monitoring-cetak/agent
 PollSeconds=2
 HeartbeatSeconds=30
+
+# --- Contoh khusus hotfolder RIP (FLORA) — hanya untuk OrionHotfolderAgent.ps1 ---
+# Pakai install-hotfolder-agent.ps1 agar config + task dibuat benar:
+#   .\install-hotfolder-agent.ps1 -Token <token> -HotPath 'C:\RIP\IN' -Printers 'FLORA OUTDOOR'
+# Baris-baris berikut hanya contoh isi agent.hotfolder.config hasil installer itu:
+# HotPath=C:\RIP\IN
+# SettleSeconds=15
+# PollSeconds=3

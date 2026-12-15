@@ -1,0 +1,166 @@
+# Audit Monitoring Cetak Semua PC Produksi — Temuan & Perbaikan (15 Des 2026)
+
+Metode: 3 audit paralel (script agent PS, server Monitoring Cetak, review 4 commit
+terakhir) + diagnostik jaringan/data nyata DB lokal V2. Semua perbaikan diuji di
+staging terisolasi sebelum fast-forward; produksi (`grafikaorion`) tidak disentuh.
+
+## 1. Kondisi nyata yang ditemukan (sebelum perbaikan)
+
+- Hanya ESPON F7270 yang pernah melapor (330 event). FLORA/INDOOR/KONICA/CENTURY:
+  baris agent ada sejak 19 Nov tetapi `last_seen_at` null & event 0. RHINO/ROLAND/
+  LAINNYA: belum ada baris agent.
+- F7270 **sedang mencetak live** saat audit (job 14:06) tetapi dashboard
+  menampilkan `progres: 0` — agent hanya mengirim `started`, server menghitung
+  % dari `pages_done=0`.
+- Jaringan dari server ERP (192.168.1.26): `.17` dan `.149` port 445 terbuka,
+  WinRM/RDP/HTTP tertutup dan admin-share SMB tidak bisa dibuka dengan kredensial
+  sesi server; `192.168.18.4` (CENTURY, beda subnet) sama sekali tidak terjangkau
+  inbound. Route agent via `http://192.168.1.26/grafikaorionV2/api/monitoring-cetak/agent/*`
+  terbukti hidup (401 tanpa token), Apache listen 0.0.0.0:80, flag agent enabled.
+- Agent F7270 yang berjalan di PC server adalah varian lama (config JSON,
+  script 19 Nov) yang berbeda dari repo — perbaikan progress karena itu
+  dikerjakan dua sisi: server (berlaku langsung) + script repo (untuk redeploy).
+
+## 2. Temuan kritis & perbaikan
+
+### Server (`MonitoringCetakService`, ETA, controller agent, payload)
+- Sesi sebelumnya satu flag per mesin: `completed` job A menutup sesi job B yang
+  masih berjalan. Kini sesi dipasangkan **per job_id** (kolom baru + `detail.job_id`
+  lama), progress tanpa started membuka sesi, jendela sesi 48 jam.
+- Status `printing` sebelumnya dikunci agent online <2 menit: agent putus =
+  job berjalan disembunyikan jadi OFFLINE. Kini sesi terbuka tetap `printing`
+  dengan tanda `session_stale`; agent dipilih yang paling baru terlihat
+  (preload 1 query, bukan N+1, bukan `first()` arbitrer).
+- "0%" vs "belum dilaporkan" dibedakan: counter hanya dari event `progress`
+  (atau counter started terisi); selain itu `progres=null` + `progres_perkiraan`
+  dari ETA (label "~% (perkiraan ETA)" + "sudah berjalan …"). ETA jalur-progress
+  dijangkar ke waktu laporan (tidak bergeser maju tiap poll), dukungan bytes,
+  basis global dibatasi akurasi "rendah" dan ditampilkan di UI.
+- Routing `printer_name`: event tidak lagi bisa mendarat di mesin lain.
+  Nama dinormalisasi dari bentuk WMI "Printer, JobId"; bila terdaftar untuk
+  mesin lain → **422**; belum terdaftar → fallback mesin pemilik token.
+- Idempotensi: kolom `client_event_id` unique per agent; retry agent tidak
+  menggandakan event/luas/tinta. Throttle agent kini **per-agent**
+  (ping 120/mnt, event 600/mnt), bukan bucket IP bersama antar-PC.
+- `last_seen_at` hanya ditulis bila >20 dtk; payload memuat
+  `agent_api_enabled` + banner jelas bila API agent server nonaktif.
+- Polling gagal tidak lagi ditelan diam-diam: banner "menampilkan data terakhir
+  pukul …" (+ pesan khusus `needs_migration`); kartu yang baru tersedia
+  memicu reload sekali. `machineHTML`: escape sekali (dulu `&amp;` tampil mentah),
+  angka di-coerce Number, toast via textContent.
+- ETA antrean hanya ditempel ke item Cetak pertama per mesin ERP (dulu ETA mesin
+  yang sama tampil sebagai ETA semua item).
+- `create-agent` kini menonaktifkan agent aktif lain untuk mesin yang sama
+  (rotasi nama baru tidak lagi meninggalkan agent zombie yang dibaca kartu).
+- Deteksi "tabel belum migrasi" kini dari kode driver 1146/42S02 + nama tabel,
+  bukan substring bebas (error kolom hilang tidak lagi salah klasifikasi).
+
+### Jersey / Sublime / Pemakaian per-mesin (commit saya yang diaudit)
+- KRITIS: guard biaya desain bisa dibypass payload parsial (input disabled
+  tidak terkirim). Kini guard ditegakkan pada **keadaan final efektif**
+  (biaya terkirim atau lama) setiap request menyentuh biaya/status/desainer;
+  JS tidak lagi men-disable input (mengirim 0 eksplisit).
+- Preview harga kini memakai penjaga yang sama dengan store (+ flag
+  `biaya_desain_ditolak`) dan toggle status di form create menyegarkan preview.
+- Gate biaya desain memakai `bolehInputBiayaDesain()` (`@bolehDesain` blade +
+  server) terpisah dari `@bolehHarga`; normalisasi rupiah sebelum validasi
+  (format "1.000.000" diterima konsisten).
+- Parser luas: satuan per sisi ("150cm x 900mm" benar), kata penuh
+  meter/millimeter, pasangan polos kecil (<40) ditolak (dulu "3 x 2" = 6 m²).
+- Token order anti false-match: token numerik/tanggal dibuang, pencocokan
+  per token utuh pada nama berkas, nomor order sebagai chuỗi utuh
+  ternormalisasi ("star" tidak lagi cocok dengan "start").
+- Panel order: field utama TIDAK lagi ditimpa total mesin. Tanpa job cocok,
+  angka order = 0, total mesin hanya di `semua` (pembanding), tombol
+  "Isi dari Monitoring" nonaktif (server + JS guard), daftar berkas pembentuk
+  angka ditampilkan. `Isi` juga mengosongkan panjang/lebar (server
+  memprioritaskan dimensi atas luas monitoring).
+- Mesin Sublime wajib `aktif`; daftar umum mengecualikan semua mesin berpola
+  Sublime/F7270. Tinta berkualifikasi 0 dilewati (dulu qty = ml mentah,
+  meleset 1000×); flag `mesin_erp_terikat`/`tinta_tersedia` menggantikan "0 ml"
+  yang menyesatkan. Roll Sublime disaring `id_mesin` bila terikat + label
+  "setara roll bila semua luas pada bahan ini".
+- Jendela produksi memakai siklus `proses` terakhir (reset saat keluar proses).
+- Panel Sublime DOM-safe (createElement/textContent; dialog Swal di-escape),
+  kartu tidak render-server kini muncul via reload-sekali, query bahan
+  dijaga hasTable, wrapper biaya desain 1 kolom + visibilitas awal server.
+
+### Script agent PC (`tools/monitoring-agent`)
+- Progress: spooler kini mengirim event `progress` dari `PagesPrinted`
+  (throttle ≥10 dtk/job, hanya bila berubah). Jujur dibatasi: job 1 halaman /
+  driver RIP yang counternya selalu 0 tetap hanya bisa perkiraan ETA server.
+- `Post-Json` mengembalikan bool + mencatat status/body; state job hanya maju
+  bila POST sukses (started/completed yang gagal di-retry dengan
+  `client_event_id` yang sama, tidak hilang permanen).
+- Gangguan WMI dibedakan dari spooler kosong (`$null` → lewati diff);
+  completed hanya setelah 2 poll hilang; status Error/Deleting dilaporkan
+  sebagai event `error`, bukan completed palsu.
+- Key job menyertakan JobId + TimeSubmitted + dokumen (JobId daur-ulang tidak
+  lagi menelan job berikutnya); started me-seed `pages_done` dari counter saat
+  itu (restart agent di tengah job tidak mulai dari 0); total halaman/bytes
+  diperbarui tiap poll; nama queue aktual dikirim; doc_name dipotong 250.
+- Hello: retry tanpa batas tiap 30 dtk (dulu `exit 1` sekali = mati sampai
+  reboot). Heartbeat juga di awal iterasi loop.
+- Installer Win7: `$PSScriptRoot` (crash PS2.0) diganti
+  `Split-Path $MyInvocation.MyCommand.Path`; validasi nama printer persis
+  WMI (dulu nama contoh README dijamin tidak cocok); `schtasks /end` sebelum
+  pasang ulang; exit-code diperiksa; sukses hanya setelah log memuat
+  "Hello OK" (30 dtk). Parameter `-ConfigName`/`-TaskName` untuk printer
+  kedua di satu PC (.17 INDOOR+KONICA).
+- Hotfolder: crash `Get-ChildItem -File` di PS2.0 diperbaiki; HotPath yang
+  belum ada ditunggu (bukan exit); **installer hotfolder baru**
+  (`install-hotfolder-agent.ps1`) menggantikan prosedur manual $PWD-USB yang
+  bentrok config/task dengan spooler.
+- Uninstaller: `-KeepConfig` yang dijanjikan README kini benar-benar ada;
+  task di-end dulu; folder log dibiarkan dan disebutkan.
+- README/config.example diperbaiki: nama queue INDOOR persis dari WMI,
+  peringatan spooler=Onyx hanya serah-terima (bukan progress fisik RIP),
+  `Test-NetConnection` diganti varian TcpClient untuk Win7, saran path
+  `/api/agent` dihapus, lokasi `Program Files` keliru diluruskan.
+
+## 3. Kesiapan semua PC produksi (token + bundle)
+
+Token segar dibuat & terverifikasi hash-nya cocok DB untuk PC-INDOOR-17 (1),
+PC-FLORA-OUTDOOR-149 (2), PC-KONICA-17 (3), PC-CENTURY-184 (4, terrotasi),
+PC-RHINO-DTF (5, baru), PC-ROLAND-G540 (8, baru). Plaintext token hanya di
+file temp server (di luar repo) dan di dalam bundle per-PC di bawah — tidak
+pernah dicetak ke chat/log/repo. Hapus bundle/token file setelah agent
+terpasang; rotasi kapan saja dengan `monitoring-cetak:create-agent`.
+
+Bundle siap-salin (script + agent.config terisi Server/token + CARA-PASANG.txt):
+`C:\Users\User\AppData\Local\Temp\opencode\agent-bundles\<MESIN>\`
+(INDOOR-17, FLORA-149 hotfolder, KONICA-17, CENTURY-STAR-184, RHINO-DTF,
+ROLAND-G540). Sisa pekerjaan fisik per PC: salin bundle, isi nama printer
+persis WMI (atau HotPath RIP untuk FLORA), jalankan installer sebagai
+Administrator, verifikasi log "Hello OK" + kartu SIAGA/CETAK di dashboard.
+Untuk CENTURY: dari PC itu wajib lolos `TcpClient 192.168.1.26:80`
+(beda subnet; gagal = eskalasi admin jaringan, bukan masalah aplikasi).
+PC F7270 (server ini sendiri): agent lama diganti script repo current
+(config JSON dikonversi ke plain) saat spooler kosong — lihat laporan akhir.
+
+## 4. Validasi
+
+| Uji | Hasil |
+| --- | --- |
+| `MonitoringSessionTest` (baru, 10 tes) | PASS - sesi per-job, progres counter 50% + ETA berjangkar, tanpa counter → null + perkiraan 20%, stale printing, progress-tanpa-started, routing 422/sufiks, dedup client_event_id, create-agent menonaktifkan lama, agent terbaru terpilih, flag payload |
+| `MonitoringAgentScriptTest` (baru, 8 tes) | PASS - penjaga statis PS2.0/progress/retry/installer |
+| `SublimeMonitoringTest` (12 tes) + `PemakaianMesinMonitoringTest` (4) | PASS - parser baru, token anti false-match, field utama tidak ditimpa total mesin, siklus produksi terakhir |
+| `JerseyBiayaDesainTest` (10 tes) | PASS - bypass parsial ditolak, preview ikut guard, format jutaan |
+| Suite Jersey + Monitoring (18 berkas) | PASS - 146 tes / 812 assertion |
+| PHPStan file berubah | `[OK] No errors` |
+| PowerShell Parser semua .ps1 | OK (6 file) |
+| `view:cache` | OK |
+
+## 5. Sisa keterbatasan yang disengaja (bukan diam-diam)
+
+- Progress fisik mesin RIP yang queue Windows-nya hanya gerbang serah-terima
+  (INDOOR/Onyx) dan job 1-halaman tidak bisa memberi % dari spooler mana pun;
+  yang ditampilkan adalah perkiraan ETA server berlabel jelas.
+- Persistensi state agent antar-restart tidak disimpan ke disk: restart di
+  tengah job membuat started baru di server (session lama yatim dibatasi
+  jendela 48 jam dan ditandai stale, bukan disembunyikan).
+- Antrean halaman tetap "hari ini" sesuai nama seksi existing; item lama yang
+  belum selesai dari hari sebelumnya tidak masuk daftar (perubahan semantik
+  antrean di luar scope audit ini).
+- `statusCounts` tetap query terpisah dari queue (beban poll turun dari
+  preload agent + cache pemakaian + progress per-grup, bukan nol).

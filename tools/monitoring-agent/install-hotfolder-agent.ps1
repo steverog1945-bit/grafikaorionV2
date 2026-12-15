@@ -1,0 +1,90 @@
+<#
+.SYNOPSIS
+  Pasang ORION Hotfolder Agent sebagai Scheduled Task SYSTEM (PS 2.0+).
+.DESCRIPTION
+  Jalur instalasi khusus mesin yang menerima pekerjaan lewat hotfolder RIP
+  (FLORA OUTDOOR, Flexi/Onyx, dst). Sebelumnya tidak ada installer hotfolder:
+  prosedur manual menunjuk file sumber di USB ($PWD) dan berbagi config/task
+  dengan spooler agent, sehingga agent patah setiap USB dicabut / boot.
+
+.CARA PAKAI
+  1. Buat token di server ERP: php artisan monitoring-cetak:create-agent <id_mesin> --nama=PC-<MESIN>
+  2. PowerShell Administrator di PC mesin:
+     .\install-hotfolder-agent.ps1 -Token <token> -HotPath 'C:\RIP\IN' -Printers 'FLORA OUTDOOR'
+  3. HotPath HARUS folder hotfolder RIP yang sebenarnya (tanya operator RIP).
+#>
+[CmdletBinding()]
+param(
+    [string]$Server = 'http://192.168.1.26/grafikaorionV2',
+    [string]$Token = '',
+    [string[]]$Printers = @(),
+    [string]$HotPath = '',
+    [int]$SettleSeconds = 15,
+    [string]$InstallDir = (Join-Path $env:SystemDrive 'OrionMonitor'),
+    [string]$ConfigName = 'agent.hotfolder.config',
+    [string]$TaskName = 'OrionMonitorAgent-Hotfolder'
+)
+
+$ErrorActionPreference = 'Stop'
+
+Write-Host '=== ORION Hotfolder Monitor Agent - Instalasi ===' -ForegroundColor Cyan
+
+if (-not $Token) { $Token = Read-Host 'Token agent dari server ERP' }
+if ($Printers.Count -eq 0) {
+    $p = Read-Host 'Nama mesin (kolom Printers, mis. FLORA OUTDOOR)'
+    $Printers = $p -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+}
+if ($Printers.Count -eq 0) { throw 'Minimal satu Printers harus diisi.' }
+if (-not $HotPath) { $HotPath = Read-Host 'HotPath folder hotfolder RIP yang sebenarnya (mis. C:\RIP\IN)' }
+if (-not (Test-Path $HotPath)) { throw "HotPath tidak ditemukan di PC ini: $HotPath (agent akan menunggu folder itu ada, tetapi perbaiki sekarang)" }
+
+if (-not (Test-Path $InstallDir)) { New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null }
+
+$path = Join-Path $InstallDir $ConfigName
+$content  = "Server=$Server`r`n"
+$content += "Token=$Token`r`n"
+$content += "Printers=" + ($Printers -join ',') + "`r`n"
+$content += "HotPath=$HotPath`r`n"
+$content += "SettleSeconds=$SettleSeconds`r`n"
+$content += "AgentPath=/api/monitoring-cetak/agent`r`n"
+$content += "PollSeconds=3`r`n"
+$content += "HeartbeatSeconds=30`r`n"
+Set-Content -Path $path -Value $content -Encoding ASCII
+
+$srcDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+Copy-Item (Join-Path $srcDir 'OrionHotfolderAgent.ps1') (Join-Path $InstallDir 'OrionHotfolderAgent.ps1') -Force
+
+$acl = Get-Acl $path
+$acl.SetAccessRuleProtection($true, $false) | Out-Null
+$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule('SYSTEM', 'FullControl', 'Allow')))
+$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule('BUILTIN\Administrators', 'FullControl', 'Allow')))
+Set-Acl $path $acl
+
+schtasks /end /tn $TaskName 2>&1 | Out-Null
+
+$taskPath = Join-Path $InstallDir 'OrionHotfolderAgent.ps1'
+schtasks /create /tn $TaskName /tr "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$taskPath`" -ConfigPath `"$path`"" /sc onstart /ru SYSTEM /rl HIGHEST /f | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "schtasks /create gagal (exit $LASTEXITCODE) untuk task $TaskName" }
+
+$mulaRun = Get-Date
+schtasks /run /tn $TaskName | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "schtasks /run gagal (exit $LASTEXITCODE) untuk task $TaskName" }
+
+$logPath = Join-Path $env:ProgramData 'OrionMonitor\hotfolder-agent.log'
+$helloOk = $false
+for ($i = 0; $i -lt 30; $i++) {
+    Start-Sleep -Seconds 1
+    if ((Test-Path $logPath) -and ((Get-Item $logPath).LastWriteTime -ge $mulaRun)) {
+        if ((Get-Content $logPath -Tail 30 -ErrorAction SilentlyContinue) -match 'Hello OK') { $helloOk = $true; break }
+    }
+}
+
+Write-Host ''
+if ($helloOk) {
+    Write-Host "Scheduled Task '$TaskName' terdaftar dan agent lolos Hello OK." -ForegroundColor Green
+} else {
+    Write-Host "PERINGATAN: task '$TaskName' terdaftar tetapi Hello OK belum terlihat dalam 30 dtk." -ForegroundColor Yellow
+    Write-Host "Agent akan terus retry sendiri; cek log: $logPath" -ForegroundColor Yellow
+}
+Write-Host "Log agent: $logPath"
+Write-Host "Config: $path"

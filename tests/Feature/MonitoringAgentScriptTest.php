@@ -1,0 +1,93 @@
+<?php
+
+namespace Tests\Feature;
+
+use Tests\TestCase;
+
+/**
+ * Penjaga regresi statis script PowerShell agent Monitoring Cetak.
+ *
+ * Bug yang pernah lolos (audit 15 Des 2026): installer Win7 crash di
+ * $PSScriptRoot pada PS2.0, hotfolder crash di Get-ChildItem -File,
+ * hello gagal sekali mematikan agent permanen, dan progress tidak pernah
+ * dikirim sehingga dashboard membeku di 0%.
+ */
+class MonitoringAgentScriptTest extends TestCase
+{
+    private function isi(string $file): string
+    {
+        $path = base_path('tools/monitoring-agent/' . $file);
+        $this->assertFileExists($path);
+
+        return (string) file_get_contents($path);
+    }
+
+    public function test_installer_tidak_memakai_psscriptroot_untuk_path(): void
+    {
+        foreach (['install-agent.ps1', 'install-agent-win7.ps1', 'install-hotfolder-agent.ps1'] as $f) {
+            $isi = $this->isi($f);
+            $this->assertStringNotContainsString('Join-Path $PSScriptRoot', $isi, $f);
+            $this->assertStringContainsString('Split-Path -Parent $MyInvocation.MyCommand.Path', $isi, $f);
+        }
+    }
+
+    public function test_hotfolder_tidak_memakai_parameter_file_ps3(): void
+    {
+        $isi = $this->isi('OrionHotfolderAgent.ps1');
+        $this->assertStringNotContainsString('Get-ChildItem -Path $hotPath -File', $isi);
+        $this->assertStringContainsString('-not $_.PSIsContainer', $isi);
+    }
+
+    public function test_spooler_mengirim_progress_dari_pagesprinted(): void
+    {
+        $isi = $this->isi('OrionMonitorAgent.ps1');
+        $this->assertStringContainsString('PagesPrinted', $isi);
+        $this->assertStringContainsString('"event":"progress"', $isi);
+        $this->assertStringContainsString('$jobIdOut', $isi);
+        $this->assertStringContainsString('"event":"error"', $isi);
+        $this->assertStringContainsString('client_event_id', $isi);
+    }
+
+    public function test_post_json_mengembalikan_bool_di_kedua_agent(): void
+    {
+        foreach (['OrionMonitorAgent.ps1', 'OrionHotfolderAgent.ps1'] as $f) {
+            $isi = $this->isi($f);
+            $this->assertStringContainsString('return $false', $isi, $f);
+            $this->assertStringContainsString('return ($status -ge 200 -and $status -lt 300)', $isi, $f);
+        }
+    }
+
+    public function test_hello_dengan_retry_tanpa_exit(): void
+    {
+        foreach (['OrionMonitorAgent.ps1', 'OrionHotfolderAgent.ps1'] as $f) {
+            $isi = $this->isi($f);
+            $this->assertStringContainsString('while (-not $helloOk)', $isi, $f);
+            $this->assertStringContainsString('hello gagal, retry 30d', $isi, $f);
+        }
+    }
+
+    public function test_installer_memeriksa_schtasks_dan_hello_ok(): void
+    {
+        foreach (['install-agent.ps1', 'install-agent-win7.ps1', 'install-hotfolder-agent.ps1'] as $f) {
+            $isi = $this->isi($f);
+            $this->assertStringContainsString('$LASTEXITCODE', $isi, $f);
+            $this->assertStringContainsString('Hello OK', $isi, $f);
+            $this->assertStringContainsString('schtasks /end', $isi, $f);
+        }
+    }
+
+    public function test_installer_hotfolder_ada_dan_menulis_hotpath(): void
+    {
+        $isi = $this->isi('install-hotfolder-agent.ps1');
+        $this->assertStringContainsString('HotPath=', $isi);
+        $this->assertStringContainsString('OrionHotfolderAgent.ps1', $isi);
+        $this->assertStringContainsString('agent.hotfolder.config', $isi);
+    }
+
+    public function test_uninstall_mendukung_keepconfig(): void
+    {
+        $isi = $this->isi('uninstall-agent.ps1');
+        $this->assertStringContainsString('[switch]$KeepConfig', $isi);
+        $this->assertStringContainsString('schtasks /end', $isi);
+    }
+}
