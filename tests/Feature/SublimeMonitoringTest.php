@@ -272,7 +272,9 @@ class SublimeMonitoringTest extends TestCase
             ->assertSee('Monitoring Cetak')
             ->assertSee('Job atas nama order ini')
             ->assertSee('Isi dari Monitoring')
-            ->assertSee(route('jersey.orders.sublime-monitoring', $idOrder), false)
+            // URL polling relatif terhadap base path (route() absolut tanpa
+            // subpath folder menghasilkan 404 di LAN produksi).
+            ->assertSee('/jersey/' . $idOrder . '/sublime-monitoring', false)
             // Label komponen tidak boleh dobel-escape: entitas di atribut
             // x-form.group label akan tampil apa adanya sebagai "m&sup2;".
             ->assertDontSee('m&amp;sup2;', false);

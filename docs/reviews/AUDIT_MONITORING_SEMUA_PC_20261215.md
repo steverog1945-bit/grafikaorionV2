@@ -50,7 +50,12 @@ staging terisolasi sebelum fast-forward; produksi (`grafikaorion`) tidak disentu
   `agent_api_enabled` + banner jelas bila API agent server nonaktif.
 - Polling gagal tidak lagi ditelan diam-diam: banner "menampilkan data terakhir
   pukul …" (+ pesan khusus `needs_migration`); kartu yang baru tersedia
-  memicu reload sekali. `machineHTML`: escape sekali (dulu `&amp;` tampil mentah),
+  memicu reload sekali.
+- URL polling JS kini relatif terhadap base path request. Sebelumnya
+  `route()` absolut memakai APP_URL tanpa subpath folder
+  (`http://192.168.1.26/monitoring-cetak/status` → 404 terbukti di Apache),
+  sehingga polling halaman monitoring dan panel Sublime jersey **tidak
+  pernah** bisa update di LAN produksi — halaman membeku di render awal. `machineHTML`: escape sekali (dulu `&amp;` tampil mentah),
   angka di-coerce Number, toast via textContent.
 - ETA antrean hanya ditempel ke item Cetak pertama per mesin ERP (dulu ETA mesin
   yang sama tampil sebagai ETA semua item).

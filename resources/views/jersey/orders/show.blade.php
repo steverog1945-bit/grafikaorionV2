@@ -347,7 +347,7 @@
                  di bawah supaya stok tidak terpotong dua kali untuk order lain
                  yang dicetak pada periode yang sama. --}}
             <div id="sublime-monitoring" class="mb-5 rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4"
-                 data-url="{{ route('jersey.orders.sublime-monitoring', $order->id) }}">
+                 data-url="{{ request()->getBaseUrl() }}/jersey/{{ $order->id }}/sublime-monitoring }}">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <p class="text-xs font-medium text-slate-700">
                         <i class="fas fa-satellite-dish text-indigo-500 mr-1"></i>

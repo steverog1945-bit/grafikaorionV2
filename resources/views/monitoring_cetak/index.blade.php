@@ -266,7 +266,11 @@
 
 <script>
 (function () {
-    const STATUS_URL = @json(route('monitoring-cetak.status'));
+    // URL relatif terhadap base path aplikasi yang sedang melayani halaman:
+    // route() absolut memakai APP_URL tanpa subpath folder (mis.
+    // http://192.168.1.26/monitoring-cetak/status -> 404 di Apache htdocs),
+    // sehingga polling tidak pernah sampai ke endpoint di LAN produksi.
+    const STATUS_URL = @json(request()->getBaseUrl() . '/monitoring-cetak/status');
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const grid = document.getElementById('machine-grid');
     let prevPrinting = new Set([...document.querySelectorAll('#machine-grid article[data-mesin-id]')]
