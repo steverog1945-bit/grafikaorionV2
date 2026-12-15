@@ -449,6 +449,8 @@ class JerseyOrderController extends Controller
 
     public function store(Request $request)
     {
+        $this->normalisasiBiayaDesainRequest($request);
+
         $data = $request->validate([
             'order_date' => ['required', 'date', new \App\Rules\TanggalTransaksi],
             'id_konsumen' => 'required|exists:konsumen,id_konsumen',
@@ -550,7 +552,7 @@ class JerseyOrderController extends Controller
             )
             : null;
         [$biayaDesain] = $this->validasiBiayaDesain(
-            \App\Support\AksesHarga::bolehLihat() ? (float) ($data['biaya_desain'] ?? 0) : 0,
+            \App\Support\AksesHarga::bolehInputBiayaDesain() ? (float) ($data['biaya_desain'] ?? 0) : 0,
             $perluDesain,
             $desainerEfektif
         );
@@ -677,6 +679,18 @@ class JerseyOrderController extends Controller
         $s = str_replace(['.', ','], ['', '.'], $s);
         $n = (float) $s;
         return $n < 0 ? 0.0 : $n;
+    }
+
+    /**
+     * Normalisasi biaya_desain SEBELUM validasi: rule `numeric` menolak
+     * format id-ID >= 1 juta ("1.000.000") sebelum angkaRupiah() sempat
+     * membersihkannya, padahal preview menerima format yang sama.
+     */
+    private function normalisasiBiayaDesainRequest(Request $request): void
+    {
+        if ($request->has('biaya_desain')) {
+            $request->merge(['biaya_desain' => self::angkaRupiah($request->input('biaya_desain'))]);
+        }
     }
 
     /**
@@ -1123,6 +1137,8 @@ class JerseyOrderController extends Controller
      */
     public function previewHarga(Request $request)
     {
+        $this->normalisasiBiayaDesainRequest($request);
+
         $hasilPerBaris = [];
         $totalOrder = 0.0;
 
@@ -1156,13 +1172,28 @@ class JerseyOrderController extends Controller
         $diskon = (float) str_replace(['.', ','], ['', '.'], (string) $request->input('discount', 0));
         $biayaTambahan = (float) str_replace(['.', ','], ['', '.'], (string) $request->input('additional_charge', 0));
         // Biaya desain dihitung terpisah supaya angka ringkasan sama dengan
-        // yang disimpan (JerseyOrder::recalculateTotal()).
-        $biayaDesain = (float) str_replace(['.', ','], ['', '.'], (string) $request->input('biaya_desain', 0));
+        // yang disimpan (JerseyOrder::recalculateTotal()) — termasuk
+        // penjaganya: preview yang lolos di sini harus lolos juga saat
+        // disimpan. Biaya yang tidak memenuhi syarat dihitung 0 di preview
+        // (dan dilaporkan lewat biaya_desain_ditolak), bukan ditambahkan
+        // lalu ditolak diam-diam saat store.
+        $biayaDiminta = max(0.0, (float) $request->input('biaya_desain', 0));
+        $perluDesainPreview = empty($request->input('file_siap_cetak'));
+        $desainerPreview = $perluDesainPreview
+            ? \App\Services\DesainKomisiService::kunciDesainer(
+                $request->filled('id_desainer') ? (int) $request->input('id_desainer') : null
+            )
+            : null;
+        $biayaDesain = (\App\Support\AksesHarga::bolehInputBiayaDesain() && $perluDesainPreview && $desainerPreview)
+            ? $biayaDiminta
+            : 0.0;
 
         return response()->json([
             'lines' => $hasilPerBaris,
             'total_barang' => $totalOrder,
             'total_order' => max(0, $totalOrder - $diskon + $biayaTambahan + $biayaDesain),
+            'biaya_desain_dihitung' => $biayaDesain,
+            'biaya_desain_ditolak' => $biayaDiminta > 0 && $biayaDesain <= 0,
         ]);
     }
 
@@ -1206,9 +1237,16 @@ class JerseyOrderController extends Controller
 
         // Usulan pemakaian dari Monitoring Cetak (mesin Sublime). Null bila
         // tabel monitoring belum dimigrasi - kartu tetap tampil seperti biasa.
-        $sublimeMonitoring = $sublimeSiap
-            ? app(\App\Services\SublimeMonitoringService::class)->untukOrder($order)
-            : null;
+        // Dibungkus try/catch: query bahan/monitoring yang gagal di instalasi
+        // parsial tidak boleh ikut menumbangkan halaman detail order.
+        $sublimeMonitoring = null;
+        if ($sublimeSiap) {
+            try {
+                $sublimeMonitoring = app(\App\Services\SublimeMonitoringService::class)->untukOrder($order);
+            } catch (\Throwable $e) {
+                \Log::warning('jersey.sublime-monitoring gagal di show: ' . $e->getMessage());
+            }
+        }
 
         return view('jersey.orders.show', $this->formData() + compact(
             'order', 'sublimeUsage', 'bahanSublime', 'sublimeSiap', 'sublimeMonitoring'
@@ -1228,6 +1266,8 @@ class JerseyOrderController extends Controller
         if (\App\Support\VersiBaris::bentrok($request, $order->fresh())) {
             return back()->withInput()->with('error', \App\Support\VersiBaris::pesan($order->fresh()));
         }
+
+        $this->normalisasiBiayaDesainRequest($request);
 
         // status_pembayaran TIDAK lagi diisi manual di sini - sekarang
         // dihitung otomatis dari ledger Keuangan Jersey (lihat
@@ -1263,25 +1303,51 @@ class JerseyOrderController extends Controller
         $data['file_siap_cetak'] = !empty($data['file_siap_cetak']);
 
         // Role tanpa hak harga tidak melihat kolom diskon/biaya tambahan; nilai lama dipertahankan, bukan dikosongkan.
-        if (! \App\Support\AksesHarga::bolehLihat()) {
-            unset($data['discount'], $data['discount_per_tier'], $data['additional_charge'], $data['biaya_desain']);
-        } else {
+        // Biaya desain punya izinnya sendiri (bolehInputBiayaDesain): role yang
+        // hanya punya izin itu (Operator Desain) tetap bisa mengisinya tanpa
+        // membuka seluruh halaman harga.
+        $bolehHarga = \App\Support\AksesHarga::bolehLihat();
+        $bolehDesain = \App\Support\AksesHarga::bolehInputBiayaDesain();
+        if (! $bolehHarga) {
+            unset($data['discount'], $data['discount_per_tier'], $data['additional_charge']);
+        }
+        if (! $bolehDesain) {
+            unset($data['biaya_desain']);
+        }
+
+        if ($bolehHarga) {
             // Input dari modal "edit" juga format id-ID; normalkan sama seperti store.
-            foreach (['discount', 'discount_per_tier', 'additional_charge', 'biaya_desain'] as $kolomUang) {
+            foreach (['discount', 'discount_per_tier', 'additional_charge'] as $kolomUang) {
                 if (array_key_exists($kolomUang, $data)) {
                     $data[$kolomUang] = self::angkaRupiah($data[$kolomUang]);
                 }
             }
+        }
+        if ($bolehDesain && array_key_exists('biaya_desain', $data)) {
+            $data['biaya_desain'] = self::angkaRupiah($data['biaya_desain']);
+        }
 
-            // Penjaga sama seperti store, tetapi HANYA saat field benar-benar
-            // dikirim: form yang tidak memuat kolom ini (mis. simpan status
-            // saja) tidak boleh menghapus biaya desain yang sudah tercatat.
+        // Penjaga ditegakkan pada KEADAAN FINAL yang efektif, bukan pada
+        // keberadaan field di payload. Dulu guard hanya jalan bila field
+        // biaya_desain dikirim — sementara UI menonaktifkan input (disabled
+        // = tidak terkirim) saat status diubah ke Siap cetak, sehingga
+        // biaya lama bertahan pada order yang sudah tidak memenuhi syarat.
+        // Sekarang: bila request menyentuh biaya/status/desainer, biaya
+        // efektif (terkirim atau nilai lama) wajib memenuhi syarat final.
+        $menyentuhDesain = $request->exists('biaya_desain')
+            || $request->exists('file_siap_cetak')
+            || $request->exists('id_desainer');
+        if ($menyentuhDesain) {
+            $biayaEfektif = array_key_exists('biaya_desain', $data)
+                ? (float) $data['biaya_desain']
+                : (float) $order->biaya_desain;
+            [$biayaValid] = $this->validasiBiayaDesain(
+                $biayaEfektif,
+                ! $data['file_siap_cetak'],
+                $data['id_desainer'] ? (int) $data['id_desainer'] : null
+            );
             if (array_key_exists('biaya_desain', $data)) {
-                [$data['biaya_desain']] = $this->validasiBiayaDesain(
-                    (float) ($data['biaya_desain'] ?? 0),
-                    ! $data['file_siap_cetak'],
-                    $data['id_desainer'] ? (int) $data['id_desainer'] : null
-                );
+                $data['biaya_desain'] = $biayaValid;
             }
         }
 

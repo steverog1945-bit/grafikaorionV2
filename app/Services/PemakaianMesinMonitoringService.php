@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -31,6 +32,14 @@ class PemakaianMesinMonitoringService
 
     public function __construct(private readonly SublimeMonitoringService $parser) {}
 
+    /** Memo skema per request (hasTable menanyakan information_schema tiap panggilan). */
+    private static ?bool $skemaSiap = null;
+
+    private function skemaSiap(): bool
+    {
+        return self::$skemaSiap ??= Schema::hasTable('monitoring_mesins') && Schema::hasTable('monitoring_events');
+    }
+
     /**
      * Ringkasan satu mesin monitoring pada rentang waktu.
      *
@@ -41,6 +50,8 @@ class PemakaianMesinMonitoringService
         $kosong = [
             'tersedia' => false,
             'mesin' => null,
+            'mesin_erp_terikat' => false,
+            'tinta_tersedia' => false,
             'job' => 0,
             'job_terhitung' => 0,
             'tanpa_dimensi' => 0,
@@ -49,7 +60,7 @@ class PemakaianMesinMonitoringService
             'tinta' => [],
         ];
 
-        if (! Schema::hasTable('monitoring_mesins') || ! Schema::hasTable('monitoring_events')) {
+        if (! $this->skemaSiap()) {
             return $kosong;
         }
 
@@ -60,6 +71,7 @@ class PemakaianMesinMonitoringService
 
         $hasil = $kosong;
         $hasil['tersedia'] = true;
+        $hasil['mesin_erp_terikat'] = isset($mesin->id_mesin) && (int) $mesin->id_mesin > 0;
         $hasil['mesin'] = [
             'id' => (int) $mesin->id,
             'nama' => (string) $mesin->nama_mesin,
@@ -124,7 +136,8 @@ class PemakaianMesinMonitoringService
             ])->all();
 
         // Tinta/bahan terukur per m2 milik mesin ERP ini (mis. tinta direct
-        // print CENTURY STAR 18 ml/m2).
+        // print CENTURY STAR 18 ml/m2). Bahan berkualifikasi 0 dilewati —
+        // qty tidak boleh jatuh ke nilai ml mentah.
         if (Schema::hasTable('pemakaian_tinta')) {
             $hasil['tinta'] = DB::table('pemakaian_tinta as pt')
                 ->join('bahan_baku as b', 'b.id_bahan', '=', 'pt.id_bahan')
@@ -132,6 +145,7 @@ class PemakaianMesinMonitoringService
                 ->where('pt.dasar', 'm2')
                 ->where('pt.is_active', 1)
                 ->where('b.status', 'aktif')
+                ->where('b.nilai_konversi', '>', 0)
                 ->orderBy('b.nama_bahan')
                 ->get(['b.id_bahan', 'b.kode_bahan', 'b.nama_bahan', 'b.satuan_stok', 'b.nilai_konversi', 'pt.pemakaian'])
                 ->map(function ($t) use ($luasTotal) {
@@ -144,9 +158,10 @@ class PemakaianMesinMonitoringService
                         'nama_bahan' => (string) $t->nama_bahan,
                         'satuan_stok' => (string) $t->satuan_stok,
                         'ml' => round($ml, 3),
-                        'qty' => round($konversi > 0 ? $ml / $konversi : $ml, 4),
+                        'qty' => round($ml / $konversi, 4),
                     ];
                 })->all();
+            $hasil['tinta_tersedia'] = $hasil['tinta'] !== [];
         }
 
         return $hasil;
@@ -160,27 +175,36 @@ class PemakaianMesinMonitoringService
      */
     public function semuaHariIni(): array
     {
-        if (! Schema::hasTable('monitoring_mesins')) {
+        if (! $this->skemaSiap()) {
             return [];
         }
 
-        $idSublime = null;
-        $mesinSublime = $this->parser->mesin();
-        if ($mesinSublime) {
-            $idSublime = (int) $mesinSublime->id;
-        }
+        // Polling halaman tiap 4 detik per tab: hasil di-cache 20 detik dan
+        // di-forget pada setiap event completed (MonitoringCetakAgentController).
+        $kunciCache = 'pemakaian-mesin-hari-ini-' . now()->toDateString();
 
-        $dari = now()->startOfDay();
-        $sampai = now();
+        return Cache::remember($kunciCache, 20, function () {
+            // Kecualikan SEMUA mesin berpola Sublime (bukan hanya hasil
+            // deteksi pertama): mesin Sublime kedua/terdaftar-ganda tidak
+            // boleh muncul di daftar umum DAN kartu khusus sekaligus.
+            $idSublimeConfig = (int) (config('monitoring_cetak.sublime_mesin_id') ?? 0);
+            $mesinSublime = $this->parser->mesin();
 
-        return DB::table('monitoring_mesins')
-            ->where('aktif', true)
-            ->when($idSublime !== null, fn ($q) => $q->where('id', '!=', $idSublime))
-            ->orderByRaw('id_mesin IS NULL, id_mesin, id')
-            ->pluck('id')
-            ->map(fn ($id) => $this->ringkasanMesin((int) $id, $dari, $sampai))
-            ->filter(fn ($r) => $r['tersedia'])
-            ->values()
-            ->all();
+            $dari = now()->startOfDay();
+            $sampai = now();
+
+            return DB::table('monitoring_mesins')
+                ->where('aktif', true)
+                ->where('nama_mesin', 'not like', '%SUBLIME%')
+                ->where('nama_mesin', 'not like', '%F7270%')
+                ->when($idSublimeConfig > 0, fn ($q) => $q->where('id', '!=', $idSublimeConfig))
+                ->when($mesinSublime, fn ($q) => $q->where('id', '!=', (int) $mesinSublime->id))
+                ->orderByRaw('id_mesin IS NULL, id_mesin, id')
+                ->pluck('id')
+                ->map(fn ($id) => $this->ringkasanMesin((int) $id, $dari, $sampai))
+                ->filter(fn ($r) => $r['tersedia'])
+                ->values()
+                ->all();
+        });
     }
 }

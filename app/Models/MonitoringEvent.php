@@ -13,6 +13,7 @@ class MonitoringEvent extends Model
 
     protected $fillable = [
         'monitoring_agent_id', 'monitoring_mesin_id', 'event', 'printer', 'doc_name',
+        'job_id', 'client_event_id',
         'pages_total', 'pages_done', 'bytes_total', 'bytes_done', 'detail', 'created_at',
     ];
 

@@ -11,6 +11,11 @@
     </x-slot:actions>
 </x-page-header>
 
+<div id="agent-api-banner" class="{{ ($agent_api_enabled ?? true) ? 'hidden ' : '' }}mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700" role="alert">
+    API agent di server sedang <b>NONAKTIF</b> (<code>MONITORING_CETAK_AGENT_ENABLED</code>) — semua PC produksi akan tampil OFFLINE sampai flag ini dinyalakan dan web server direstart.
+</div>
+<div id="poll-status" class="hidden mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800" role="status"></div>
+
 {{-- KPI STRIP --}}
 @php
     $kpis = [
@@ -60,25 +65,34 @@
 
             @if($m['state'] === 'printing')
                 <p class="text-xs text-slate-700 truncate" title="{{ $m['current_doc'] }}"><span class="font-medium text-slate-900">Cetak:</span> {{ $m['current_doc'] ?: 'dokumen tidak diketahui' }}</p>
+                @if($m['session_stale'] ?? false)
+                    <p class="text-[11px] text-amber-700">agent terputus — menampilkan data sesi terakhir</p>
+                @endif
                 @if($m['progres'] !== null)
                     <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><span class="block h-full bg-emerald-500" style="width: {{ $m['progres'] }}%"></span></div>
                     <div class="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
                         <span>{{ $m['pages_done'] ?? 0 }}/{{ $m['pages_total'] ?? '?' }} hal</span>
                         <span>{{ $m['progres'] }}%</span>
                     </div>
+                @elseif(($m['progres_perkiraan'] ?? null) !== null)
+                    <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><span class="block h-full bg-emerald-300" style="width: {{ $m['progres_perkiraan'] }}%"></span></div>
+                    <div class="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                        <span>~{{ $m['progres_perkiraan'] }}% (perkiraan ETA)</span>
+                        @if(($m['berjalan_detik'] ?? null) !== null)<span>sudah berjalan {{ intdiv((int) $m['berjalan_detik'], 60) }} mnt</span>@endif
+                    </div>
                 @else
                     <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden animate-pulse"><span class="block h-full w-1/3 bg-emerald-300 rounded-full"></span></div>
-                    <div class="text-[11px] text-slate-500">progress tidak tersedia (job dikirim ke RIP)</div>
+                    <div class="text-[11px] text-slate-500">progress counter belum dilaporkan agent (job dikirim ke RIP)@if(($m['berjalan_detik'] ?? null) !== null) &middot; sudah berjalan {{ intdiv((int) $m['berjalan_detik'], 60) }} mnt @endif</div>
                 @endif
                 <div class="text-[11px] leading-snug">
                     @if($m['eta'] && $m['eta']['eta_selesai_fmt'])
                         <span class="{{ $m['eta']['eta_telat'] ? 'text-rose-600' : 'text-emerald-700' }} font-medium">
                             ETA <span class="tabular-nums">{{ $m['eta']['eta_selesai_fmt'] }}</span> &middot; {{ $m['eta']['eta_sisa_label'] }}
                         </span>
-                        <span class="text-slate-400"> &middot; akurasi {{ $m['eta']['eta_akurasi'] }} (n={{ $m['eta']['eta_sampel'] }})</span>
+                        <span class="text-slate-400"> &middot; akurasi {{ $m['eta']['eta_akurasi'] }} (n={{ $m['eta']['eta_sampel'] }}){{ ($m['eta']['eta_basis'] ?? null) ? ' · basis ' . ($m['eta']['eta_basis'] === 'mesin' ? 'mesin ini' : 'global (rendah)') : '' }}</span>
                     @else
                         <span class="text-slate-500 font-medium">ETA belum cukup data</span>
-                        <span class="text-slate-400"> &middot; agent butuh ≥3 job selesai</span>
+                        <span class="text-slate-400"> &middot; belum ada histori job selesai yang cukup</span>
                     @endif
                 </div>
             @else
@@ -130,8 +144,12 @@
         <div class="rounded-xl bg-white px-3 py-2">
             <p class="text-[10px] uppercase tracking-widest text-slate-400">Tinta Sublime</p>
             <p class="text-sm font-semibold text-slate-800 tabular-nums" data-sb="tinta">
-                @php $totalMl = collect($sublime['tinta'] ?? [])->sum('ml'); @endphp
-                {{ number_format((float) $totalMl, 2, ',', '.') }} ml
+                @if(empty($sublime['tinta']))
+                    tidak tersedia
+                @else
+                    @php $totalMl = collect($sublime['tinta'])->sum('ml'); @endphp
+                    {{ number_format((float) $totalMl, 2, ',', '.') }} ml
+                @endif
             </p>
         </div>
     </div>
@@ -264,18 +282,41 @@
 
     function machineHTML(m) {
         const [pillCls, pillTxt, dot] = pillMap[m.state] || pillMap.tanpa_agent;
+        const fmtDurasi = (detik) => {
+            const d = Math.max(0, Math.floor(Number(detik) || 0));
+            if (d < 60) return d + ' dtk';
+            if (d < 3600) return Math.floor(d / 60) + ' mnt';
+            return Math.floor(d / 3600) + ' jam ' + Math.floor((d % 3600) / 60) + ' mnt';
+        };
         let body;
         if (m.state === 'printing') {
-            const doc = m.current_doc ? esc(m.current_doc) : 'dokumen tidak diketahui';
-            const prog = (m.progres !== null && m.progres !== undefined)
-                ? `<div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><span class="block h-full bg-emerald-500" style="width:${m.progres}%"></span></div>
-                   <div class="flex items-center justify-between text-[11px] text-slate-500 tabular-nums"><span>${esc(m.pages_done ?? 0)}/${esc(m.pages_total ?? '?')} hal</span><span>${m.progres}%</span></div>`
-                : `<div class="h-1.5 rounded-full bg-slate-100 overflow-hidden animate-pulse"><span class="block h-full w-1/3 bg-emerald-300 rounded-full"></span></div><div class="text-[11px] text-slate-500">progress tidak tersedia (job dikirim ke RIP)</div>`;
+            // Escape SEKALI di titik render (sebelumnya doc_name di-escape
+            // dua kali sehingga tampil "&amp;" mentah).
+            const docRaw = m.current_doc ? String(m.current_doc) : 'dokumen tidak diketahui';
+            const progNum = (m.progres === null || m.progres === undefined || Number.isNaN(Number(m.progres)))
+                ? null : Math.min(100, Math.max(0, Number(m.progres)));
+            const progEst = (m.progres_perkiraan === null || m.progres_perkiraan === undefined || Number.isNaN(Number(m.progres_perkiraan)))
+                ? null : Math.min(100, Math.max(0, Number(m.progres_perkiraan)));
+            const berjalan = (m.berjalan_detik !== null && m.berjalan_detik !== undefined && !Number.isNaN(Number(m.berjalan_detik)))
+                ? fmtDurasi(m.berjalan_detik) : null;
+            const staleLine = m.session_stale
+                ? `<p class="text-[11px] text-amber-700">agent terputus — menampilkan data sesi terakhir</p>` : '';
+            let prog;
+            if (progNum !== null) {
+                prog = `<div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><span class="block h-full bg-emerald-500" style="width:${progNum}%"></span></div>
+                   <div class="flex items-center justify-between text-[11px] text-slate-500 tabular-nums"><span>${esc(m.pages_done ?? 0)}/${esc(m.pages_total ?? '?')} hal</span><span>${progNum}%</span></div>`;
+            } else if (progEst !== null) {
+                prog = `<div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><span class="block h-full bg-emerald-300" style="width:${progEst}%"></span></div>
+                   <div class="flex items-center justify-between text-[11px] text-slate-500 tabular-nums"><span>~${progEst}% (perkiraan ETA)</span>${berjalan ? `<span>sudah berjalan ${berjalan}</span>` : ''}</div>`;
+            } else {
+                prog = `<div class="h-1.5 rounded-full bg-slate-100 overflow-hidden animate-pulse"><span class="block h-full w-1/3 bg-emerald-300 rounded-full"></span></div><div class="text-[11px] text-slate-500">progress counter belum dilaporkan agent${berjalan ? ' · sudah berjalan ' + berjalan : ''}</div>`;
+            }
             const eta = m.eta;
+            const basisLabel = eta && eta.eta_basis ? ` · basis ${eta.eta_basis === 'mesin' ? 'mesin ini' : 'global (rendah)'}` : '';
             const etaHtml = (eta && eta.eta_selesai_fmt)
-                ? `<span class="${eta.eta_telat ? 'text-rose-600' : 'text-emerald-700'} font-medium">ETA <span class="tabular-nums">${esc(eta.eta_selesai_fmt)}</span> · ${esc(eta.eta_sisa_label ?? '')}</span><span class="text-slate-400"> · akurasi ${esc(eta.eta_akurasi)} (n=${esc(eta.eta_sampel)})</span>`
-                : `<span class="text-slate-500 font-medium">ETA belum cukup data</span><span class="text-slate-400"> · agent butuh ≥3 job selesai</span>`;
-            body = `<p class="text-xs text-slate-700 truncate" title="${esc(doc)}"><span class="font-medium text-slate-900">Cetak:</span> ${esc(doc)}</p>${prog}<div class="text-[11px] leading-snug">${etaHtml}</div>`;
+                ? `<span class="${eta.eta_telat ? 'text-rose-600' : 'text-emerald-700'} font-medium">ETA <span class="tabular-nums">${esc(eta.eta_selesai_fmt)}</span> · ${esc(eta.eta_sisa_label ?? '')}</span><span class="text-slate-400"> · akurasi ${esc(eta.eta_akurasi)} (n=${esc(eta.eta_sampel)})${basisLabel}</span>`
+                : `<span class="text-slate-500 font-medium">ETA belum cukup data</span><span class="text-slate-400"> · belum ada histori job selesai yang cukup</span>`;
+            body = `${staleLine}<p class="text-xs text-slate-700 truncate" title="${esc(docRaw)}"><span class="font-medium text-slate-900">Cetak:</span> ${esc(docRaw)}</p>${prog}<div class="text-[11px] leading-snug">${etaHtml}</div>`;
         } else {
             body = `<p class="text-xs text-slate-400">Tidak ada job berjalan di mesin ini</p>`;
         }
@@ -319,7 +360,7 @@
     function toast(msg) {
         const el = document.createElement('div');
         el.className = 'fixed bottom-6 right-6 z-50 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-800 shadow-lg';
-        el.innerHTML = msg;
+        el.textContent = msg;
         document.body.appendChild(el);
         setTimeout(() => el.remove(), 6000);
     }
@@ -336,7 +377,7 @@
             ? s.kertas.map((k) => nf(k.qty, 4) + ' ' + k.satuan_stok).join(', ')
             : '-');
         const ml = (s.tinta || []).reduce((a, t) => a + (Number(t.ml) || 0), 0);
-        set('tinta', nf(ml, 2) + ' ml');
+        set('tinta', (s.tinta || []).length ? nf(ml, 2) + ' ml' : 'tidak tersedia');
         set('catatan', (Number(s.job) || 0) === 0
             ? 'Belum ada job selesai hari ini pada mesin ini — kartu menyegarkan sendiri tiap 4 detik.'
             : (s.tanpa_dimensi || 0) > 0
@@ -393,11 +434,57 @@
         });
     }
 
+    let lastSuccessAt = null;
+
+    function tampilkanBannerPoll(pesan) {
+        const el = document.getElementById('poll-status');
+        if (!el) return;
+        el.textContent = pesan;
+        el.classList.remove('hidden');
+    }
+
+    function sembunyikanBannerPoll() {
+        const el = document.getElementById('poll-status');
+        if (el) el.classList.add('hidden');
+    }
+
     async function refresh() {
         try {
             const res = await fetch(STATUS_URL, { headers: { Accept: 'application/json' }, cache: 'no-store' });
-            if (!res.ok) return;
+            if (!res.ok) {
+                let pesan = null;
+                try {
+                    const g = await res.clone().json();
+                    if (g && g.needs_migration) {
+                        pesan = 'Tabel Monitoring Cetak belum dimigrasi di server — jalankan: php artisan migrate --force';
+                    }
+                } catch (e) { /* body bukan JSON */ }
+                tampilkanBannerPoll(pesan || ('Polling gagal (HTTP ' + res.status + ') — menampilkan data terakhir' + (lastSuccessAt ? ' pukul ' + lastSuccessAt.toLocaleTimeString('id-ID') : '') + '.'));
+                return;
+            }
             const d = await res.json();
+
+            lastSuccessAt = new Date();
+            sembunyikanBannerPoll();
+
+            const bannerApi = document.getElementById('agent-api-banner');
+            if (bannerApi) bannerApi.classList.toggle('hidden', d.agent_api_enabled !== false);
+
+            // Kartu yang tidak dirender server pada muat pertama (data baru
+            // tersedia sesudahnya) tidak bisa dibuat JS — muat ulang sekali
+            // supaya kartu muncul tanpa operator menebak penyebabnya.
+            if (!document.getElementById('sublime-card') && d.sublime && d.sublime.tersedia
+                && !sessionStorage.getItem('mc-reload-sublime')) {
+                sessionStorage.setItem('mc-reload-sublime', '1');
+                location.reload();
+                return;
+            }
+            if (!document.getElementById('pemakaian-mesin-section') && Array.isArray(d.pemakaian_mesin) && d.pemakaian_mesin.length
+                && !sessionStorage.getItem('mc-reload-pemakaian')) {
+                sessionStorage.setItem('mc-reload-pemakaian', '1');
+                location.reload();
+                return;
+            }
 
             document.getElementById('kpi-mesin').textContent = d.machines.length;
             document.getElementById('kpi-cetak').textContent = d.sedang_cetak_agent;
@@ -414,7 +501,7 @@
             for (const id of prevPrinting) {
                 if (!nowPrinting.has(id)) {
                     const m = d.machines.find((x) => String(x.id) === id);
-                    if (m) toast(`<b>${esc(m.nama_mesin)}</b> selesai/berhenti mencetak`);
+                    if (m) toast(`${m.nama_mesin} selesai/berhenti mencetak`);
                 }
             }
             prevPrinting = nowPrinting;
@@ -422,7 +509,11 @@
             document.getElementById('queue-body').innerHTML = d.queue.length
                 ? d.queue.map(queueRowHTML).join('')
                 : '<tr><td colspan="11"><p class="p-6 text-center text-sm text-slate-400">Antrean kosong</p></td></tr>';
-        } catch (e) { /* jaringan sesaat - coba lagi tick berikutnya */ }
+        } catch (e) {
+            // Jangan telan diam-diam: layar yang membeku harus terlihat
+            // seperti data lama, bukan live.
+            tampilkanBannerPoll('Polling gagal — menampilkan data terakhir' + (lastSuccessAt ? ' pukul ' + lastSuccessAt.toLocaleTimeString('id-ID') : '') + '.');
+        }
     }
 
     setInterval(refresh, 4000);

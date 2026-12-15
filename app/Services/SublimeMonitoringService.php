@@ -17,9 +17,10 @@ use Illuminate\Support\Facades\Schema;
  * - Luas per job dibaca dari nama dokumen yang dikirim ke RIP. Operator
  *   produksi sudah menamai berkasnya dengan ukuran, mis.
  *   "madura koveksi 150 x 90 paper sublime.pdf" (cm) atau
- *   "badur sample 1490 x 2000.pdf" (mm). Satuan eksplisit (mm/cm/m) dipakai
- *   bila ada; tanpa satuan, nilai >= 400 dianggap mm, <= 10 dianggap meter,
- *   selebihnya cm.
+ *   "badur sample 1490 x 2000.pdf" (mm). Satuan eksplisit per sisi
+ *   (mm/cm/m termasuk kata penuh "meter"/"millimeter") dipakai bila ada;
+ *   tanpa satuan, terbesar >= 400 dianggap mm dan 40–399 dianggap cm.
+ *   Pasangan polos kecil (<40) ambigu (versi/jumlah) dan ditolak.
  * - Tinta: `pemakaian_tinta` mesin tersebut (ml per m2 per warna) dikali luas.
  * - Kertas: luas dibagi `bahan_baku.nilai_konversi` (m2 per roll).
  *
@@ -35,13 +36,20 @@ class SublimeMonitoringService
 
     private bool $mesinSudahDicari = false;
 
-    private ?object $mesin = null;
+    private ?object $mesinCache = null;
 
-    /** Mesin monitoring yang dipakai untuk Sublime (null bila belum terdaftar). */
+    private static ?bool $tabelEventsAda = null;
+
+    private function tabelEventsAda(): bool
+    {
+        return self::$tabelEventsAda ??= Schema::hasTable('monitoring_events');
+    }
+
+    /** Mesin monitoring yang dipakai untuk Sublime (null bila belum terdaftar / nonaktif). */
     public function mesin(): ?object
     {
         if ($this->mesinSudahDicari) {
-            return $this->mesin;
+            return $this->mesinCache;
         }
         $this->mesinSudahDicari = true;
 
@@ -51,35 +59,43 @@ class SublimeMonitoringService
 
         $id = (int) (config('monitoring_cetak.sublime_mesin_id') ?? 0);
         if ($id > 0) {
-            $this->mesin = DB::table('monitoring_mesins')->where('id', $id)->first();
+            $this->mesinCache = DB::table('monitoring_mesins')
+                ->where('id', $id)
+                ->where('aktif', true)
+                ->first();
 
-            if ($this->mesin) {
-                return $this->mesin;
+            if ($this->mesinCache) {
+                return $this->mesinCache;
             }
         }
 
         foreach (self::POLA_MESIN as $pola) {
-            $this->mesin = DB::table('monitoring_mesins')->where('nama_mesin', 'like', $pola)->orderBy('id')->first();
-            if ($this->mesin) {
-                return $this->mesin;
+            $this->mesinCache = DB::table('monitoring_mesins')
+                ->where('nama_mesin', 'like', $pola)
+                ->where('aktif', true)
+                ->orderBy('id')
+                ->first();
+            if ($this->mesinCache) {
+                return $this->mesinCache;
             }
         }
 
         // Terakhir: mesin ERP bertipe Sublime yang punya agent terdaftar.
         if (Schema::hasTable('mesin')) {
-            $this->mesin = DB::table('monitoring_mesins as mm')
+            $this->mesinCache = DB::table('monitoring_mesins as mm')
                 ->join('mesin as m', 'm.id_mesin', '=', 'mm.id_mesin')
+                ->where('mm.aktif', true)
                 ->where('m.tipe_mesin', 'like', '%sublime%')
                 ->orderBy('mm.id')
                 ->first(['mm.*']);
         }
 
-        return $this->mesin;
+        return $this->mesinCache;
     }
 
     public function tersedia(): bool
     {
-        return $this->mesin() !== null && Schema::hasTable('monitoring_events');
+        return $this->mesin() !== null && $this->tabelEventsAda();
     }
 
     /**
@@ -95,28 +111,51 @@ class SublimeMonitoringService
         $teks = str_replace(['×', '✕'], 'x', $docName);
         $teks = str_replace(',', '.', $teks);
 
-        if (! preg_match('/(\d+(?:\.\d+)?)\s*(mm|cm|m)?\s*x\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)?/i', $teks, $m)) {
+        if (! preg_match('/(\d+(?:\.\d+)?)\s*(millimeter|meter|mm|cm|m)?\s*x\s*(\d+(?:\.\d+)?)\s*(millimeter|meter|mm|cm|m)?/i', $teks, $m)) {
             return null;
         }
 
         $a = (float) $m[1];
         $b = (float) $m[3];
-        $satuanA = strtolower($m[2] ?? '');
-        $satuanB = strtolower($m[4] ?? '');
-        $satuan = $satuanA !== '' ? $satuanA : $satuanB;
+        $normal = fn (?string $s): string => match (strtolower(trim((string) $s))) {
+            '', null => '',
+            'millimeter' => 'mm',
+            'meter' => 'm',
+            default => strtolower(trim((string) $s)),
+        };
+        $satuanA = $normal($m[2] ?? '');
+        $satuanB = $normal($m[4] ?? '');
 
-        if ($satuan === '') {
-            $terbesar = max($a, $b);
-            $satuan = $terbesar >= 400 ? 'mm' : ($terbesar <= 10 ? 'm' : 'cm');
-        }
-
-        $faktor = match ($satuan) {
+        $faktorDari = fn (string $satuan): float => match ($satuan) {
             'mm' => 0.001,
             'cm' => 0.01,
             default => 1.0,
         };
 
-        $luas = ($a * $faktor) * ($b * $faktor);
+        if ($satuanA === '' && $satuanB === '') {
+            // Tanpa satuan sama sekali. Nilai kecil polos ambigu (versi,
+            // jumlah, nomor) — dulu dianggap meter sehingga "3 x 2"
+            // terbaca 6 m2. Hanya rentang masuk-akal operator yang diterima:
+            // >= 400 pola mm (1490 x 2000), 40–399 pola cm (150 x 90).
+            $terbesar = max($a, $b);
+            if ($terbesar >= 400) {
+                $satuan = 'mm';
+            } elseif ($terbesar >= 40) {
+                $satuan = 'cm';
+            } else {
+                return null;
+            }
+            $faktorA = $faktorB = $faktorDari($satuan);
+        } else {
+            // Satuan eksplisit dipakai per sisi; sisi polos mewarisi satuan
+            // sisi satunya. "150cm x 900mm" = 1,5 m x 0,9 m (bukan satu
+            // faktor dipakai untuk kedua sisi seperti sebelumnya).
+            $bersama = $satuanA !== '' ? $satuanA : $satuanB;
+            $faktorA = $faktorDari($satuanA !== '' ? $satuanA : $bersama);
+            $faktorB = $faktorDari($satuanB !== '' ? $satuanB : $bersama);
+        }
+
+        $luas = ($a * $faktorA) * ($b * $faktorB);
 
         // Batas kewajaran: 0,01 m2 s.d. 500 m2 per job. Di luar itu
         // kemungkinan besar angka di nama berkas bukan ukuran cetak
@@ -137,12 +176,16 @@ class SublimeMonitoringService
     {
         $mesin = $this->mesin();
         $hasil = [
-            'tersedia' => $mesin !== null && Schema::hasTable('monitoring_events'),
+            'tersedia' => $mesin !== null && $this->tabelEventsAda(),
             'mesin' => $mesin ? [
                 'id' => (int) $mesin->id,
                 'nama' => (string) $mesin->nama_mesin,
                 'id_mesin' => isset($mesin->id_mesin) ? (int) $mesin->id_mesin : null,
             ] : null,
+            // Penanda jujur untuk UI: mesin belum terikat mesin ERP, atau
+            // tinta memang tidak tersedia — jangan tampilkan sebagai 0.
+            'mesin_erp_terikat' => $mesin !== null && isset($mesin->id_mesin) && (int) $mesin->id_mesin > 0,
+            'tinta_tersedia' => false,
             'dari' => Carbon::instance($dari instanceof \DateTimeInterface ? $dari : now())->toIso8601String(),
             'sampai' => Carbon::instance($sampai instanceof \DateTimeInterface ? $sampai : now())->toIso8601String(),
             'job' => 0,
@@ -181,7 +224,7 @@ class SublimeMonitoringService
 
             $hasil['job_terhitung']++;
             $luasTotal += $luas;
-            if (count($hasil['dokumen']) < 20) {
+            if (count($hasil['dokumen']) < 5) {
                 $hasil['dokumen'][] = [
                     'doc_name' => $nama,
                     'luas_m2' => $luas,
@@ -197,42 +240,51 @@ class SublimeMonitoringService
             return $hasil;
         }
 
-        // Kertas Sublime: roll aktif (SUBLIME PAPER) - luas / konversi m2 per roll.
-        $hasil['kertas'] = DB::table('bahan_baku')
-            ->where('status', 'aktif')
-            ->where(function ($q) {
-                $q->where('kode_bahan', 'like', '%SUBLIME%')
-                    ->orWhere('nama_bahan', 'like', '%SUBLIME%');
-            })
-            ->where('satuan_stok', 'roll')
-            ->where('nilai_konversi', '>', 0)
-            ->orderBy('nama_bahan')
-            ->get(['id_bahan', 'kode_bahan', 'nama_bahan', 'satuan_stok', 'nilai_konversi'])
-            ->map(fn ($b) => [
-                'id_bahan' => (int) $b->id_bahan,
-                'kode_bahan' => (string) $b->kode_bahan,
-                'nama_bahan' => (string) $b->nama_bahan,
-                'satuan_stok' => (string) $b->satuan_stok,
-                'konversi' => (float) $b->nilai_konversi,
-                'qty' => round($luasTotal / (float) $b->nilai_konversi, 4),
-            ])->all();
+        $idMesinErp = isset($mesin->id_mesin) ? (int) $mesin->id_mesin : 0;
+
+        // Kertas Sublime: roll aktif (SUBLIME PAPER) - luas / konversi m2 per
+        // roll. Bila mesin monitoring terikat mesin ERP, roll disaring ke
+        // bahan milik mesin itu saja (bukan semua roll bernama SUBLIME).
+        // qty tiap bahan adalah SETARA bila seluruh luas memakai bahan itu.
+        if (Schema::hasTable('bahan_baku')) {
+            $hasil['kertas'] = DB::table('bahan_baku as b')
+                ->where('b.status', 'aktif')
+                ->where(function ($q) {
+                    $q->where('b.kode_bahan', 'like', '%SUBLIME%')
+                        ->orWhere('b.nama_bahan', 'like', '%SUBLIME%');
+                })
+                ->where('b.satuan_stok', 'roll')
+                ->where('b.nilai_konversi', '>', 0)
+                ->when($idMesinErp > 0, fn ($q) => $q->where('b.id_mesin', $idMesinErp))
+                ->orderBy('b.nama_bahan')
+                ->get(['b.id_bahan', 'b.kode_bahan', 'b.nama_bahan', 'b.satuan_stok', 'b.nilai_konversi'])
+                ->map(fn ($b) => [
+                    'id_bahan' => (int) $b->id_bahan,
+                    'kode_bahan' => (string) $b->kode_bahan,
+                    'nama_bahan' => (string) $b->nama_bahan,
+                    'satuan_stok' => (string) $b->satuan_stok,
+                    'konversi' => (float) $b->nilai_konversi,
+                    'qty' => round($luasTotal / (float) $b->nilai_konversi, 4),
+                ])->all();
+        }
 
         // Tinta mesin: pemakaian ml/m2 x luas. qty stok = ml / konversi satuan.
-        $idMesinErp = isset($mesin->id_mesin) ? (int) $mesin->id_mesin : 0;
-        if ($idMesinErp > 0 && Schema::hasTable('pemakaian_tinta')) {
+        // Bahan berkualifikasi 0 dilewati: dulu qty jatuh ke nilai ml mentah
+        // (tampil "20 liter" untuk 20 ml — meleset 1000x saat operator mengisi).
+        if ($idMesinErp > 0 && Schema::hasTable('pemakaian_tinta') && Schema::hasTable('bahan_baku')) {
             $tinta = DB::table('pemakaian_tinta as pt')
                 ->join('bahan_baku as b', 'b.id_bahan', '=', 'pt.id_bahan')
                 ->where('pt.id_mesin', $idMesinErp)
                 ->where('pt.dasar', 'm2')
                 ->where('pt.is_active', 1)
                 ->where('b.status', 'aktif')
+                ->where('b.nilai_konversi', '>', 0)
                 ->orderBy('b.nama_bahan')
                 ->get(['b.id_bahan', 'b.kode_bahan', 'b.nama_bahan', 'b.satuan_stok', 'b.nilai_konversi', 'pt.pemakaian']);
 
             $hasil['tinta'] = $tinta->map(function ($t) use ($luasTotal) {
                 $ml = $luasTotal * (float) $t->pemakaian;
                 $konversi = (float) $t->nilai_konversi;
-                $qty = $konversi > 0 ? $ml / $konversi : $ml;
 
                 return [
                     'id_bahan' => (int) $t->id_bahan,
@@ -240,9 +292,10 @@ class SublimeMonitoringService
                     'nama_bahan' => (string) $t->nama_bahan,
                     'satuan_stok' => (string) $t->satuan_stok,
                     'ml' => round($ml, 3),
-                    'qty' => round($qty, 4),
+                    'qty' => round($ml / $konversi, 4),
                 ];
             })->all();
+            $hasil['tinta_tersedia'] = $hasil['tinta'] !== [];
         }
 
         return $hasil;
@@ -260,11 +313,31 @@ class SublimeMonitoringService
         $sampai = now();
 
         $tokens = $this->tokenOrder($order);
-        $filter = $tokens === [] ? null : function (string $nama) use ($tokens): bool {
-            $nama = mb_strtolower($nama);
-            foreach ($tokens as $token) {
-                if (mb_strpos($nama, $token) !== false) {
+        $tokenUtuh = $this->tokenOrderUtuh($order);
+        $punyaToken = $tokens !== [] || $tokenUtuh !== null;
+
+        // Pencocokan per TOKEN UTUH pada nama berkas (bukan substring bebas):
+        // token "star" tidak lagi cocok dengan berkas "start...". Nomor order
+        // hanya cocok sebagai chuỗi utuh ternormalisasi, bukan pecahan
+        // tanggalnya (semua order di tanggal yang sama dulu berbagi token
+        // tanggal "20261215" dan saling cocok).
+        $filter = ! $punyaToken ? null : function (string $nama) use ($tokens, $tokenUtuh): bool {
+            $rendah = mb_strtolower($nama);
+
+            if ($tokenUtuh !== null) {
+                $ternormalisasi = preg_replace('/[^a-z0-9]/', '', $rendah);
+                if ($ternormalisasi !== null && str_contains($ternormalisasi, $tokenUtuh)) {
                     return true;
+                }
+            }
+
+            if ($tokens !== []) {
+                $potongan = preg_split('/[^a-z0-9]+/', $rendah) ?: [];
+                $himpunan = array_flip($potongan);
+                foreach ($tokens as $token) {
+                    if (isset($himpunan[$token])) {
+                        return true;
+                    }
                 }
             }
 
@@ -274,17 +347,17 @@ class SublimeMonitoringService
         $orderan = $this->ringkasan($dari, $sampai, $filter);
         $semua = $filter === null ? $orderan : $this->ringkasan($dari, $sampai);
 
-        // "Cocok" berarti benar-benar ada job atas nama order ini, bukan
-        // sekadar token nama tersedia. Saat nama tidak ditemukan pada berkas
-        // cetak, panel menampilkan TOTAL MESIN (bukan nol yang tidak berguna),
-        // dengan penanda jelas bahwa itu bukan alokasi order ini.
-        $adaJobOrder = $tokens !== [] && $orderan['job'] > 0;
-        if (! $adaJobOrder) {
-            $orderan = $semua;
-        }
+        // "Cocok" berarti benar-benar ada job atas nama order ini. Bila tidak
+        // ada, field utama order TETAP hasil saringan (0 job) — total mesin
+        // hanya hidup di sub-array `semua` sebagai pembanding dan tidak
+        // pernah menjadi angka utama panel maupun bahan isian form. Dulu
+        // total mesin menimpa field utama sehingga operator bisa mencatat
+        // pemakaian order lain ke order ini tanpa sadar.
+        $adaJobOrder = $punyaToken && $orderan['job'] > 0;
 
         $orderan['cocok_nama'] = $adaJobOrder;
         $orderan['token'] = $tokens;
+        $orderan['token_order'] = $tokenUtuh;
         $orderan['semua'] = [
             'luas_m2' => $semua['luas_m2'],
             'job' => $semua['job'],
@@ -310,9 +383,10 @@ class SublimeMonitoringService
     }
 
     /**
-     * Awal jendela produksi: audit log terakhir yang mengubah status order
-     * menjadi "proses" (dipilih yang paling awal pada siklus produksi
-     * berjalan), atau created_at order bila belum pernah diproses.
+     * Awal jendela produksi: awal siklus produksi yang SEDANG berjalan.
+     * Transisi ke "proses" membuka siklus; transisi keluar dari "proses"
+     * menutupnya — jadi order yang diproses ulang memakai siklus terakhir,
+     * bukan proses pertama yang pernah ada.
      */
     private function mulaiProduksi(JerseyOrder $order): CarbonInterface
     {
@@ -329,20 +403,28 @@ class SublimeMonitoringService
             ->orderBy('id')
             ->get(['new_values', 'created_at']);
 
+        $mulaiSiklus = null;
         foreach ($logs as $log) {
             $nilai = json_decode((string) $log->new_values, true);
-            if (is_array($nilai) && ($nilai['status'] ?? null) === 'proses') {
-                return Carbon::parse($log->created_at);
+            if (! is_array($nilai) || ! array_key_exists('status', $nilai)) {
+                continue;
+            }
+            if ($nilai['status'] === 'proses') {
+                $mulaiSiklus ??= Carbon::parse($log->created_at);
+            } else {
+                $mulaiSiklus = null;
             }
         }
 
-        return $created;
+        return $mulaiSiklus ?? $created;
     }
 
     /**
-     * Token nama yang mungkin muncul di nama berkas cetak: nama konsumen,
-     * tim, dan nomor order. Token pendek dibuang supaya "FC"/"Tim" tidak
-     * mencocokkan berkas sembarang.
+     * Token nama dari konsumen/tim yang mungkin muncul utuh di nama berkas
+     * cetak. Token pendek dan token numerik murni (tanggal/angka) dibuang:
+     * pecahan nomor order seperti "20261215" dulu mencocokkan semua berkas
+     * pada tanggal yang sama. Nomor order dicocokkan terpisah sebagai
+     * token utuh ternormalisasi (tokenOrderUtuh).
      *
      * @return list<string>
      */
@@ -351,18 +433,25 @@ class SublimeMonitoringService
         $sumber = array_filter([
             (string) ($order->konsumen->nama_konsumen ?? $order->customer_name ?? ''),
             (string) ($order->team_name ?? ''),
-            (string) ($order->order_number ?? ''),
         ]);
 
         $tokens = [];
         foreach ($sumber as $teks) {
             foreach (preg_split('/[^a-z0-9]+/i', mb_strtolower($teks)) ?: [] as $token) {
-                if (mb_strlen($token) >= 4) {
+                if (mb_strlen($token) >= 4 && preg_match('/[a-z]/', $token)) {
                     $tokens[$token] = true;
                 }
             }
         }
 
         return array_keys($tokens);
+    }
+
+    /** Nomor order utuh ternormalisasi (tanpa pemisah), mis. "jo20261215001". */
+    private function tokenOrderUtuh(JerseyOrder $order): ?string
+    {
+        $norm = preg_replace('/[^a-z0-9]/', '', mb_strtolower(trim((string) ($order->order_number ?? ''))));
+
+        return ($norm !== null && mb_strlen($norm) >= 6) ? $norm : null;
     }
 }

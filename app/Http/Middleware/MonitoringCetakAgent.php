@@ -38,10 +38,17 @@ class MonitoringCetakAgent
             return response()->json(['message' => 'Token agent tidak dikenal/nonaktif.'], 401);
         }
 
-        $agent->forceFill([
-            'last_seen_at' => now(),
-            'last_ip' => $request->ip(),
-        ])->save();
+        // last_seen tidak ditulis pada SETIAP request: progress agent bisa
+        // datang tiap beberapa detik dan tiap ping adalah UPDATE baris agent.
+        // Cukup perbarui bila sudah lebih tua dari 20 detik (toleransi online
+        // di kartu adalah 2 menit, jadi keterlambatan 20 dtk tidak terlihat).
+        $terakhir = $agent->last_seen_at;
+        if ($terakhir === null || $terakhir->lte(now()->subSeconds(20))) {
+            $agent->forceFill([
+                'last_seen_at' => now(),
+                'last_ip' => $request->ip(),
+            ])->save();
+        }
 
         $request->attributes->set('agent', $agent);
 

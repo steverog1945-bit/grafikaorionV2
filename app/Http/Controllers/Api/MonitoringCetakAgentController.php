@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\MonitoringEvent;
 use App\Models\MonitoringMachine;
 use App\Services\MonitoringCetakEtaService;
 use Illuminate\Http\Request;
@@ -41,6 +42,8 @@ class MonitoringCetakAgentController extends Controller
             'event' => ['required', 'in:started,progress,completed,error'],
             'printer' => ['nullable', 'string', 'max:100'],
             'doc_name' => ['nullable', 'string', 'max:255'],
+            'job_id' => ['nullable', 'string', 'max:64'],
+            'client_event_id' => ['nullable', 'string', 'max:64'],
             'pages_total' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'pages_done' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'bytes_total' => ['nullable', 'integer', 'min:0'],
@@ -48,13 +51,43 @@ class MonitoringCetakAgentController extends Controller
             'detail' => ['nullable', 'array'],
         ]);
 
-        // Printer dari payload menentukan mesin penerima; bila tidak cocok
-        // jatuh kembali ke mesin milik agent.
+        $jobId = $data['job_id'] ?? ($data['detail']['job_id'] ?? null);
+        $jobId = $jobId !== null ? (string) $jobId : null;
+        $clientEventId = $data['client_event_id'] ?? null;
+
+        // Idempotensi: agent me-retry event logis yang POST-nya gagal dengan
+        // client_event_id yang sama. Baris yang sudah ada dikembalikan apa
+        // adanya — tidak dibuat duplikat (duplikat akan menggandakan luas,
+        // tinta, dan durasi median ETA).
+        if ($clientEventId) {
+            $sudahAda = MonitoringEvent::where('monitoring_agent_id', $agent->id)
+                ->where('client_event_id', $clientEventId)
+                ->first();
+            if ($sudahAda) {
+                return response()->json(['ok' => true, 'id' => $sudahAda->id, 'deduplicated' => true]);
+            }
+        }
+
+        // Resolusi mesin TIDAK boleh melompat ke mesin lain seenaknya:
+        // - Nama printer dinormalisasi dari bentuk WMI "NamaPrinter, JobId".
+        // - Bila nama itu terdaftar (printer_name) untuk mesin LAIN, event
+        //   ditolak 422 supaya tidak pernah salah kartu.
+        // - Bila belum terdaftar, fallback ke mesin milik token agent
+        //   (model satu token = satu mesin pada bundle per-PC).
+        $printer = isset($data['printer']) ? trim((string) $data['printer']) : '';
+        $printerNormal = trim((string) preg_replace('/\s*,\s*\d+\s*$/', '', $printer));
+
         $machine = null;
-        if (! empty($data['printer'])) {
-            $machine = MonitoringMachine::where('printer_name', $data['printer'])
+        if ($printerNormal !== '') {
+            $terdaftar = MonitoringMachine::whereRaw('LOWER(printer_name) = LOWER(?)', [$printerNormal])
                 ->where('aktif', true)
                 ->first();
+            if ($terdaftar && (int) $terdaftar->id !== (int) $agent->monitoring_mesin_id) {
+                return response()->json([
+                    'message' => 'Printer tersebut terdaftar untuk mesin lain; event ditolak supaya tidak salah kartu.',
+                ], 422);
+            }
+            $machine = $terdaftar;
         }
         $machine ??= $agent->machine;
 
@@ -65,23 +98,34 @@ class MonitoringCetakAgentController extends Controller
         // Histori untuk ETA harus langsung memperhitungkan job yang baru selesai.
         if ($data['event'] === 'completed') {
             \Illuminate\Support\Facades\Cache::forget(MonitoringCetakEtaService::CACHE_KEY);
+            \Illuminate\Support\Facades\Cache::forget('pemakaian-mesin-hari-ini-' . now()->toDateString());
         }
 
-        $event = \App\Models\MonitoringEvent::create([
-            'monitoring_agent_id' => $agent->id,
-            'monitoring_mesin_id' => $machine->id,
-            'event' => $data['event'],
-            'printer' => $data['printer'] ?? null,
-            'doc_name' => $data['doc_name'] ?? null,
-            'pages_total' => $data['pages_total'] ?? null,
-            'pages_done' => $data['pages_done'] ?? null,
-            'bytes_total' => $data['bytes_total'] ?? null,
-            'bytes_done' => $data['bytes_done'] ?? null,
-            'detail' => $data['detail'] ?? null,
-            'created_at' => now(),
-        ]);
+        try {
+            $event = MonitoringEvent::create([
+                'monitoring_agent_id' => $agent->id,
+                'monitoring_mesin_id' => $machine->id,
+                'event' => $data['event'],
+                'printer' => $printer !== '' ? $printer : null,
+                'doc_name' => $data['doc_name'] ?? null,
+                'job_id' => $jobId,
+                'client_event_id' => $clientEventId,
+                'pages_total' => $data['pages_total'] ?? null,
+                'pages_done' => $data['pages_done'] ?? null,
+                'bytes_total' => $data['bytes_total'] ?? null,
+                'bytes_done' => $data['bytes_done'] ?? null,
+                'detail' => $data['detail'] ?? null,
+                'created_at' => now(),
+            ]);
+        } catch (\Illuminate\Database\QueryException $e) {
+            // Balapan retry: unique (agent, client_event_id) menangkapnya.
+            if ($clientEventId && MonitoringEvent::where('monitoring_agent_id', $agent->id)->where('client_event_id', $clientEventId)->exists()) {
+                return response()->json(['ok' => true, 'deduplicated' => true]);
+            }
+            throw $e;
+        }
 
-        return response()->json(['ok' => true, 'id' => $event->id]);
+        return response()->json(['ok' => true, 'id' => $event->id, 'job_id' => $jobId]);
     }
 
     /** Status ringkas untuk verifikasi deploy/agent --check. */

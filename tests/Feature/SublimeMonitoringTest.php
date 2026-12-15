@@ -98,6 +98,20 @@ class SublimeMonitoringTest extends TestCase
         $this->assertNull($s->luasDariNama('Job 12 x 3 versi 2.pdf'));
         $this->assertNull($s->luasDariNama(''));
         $this->assertNull($s->luasDariNama(null));
+
+        // Pasangan kecil polos ambigu (versi/jumlah) TIDAK lagi dianggap
+        // meter: dulu "3 x 2" terbaca 6 m2 dan "10 x 10" menjadi 100 m2.
+        $this->assertNull($s->luasDariNama('desain 3 x 2.pdf'));
+        $this->assertNull($s->luasDariNama('stiker 10 x 10.pdf'));
+        $this->assertNull($s->luasDariNama('ukuran 5 x 4.pdf'));
+
+        // Satuan campuran dipakai per sisi (dulu satu faktor untuk keduanya).
+        $this->assertEqualsWithDelta(0.135, $s->luasDariNama('campur 150cm x 90mm.pdf'), 0.0001);
+        $this->assertEqualsWithDelta(1.35, $s->luasDariNama('campur 1500mm x 90cm.pdf'), 0.0001);
+
+        // Kata satuan penuh diterima sebagai satuan eksplisitnya.
+        $this->assertEqualsWithDelta(0.0135, $s->luasDariNama('kecil 150 x 90 millimeter.pdf'), 0.0001);
+        $this->assertEqualsWithDelta(6.0, $s->luasDariNama('banner 2 x 3 meter.pdf'), 0.0001);
     }
 
     public function test_ringkasan_menghitung_job_luas_kertas_dan_tinta(): void
@@ -168,7 +182,7 @@ class SublimeMonitoringTest extends TestCase
         $this->assertEqualsWithDelta(3.35, $r['semua']['luas_m2'], 0.001);
     }
 
-    public function test_untuk_order_tanpa_kecocokan_nama_tetap_mengirim_total_mesin(): void
+    public function test_untuk_order_tanpa_kecocokan_nama_field_utama_tetap_kosong(): void
     {
         $this->event('Tim Lain 200 x 100.pdf');
 
@@ -182,12 +196,35 @@ class SublimeMonitoringTest extends TestCase
         $r = app(SublimeMonitoringService::class)->untukOrder(JerseyOrder::findOrFail($idOrder));
 
         $this->assertFalse($r['cocok_nama']);
-        // Nama tidak cocok -> yang ditampilkan total mesin (bukan nol), tetap
-        // ditandai bukan alokasi order ini.
-        $this->assertSame(1, $r['job']);
-        $this->assertEqualsWithDelta(2.0, $r['luas_m2'], 0.001);
+        // Field utama order TIDAK PERNAH diisi total mesin: dulu total mesin
+        // menimpa field utama sehingga tombol isi bisa mencatat pemakaian
+        // order lain ke order ini. Total mesin hanya ada di `semua`.
+        $this->assertSame(0, $r['job']);
+        $this->assertEqualsWithDelta(0, $r['luas_m2'], 0.001);
+        $this->assertSame([], $r['tinta']);
         $this->assertSame(1, $r['semua']['job']);
         $this->assertEqualsWithDelta(2.0, $r['semua']['luas_m2'], 0.001);
+    }
+
+    /** Token tanggal bersama dan substring kata tidak boleh false-match. */
+    public function test_token_tanggal_dan_substring_tidak_false_match(): void
+    {
+        // Berkas berisi tanggal order lain + kata "start" (mengandung "star").
+        $this->event('banner20261214_start_150 x 90.pdf');
+
+        $idOrder = DB::table('jersey_orders')->insertGetId([
+            'order_number' => 'JO-20261215-001', 'order_date' => '2026-12-15',
+            'customer_name' => 'Star Sport',
+            'status' => 'baru', 'total' => 0, 'total_terjurnal' => 0,
+            'created_at' => '2026-12-15 08:00:00', 'updated_at' => '2026-12-15 08:00:00',
+        ]);
+
+        $r = app(SublimeMonitoringService::class)->untukOrder(JerseyOrder::findOrFail($idOrder));
+
+        $this->assertFalse($r['cocok_nama'], 'token tanggal lain + substring "star" di "start" tidak boleh cocok');
+        $this->assertSame(0, $r['job']);
+        $this->assertSame(1, $r['semua']['job']);
+        $this->assertNotContains('20261215', $r['token'], 'pecahan tanggal nomor order bukan token nama');
     }
 
     public function test_endpoint_monitoring_order_mengembalikan_json_segar(): void
@@ -307,5 +344,44 @@ class SublimeMonitoringTest extends TestCase
             ->assertOk()
             ->assertSee('Pemakaian Sublime Hari Ini')
             ->assertSee('Belum ada job selesai hari ini pada mesin ini');
+    }
+
+    /** Jendela produksi memakai siklus proses TERAKHIR, bukan yang pertama. */
+    public function test_jendela_produksi_memakai_siklus_proses_terakhir(): void
+    {
+        $idOrder = DB::table('jersey_orders')->insertGetId([
+            'order_number' => 'JRS-MON-7', 'order_date' => '2026-12-01',
+            'customer_name' => 'Tim Garuda',
+            'status' => 'proses', 'total' => 0, 'total_terjurnal' => 0,
+            'created_at' => '2026-12-01 08:00:00', 'updated_at' => '2026-12-01 08:00:00',
+        ]);
+
+        $logStatus = function (string $status, string $jam) use ($idOrder): void {
+            DB::table('audit_logs')->insert([
+                'event' => 'updated',
+                'auditable_type' => JerseyOrder::class,
+                'auditable_id' => $idOrder,
+                'new_values' => json_encode(['status' => $status]),
+                'created_at' => $jam,
+            ]);
+        };
+        $logStatus('proses', '2026-12-01 09:00:00'); // siklus 1
+        $logStatus('baru', '2026-12-05 09:00:00');   // keluar proses
+        $logStatus('proses', '2026-12-10 09:00:00'); // siklus 2 (berjalan)
+
+        // Job di siklus 1 dan di antara siklus tidak boleh masuk jendela;
+        // hanya job sejak 10 Des 09:00 yang atas nama order ini.
+        DB::table('monitoring_events')->insert([
+            ['monitoring_mesin_id' => $this->idMonitoringMesin, 'event' => 'completed', 'doc_name' => 'Tim Garuda 150 x 90.pdf', 'created_at' => '2026-12-02 10:00:00'],
+            ['monitoring_mesin_id' => $this->idMonitoringMesin, 'event' => 'completed', 'doc_name' => 'Tim Garuda 150 x 90.pdf', 'created_at' => '2026-12-07 10:00:00'],
+            ['monitoring_mesin_id' => $this->idMonitoringMesin, 'event' => 'completed', 'doc_name' => 'Tim Garuda 150 x 90.pdf', 'created_at' => '2026-12-11 10:00:00'],
+        ]);
+
+        Carbon::setTestNow(Carbon::parse('2026-12-15 10:00:00'));
+        $r = app(SublimeMonitoringService::class)->untukOrder(JerseyOrder::findOrFail($idOrder));
+
+        $this->assertTrue($r['cocok_nama']);
+        $this->assertSame(1, $r['job'], 'hanya job siklus proses terakhir yang masuk jendela');
+        $this->assertEqualsWithDelta(1.35, $r['luas_m2'], 0.001);
     }
 }

@@ -134,6 +134,10 @@
                                 const wrap = document.getElementById('wrapper_desainer_jersey');
                                 if (wrap) wrap.style.display = val ? 'none' : '';
                                 updateBiayaDesain();
+                                // Toggle status mengubah biaya yang dihitung:
+                                // preview wajib disegarkan, kalau tidak angka
+                                // lama (termasuk biaya) tetap tampil di layar.
+                                if (typeof jadwalkanPreviewHarga === 'function') jadwalkanPreviewHarga();
                             }
                             // Biaya desain hanya bisa diisi saat PERLU DESAIN dan
                             // desainer sudah dipilih (guard tampilan; server tetap
@@ -146,7 +150,11 @@
                                 const boleh = !!status && status.value === '0' && !!ds && ds.value !== '';
                                 if (wrap) wrap.style.display = boleh ? '' : 'none';
                                 if (input) {
-                                    input.disabled = !boleh;
+                                    // JANGAN disabled: input disabled tidak
+                                    // terkirim sama sekali, sehingga biaya lama
+                                    // bisa bertahan (guard final-state server
+                                    // kini menolak itu — yang benar adalah
+                                    // mengirim 0 secara eksplisit).
                                     if (!boleh) input.value = '0';
                                 }
                             }
@@ -197,16 +205,20 @@
                         <x-form.group label="Biaya Tambahan (Rp)">
                             <x-form.input type="text" inputmode="numeric" name="additional_charge" value="{{ old('additional_charge', 0) }}" class="format-ribuan" />
                         </x-form.group>
-                        {{-- Biaya desain DIPISAH dari biaya tambahan: hanya untuk
-                             order berstatus Perlu desain dan sudah ada desainer.
-                             Penjaganya juga ada di server (validasiBiayaDesain). --}}
+                        @endbolehHarga
+                        {{-- Biaya desain DIPISAH dari harga umum: digate izin
+                             khususnya (@bolehDesain) supaya role yang hanya
+                             boleh menginput biaya desain (Operator Desain)
+                             tetap bisa mengisi tanpa membuka harga lain.
+                             Penjaga juga ada di server (validasiBiayaDesain). --}}
+                        @bolehDesain
                         <div id="wrapper-biaya-desain">
                             <x-form.group label="Biaya Desain (Rp)">
                                 <x-form.input type="text" inputmode="numeric" name="biaya_desain" id="input_biaya_desain" value="{{ old('biaya_desain', 0) }}" class="format-ribuan" />
                                 <p class="text-[11px] text-slate-400 mt-1">Jasa desain untuk Operator Desain yang dipilih. Hanya muncul saat status Perlu desain dan desainer sudah dipilih.</p>
                             </x-form.group>
                         </div>
-                        @endbolehHarga
+                        @endbolehDesain
                         <x-form.group label="Deposit / DP (Rp)">
                             <x-form.input type="text" inputmode="numeric" name="deposit" value="{{ old('deposit', 0) }}" class="format-ribuan" />
                         </x-form.group>

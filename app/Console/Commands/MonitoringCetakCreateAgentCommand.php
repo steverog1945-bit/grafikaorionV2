@@ -61,6 +61,18 @@ class MonitoringCetakCreateAgentCommand extends Command
             $this->comment('Agent baru dibuat.');
         }
 
+        // Satu mesin aktif = satu agent. Tanpa ini, rotasi dengan nama agent
+        // berbeda meninggalkan agent lama aktif: kartu lalu membaca agent
+        // "pertama" (yang tidak pernah ping lagi) dan mesin terlihat
+        // OFFLINE padahal token baru sehat.
+        $dinonaktifkan = MonitoringAgent::where('monitoring_mesin_id', $mesin->id)
+            ->where('nama', '!=', $nama)
+            ->where('aktif', true)
+            ->update(['aktif' => false]);
+        if ($dinonaktifkan > 0) {
+            $this->comment("Agent aktif lain untuk mesin ini ({$dinonaktifkan}) dinonaktifkan.");
+        }
+
         $this->line('');
         $this->line("Agent   : {$nama} (mesin: {$mesin->nama_mesin})");
         $this->line('TOKEN   : ' . $plain);

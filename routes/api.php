@@ -35,12 +35,13 @@ Route::prefix('monitoring-cetak/agent')->middleware(['monitoring-cetak-agent'])-
     // Agent spooler di PC produksi; terpisah dari RBAC API eksternal dan
     // dari gate ApiPreparationGate (fail-closed oleh config monitoring_cetak).
     Route::post('/hello', [\App\Http\Controllers\Api\MonitoringCetakAgentController::class, 'hello'])
-        ->middleware('throttle:30,1');
+        ->middleware('throttle:agent-ping');
     Route::post('/event', [\App\Http\Controllers\Api\MonitoringCetakAgentController::class, 'event'])
-        ->middleware('throttle:120,1');
-    // Heartbeat agent hanya 1x/30 dtk; tiap panggilan menulis ke DB, jadi dibatasi seperti /event.
+        ->middleware('throttle:agent-event');
+    // Heartbeat agent hanya 1x/30 dtk; limiter per-agent di atas yang
+    // membatasinya (bukan bucket IP bersama antar-PC).
     Route::post('/ping', [\App\Http\Controllers\Api\MonitoringCetakAgentController::class, 'ping'])
-        ->middleware('throttle:30,1');
+        ->middleware('throttle:agent-ping');
 });
 
 Route::middleware(['throttle:api', 'api.auth', 'api.rbac'])->group(function () {

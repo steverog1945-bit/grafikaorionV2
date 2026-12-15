@@ -112,6 +112,24 @@ class AppServiceProvider extends ServiceProvider
             );
         });
 
+        // Limiter untuk agent spooler PC produksi, PER AGENT (bukan per IP):
+        // middleware MonitoringCetakAgent berjalan lebih dulu dan menaruh
+        // agent di attributes, jadi kunci limiter memakai agent->id.
+        // Sebelumnya throttle numerik jatuh ke IP — semua PC di balik satu
+        // NAT kantor berbagi satu bucket 120 event/menit dan saling
+        // memblokir (event yang kena 429 hilang permanen).
+        RateLimiter::for('agent-ping', function (Request $request) {
+            $agent = $request->attributes->get('agent');
+
+            return Limit::perMinute(120)->by('agent-ping-' . ($agent?->id ?? $request->ip()));
+        });
+
+        RateLimiter::for('agent-event', function (Request $request) {
+            $agent = $request->attributes->get('agent');
+
+            return Limit::perMinute(600)->by('agent-event-' . ($agent?->id ?? $request->ip()));
+        });
+
         // whereTanggalAntara('kolom', [dari, sampai]): rentang tanggal inklusif yang tetap memakai indeks.
         // Pengganti whereBetween(DB::raw("DATE(kolom)"), ...): DATE() di kolom membuat MySQL memindai seluruh
         // tabel (terukur 16 sampai 59 detik per query pada 700 ribu baris audit dan kartu stok).

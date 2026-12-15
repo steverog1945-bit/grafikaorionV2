@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\MonitoringEvent;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * ETA selesai cetak dari histori agent sendiri (bukan klik operator).
@@ -21,23 +22,42 @@ class MonitoringCetakEtaService
     public function agentStats(int $hariKeBelakang = 90): array
     {
         return Cache::remember(self::CACHE_KEY, 120, function () use ($hariKeBelakang) {
+            // job_id boleh belum ada di environment yang belum migrasi —
+            // jatuh ke pencocokan doc_name lama, bukan error kolom hilang.
+            $punyaJobId = Schema::hasColumn('monitoring_events', 'job_id');
+            $kolom = ['monitoring_mesin_id', 'event', 'created_at', 'doc_name', 'detail'];
+            if ($punyaJobId) {
+                $kolom[] = 'job_id';
+            }
+
             $events = MonitoringEvent::whereIn('event', ['started', 'completed'])
                 ->where('created_at', '>=', now()->subDays($hariKeBelakang))
                 ->orderBy('created_at')
-                ->get(['monitoring_mesin_id', 'event', 'created_at']);
+                ->orderBy('id')
+                ->get($kolom);
 
             $durasi = [];
             $open = [];
 
             foreach ($events as $e) {
                 $mid = $e->monitoring_mesin_id;
+                // Identitas job: job_id eksplisit (kolom/detail) menang;
+                // event lama tanpa keduanya memakai doc_name (fallback legacy).
+                $kunciJob = $punyaJobId ? $e->job_id : null;
+                if (($kunciJob === null || $kunciJob === '') && is_array($e->detail ?? null)) {
+                    $kunciJob = $e->detail['job_id'] ?? null;
+                }
+                $kunci = $mid . '|' . (($kunciJob !== null && $kunciJob !== '') ? 'job:' . $kunciJob : 'doc:' . mb_strtolower(trim((string) ($e->doc_name ?? ''))));
+
                 if ($e->event === 'started') {
-                    $open[$mid] = $e->created_at;
+                    // Job yang sama tidak menimpa jam mulai sesi yang sudah
+                    // terbuka (retry started tidak boleh menggeser mulai).
+                    $open[$kunci] ??= $e->created_at;
                     continue;
                 }
-                if (isset($open[$mid])) {
-                    $mulai = $open[$mid];
-                    unset($open[$mid]);
+                if (isset($open[$kunci])) {
+                    $mulai = $open[$kunci];
+                    unset($open[$kunci]);
                     $detik = abs($e->created_at->diffInSeconds($mulai));
                     if ($detik >= 5 && $detik < 12 * 3600) {
                         $durasi[$mid][] = $detik;
@@ -84,7 +104,7 @@ class MonitoringCetakEtaService
         return ($s['global'] ?? ['n' => 0, 'median_detik' => null, 'avg_detik' => null]) + ['basis' => 'global'];
     }
 
-    public function forSession(int $monitoringMesinId, \Carbon\Carbon $mulai, ?int $pagesTotal = null, ?int $pagesDone = null, ?\Carbon\Carbon $progressAt = null): array
+    public function forSession(int $monitoringMesinId, \Carbon\Carbon $mulai, ?int $pagesTotal = null, ?int $pagesDone = null, ?\Carbon\Carbon $progressAt = null, ?int $bytesTotal = null, ?int $bytesDone = null): array
     {
         $basis = $this->statsFor($monitoringMesinId);
         $n = $basis['n'];
@@ -92,19 +112,38 @@ class MonitoringCetakEtaService
         $out = [
             'eta_selesai' => null,
             'eta_sisa_detik' => null,
-            'eta_akurasi' => $n >= 10 ? 'tinggi' : ($n >= 3 ? 'sedang' : 'rendah'),
+            // Median global (mesin lain) tidak pernah boleh tampil "tinggi":
+            // jumlah sampel besar dari mesin lain bukan akurasi mesin ini.
+            'eta_akurasi' => ($basis['basis'] ?? null) === 'global'
+                ? 'rendah'
+                : ($n >= 10 ? 'tinggi' : ($n >= 3 ? 'sedang' : 'rendah')),
             'eta_sampel' => $n,
             'eta_basis' => $basis['basis'],
         ];
 
-        // Jalur 1: progress counter (paling akurat).
+        // Jalur 1: progress counter halaman (paling akurat). ETA dijangkar ke
+        // waktu laporan progress — bukan now() — supaya ETA tidak ikut
+        // bergeser maju tiap poll saat laporan progress berhenti datang.
         if ($pagesTotal && $pagesDone !== null && $pagesDone > 2 && $progressAt) {
             $elapsed = max(1, abs($progressAt->diffInSeconds($mulai)));
             $rate = $pagesDone / $elapsed;
             if ($rate > 0 && $pagesTotal > $pagesDone) {
                 $sisa = (int) round(($pagesTotal - $pagesDone) / $rate);
-                $out['eta_selesai'] = now()->addSeconds($sisa);
-                $out['eta_sisa_detik'] = $sisa;
+                $out['eta_selesai'] = $progressAt->copy()->addSeconds($sisa);
+                $out['eta_sisa_detik'] = $out['eta_selesai']->diffInSeconds(now(), false);
+
+                return $out;
+            }
+        }
+
+        // Jalur 1b: progress counter bytes (untuk mesin tanpa info halaman).
+        if ($bytesTotal && $bytesDone !== null && $bytesDone > 0 && $progressAt) {
+            $elapsed = max(1, abs($progressAt->diffInSeconds($mulai)));
+            $rate = $bytesDone / $elapsed;
+            if ($rate > 0 && $bytesTotal > $bytesDone) {
+                $sisa = (int) round(($bytesTotal - $bytesDone) / $rate);
+                $out['eta_selesai'] = $progressAt->copy()->addSeconds($sisa);
+                $out['eta_sisa_detik'] = $out['eta_selesai']->diffInSeconds(now(), false);
 
                 return $out;
             }

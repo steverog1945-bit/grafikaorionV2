@@ -67,17 +67,25 @@ class MonitoringCetakController extends Controller
             ->filter(fn ($m) => $m['state'] === 'printing' && $m['erp_mesin_id'] && $m['eta'])
             ->keyBy('erp_mesin_id');
 
-        $queue = $queue->map(function ($item) use ($sessionByErpMesin) {
+        $mesinSudahDapatEta = [];
+        $queue = $queue->map(function ($item) use ($sessionByErpMesin, &$mesinSudahDapatEta) {
             $item->eta_selesai_fmt = null;
             $item->eta_mulai_fmt = null;
             $item->eta_sisa_label = null;
             $item->eta_akurasi = null;
+            $item->eta_basis = null;
             $item->eta_sampel = null;
             $item->eta_telat = false;
 
-            if ($item->status_spk === StatusSpk::Cetak->value) {
-                $session = $sessionByErpMesin->get((int) $item->id_mesin);
+            // ETA sesi ditempel HANYA ke item Cetak pertama pada mesin ERP
+            // yang sama. Semua item dengan status Cetak pada printer yang
+            // sama sebelumnya menerima ETA selesai yang persis sama —
+            // terbaca sebagai ETA masing-masing item padahal itu ETA mesin.
+            $erpId = (int) $item->id_mesin;
+            if ($item->status_spk === StatusSpk::Cetak->value && ! isset($mesinSudahDapatEta[$erpId])) {
+                $session = $sessionByErpMesin->get($erpId);
                 if ($session && $session['eta']) {
+                    $mesinSudahDapatEta[$erpId] = true;
                     $eta = $session['eta'];
                     $item->eta_selesai_fmt = $eta['eta_selesai_fmt'] ?? null;
                     $item->eta_mulai_fmt = isset($eta['eta_mulai'])
@@ -85,6 +93,7 @@ class MonitoringCetakController extends Controller
                         : null;
                     $item->eta_sisa_label = $eta['eta_sisa_label'] ?? null;
                     $item->eta_akurasi = $eta['eta_akurasi'] ?? null;
+                    $item->eta_basis = $eta['eta_basis'] ?? null;
                     $item->eta_sampel = $eta['eta_sampel'] ?? null;
                     $item->eta_telat = $eta['eta_telat'] ?? false;
                 }
@@ -103,6 +112,9 @@ class MonitoringCetakController extends Controller
             'agents_online' => $states->where('agent_online', true)->count(),
             'agents_total' => $states->whereNotNull('agent_id')->count(),
             'sedang_cetak_agent' => $states->where('state', 'printing')->count(),
+            // API agent di server sedang aktif atau tidak (fail-closed).
+            // Tanpa flag ini halaman hanya menampilkan OFFLINE tanpa alasan.
+            'agent_api_enabled' => (bool) config('monitoring_cetak.enabled', false),
             // Pemakaian Sublime dari event mesin hari ini - dipakai panel order
             // jersey dan kartu ringkas di halaman ini.
             'sublime' => app(\App\Services\SublimeMonitoringService::class)->ringkasan(now()->startOfDay(), now()),

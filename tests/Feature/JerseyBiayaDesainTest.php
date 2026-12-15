@@ -197,11 +197,82 @@ class JerseyBiayaDesainTest extends TestCase
         $res = $this->actingAs($this->admin)->postJson('/jersey/preview-harga', $this->payload([
             'discount' => '5.000',
             'additional_charge' => '10.000',
+            'file_siap_cetak' => 0,
+            'id_desainer' => $this->desainer->id_user,
             'biaya_desain' => '50.000',
         ]))->assertOk();
 
         // 200.000 - 5.000 + 10.000 + 50.000
         $this->assertEquals(255000, (float) $res->json('total_order'));
+        $this->assertFalse((bool) $res->json('biaya_desain_ditolak'));
+    }
+
+    /** Preview memakai penjaga yang sama dengan store: fee tidak sah = 0. */
+    public function test_preview_tanpa_desainer_atau_siap_cetak_tidak_menghitung_biaya(): void
+    {
+        // Siap cetak + biaya: preview harus sama dengan yang akan disimpan
+        // bila store menerimanya (yaitu tanpa biaya), dan menandainya ditolak.
+        $res = $this->actingAs($this->admin)->postJson('/jersey/preview-harga', $this->payload([
+            'discount' => '5.000',
+            'additional_charge' => '10.000',
+            'file_siap_cetak' => 1,
+            'biaya_desain' => '50.000',
+        ]))->assertOk();
+        $this->assertEquals(205000, (float) $res->json('total_order'));
+        $this->assertTrue((bool) $res->json('biaya_desain_ditolak'));
+
+        // Perlu desain tetapi belum ada desainer: sama.
+        $res2 = $this->actingAs($this->admin)->postJson('/jersey/preview-harga', $this->payload([
+            'file_siap_cetak' => 0,
+            'biaya_desain' => '50.000',
+        ]))->assertOk();
+        $this->assertEquals(0, (float) $res2->json('biaya_desain_dihitung'));
+        $this->assertTrue((bool) $res2->json('biaya_desain_ditolak'));
+    }
+
+    /**
+     * Bypass lama: input disabled saat pindah ke Siap cetak membuat field
+     * biaya_desain TIDAK ikut terkirim. Guard final-state harus tetap
+     * menolak karena biaya lama yang efektif tidak memenuhi syarat.
+     */
+    public function test_update_tanpa_field_biaya_tetap_menolak_pindah_siap_cetak(): void
+    {
+        $this->actingAs($this->admin)
+            ->post('/jersey/store', $this->payload([
+                'file_siap_cetak' => 0,
+                'id_desainer' => $this->desainer->id_user,
+                'biaya_desain' => '25.000',
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $order = $this->order();
+
+        // Payload meniru form lama: status berubah, field biaya_desain absen.
+        $this->actingAs($this->admin)
+            ->put('/jersey/'.$order->id, [
+                'status' => 'baru',
+                'file_siap_cetak' => 1,
+            ])
+            ->assertSessionHasErrors('biaya_desain');
+
+        $fresh = $order->fresh();
+        $this->assertFalse((bool) $fresh->file_siap_cetak, 'penolakan tidak boleh mengubah status');
+        $this->assertEqualsWithDelta(25000, (float) $fresh->biaya_desain, 0.01);
+    }
+
+    /** Format ribuan id-ID >= 1 juta diterima konsisten di store dan preview. */
+    public function test_biaya_desain_format_jutaan_diterima(): void
+    {
+        $this->actingAs($this->admin)
+            ->post('/jersey/store', $this->payload([
+                'file_siap_cetak' => 0,
+                'id_desainer' => $this->desainer->id_user,
+                'biaya_desain' => '1.000.000',
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertEqualsWithDelta(1000000, (float) $this->order()->biaya_desain, 0.01);
+        $this->assertEqualsWithDelta(1200000, (float) $this->order()->total, 0.01);
     }
 
     public function test_halaman_detail_menampilkan_biaya_desain(): void
