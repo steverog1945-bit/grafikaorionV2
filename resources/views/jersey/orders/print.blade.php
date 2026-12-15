@@ -128,6 +128,9 @@
             @endif
             <tr><td class="l">Diskon</td><td class="t">:</td><td class="v">Rp {{ number_format($order->discount, 0, ',', '.') }}</td></tr>
             <tr><td class="l">Biaya Tambahan</td><td class="t">:</td><td class="v">Rp {{ number_format($order->additional_charge, 0, ',', '.') }}</td></tr>
+            @if((float) $order->biaya_desain > 0)
+            <tr><td class="l">Biaya Desain{{ $order->desainerNama ? ' ('.$order->desainerNama.')' : '' }}</td><td class="t">:</td><td class="v">Rp {{ number_format($order->biaya_desain, 0, ',', '.') }}</td></tr>
+            @endif
             <tr class="tebal"><td class="l">TOTAL</td><td class="t">:</td><td class="v">Rp {{ number_format($order->total, 0, ',', '.') }}</td></tr>
             <tr><td class="l">Deposit/DP</td><td class="t">:</td><td class="v">Rp {{ number_format($order->deposit, 0, ',', '.') }}</td></tr>
             @if($kembaliJersey > 0)

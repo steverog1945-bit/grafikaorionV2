@@ -691,8 +691,8 @@
                             @endif
                         </span>
                     @else
-                        <span class="logo-full text-4xl leading-none">-�</span>
-                        <span class="logo-icon text-3xl leading-none">-�</span>
+                        <span class="logo-full text-4xl leading-none">🖨️</span>
+                        <span class="logo-icon text-3xl leading-none">🖨️</span>
                     @endif
                 </a>
                 <button onclick="toggleMobileMenu()" class="lg:hidden absolute top-3 right-3 w-9 h-9 rounded-full bg-white/10 text-slate-200 hover:bg-white/20 sidebar-brand-text" aria-label="Tutup menu">

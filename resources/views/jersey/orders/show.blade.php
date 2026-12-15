@@ -72,6 +72,9 @@
                 <div class="flex justify-between"><span class="text-slate-400">Diskon per Tier (Rp/pcs)</span><span>- Rp {{ number_format($order->discount_per_tier, 0, ',', '.') }} /pcs</span></div>
                 <div class="flex justify-between"><span class="text-slate-400">Diskon</span><span>Rp {{ number_format($order->discount, 0, ',', '.') }}</span></div>
                 <div class="flex justify-between"><span class="text-slate-400">Biaya Tambahan</span><span>Rp {{ number_format($order->additional_charge, 0, ',', '.') }}</span></div>
+                @if((float) $order->biaya_desain > 0)
+                <div class="flex justify-between"><span class="text-slate-400">Biaya Desain @if($order->desainerNama)<span class="text-[10px]">({{ $order->desainerNama }})</span>@endif</span><span>Rp {{ number_format($order->biaya_desain, 0, ',', '.') }}</span></div>
+                @endif
                 <div class="flex justify-between border-t border-slate-100 pt-2 font-medium text-base"><span>Total</span><span>Rp {{ number_format($order->total, 0, ',', '.') }}</span></div>
                 <div class="flex justify-between text-emerald-600"><span class="text-slate-400">Sudah Dibayar</span><span class="font-medium">Rp {{ number_format($order->deposit, 0, ',', '.') }}</span></div>
                 <div class="flex justify-between border-t border-slate-100 pt-2 font-medium text-base text-rose-600"><span>Sisa Tagihan</span><span>Rp {{ number_format($order->sisa_tagihan, 0, ',', '.') }}</span></div>
@@ -244,14 +247,14 @@
             </x-form.group>
             <x-form.group label="Desainer (Operator Desain)">
                 @if($desainerTerkunci)
-                    <input type="hidden" name="id_desainer" value="{{ $desainerTerkunci }}">
+                    <input type="hidden" name="id_desainer" id="input_desainer_edit" value="{{ $desainerTerkunci }}">
                     <div class="w-full bg-slate-100 border border-slate-200 rounded-xl py-3 px-4 text-sm font-medium text-slate-700 flex items-center gap-2.5">
                         <i class="fas fa-user-check text-slate-400 text-xs shrink-0"></i>
                         <span class="truncate">{{ $desainerTerkunciNama }}</span>
                         <span class="ml-auto text-[11px] font-normal text-slate-400 shrink-0">otomatis (Anda)</span>
                     </div>
                 @else
-                    <select name="id_desainer" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-600 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                    <select name="id_desainer" id="input_desainer_edit" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-600 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                         <option value="">-- Tanpa Desainer --</option>
                         @foreach($desainerList as $ds)
                             <option value="{{ $ds->id_user }}" @selected((int) $order->id_desainer === (int) $ds->id_user)>{{ $ds->nama }}</option>
@@ -274,8 +277,26 @@
                     const siap = document.getElementById('btn_desain_siap_edit');
                     if (perlu) perlu.className = 'py-2.5 rounded-lg text-xs font-medium uppercase tracking-widest transition-all ' + (val ? 'text-slate-500' : 'bg-white text-indigo-600 shadow-sm');
                     if (siap) siap.className = 'py-2.5 rounded-lg text-xs font-medium uppercase tracking-widest transition-all ' + (val ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-500');
+                    updateBiayaDesainEdit();
                 }
-                document.addEventListener('DOMContentLoaded', function () { setSiapCetakEdit({{ $order->file_siap_cetak ? '1' : '0' }}); });
+                // Guard tampilan biaya desain (server tetap memvalidasi).
+                function updateBiayaDesainEdit() {
+                    const status = document.getElementById('file_siap_cetak_edit');
+                    const ds = document.getElementById('input_desainer_edit');
+                    const wrap = document.getElementById('wrapper-biaya-desain-edit');
+                    const input = document.getElementById('input_biaya_desain_edit');
+                    const boleh = !!status && status.value === '0' && !!ds && ds.value !== '';
+                    if (wrap) wrap.style.display = boleh ? '' : 'none';
+                    if (input) {
+                        input.disabled = !boleh;
+                        if (!boleh) input.value = '0';
+                    }
+                }
+                document.addEventListener('DOMContentLoaded', function () {
+                    setSiapCetakEdit({{ $order->file_siap_cetak ? '1' : '0' }});
+                    const ds = document.getElementById('input_desainer_edit');
+                    if (ds) ds.addEventListener('change', updateBiayaDesainEdit);
+                });
             </script>
             @bolehHarga
             {{-- Tampilan saja. Untuk mengubah diskon per tier, gunakan Kelola Barang -
@@ -291,6 +312,14 @@
             <x-form.group label="Biaya Tambahan (Rp)">
                 <input type="text" inputmode="numeric" name="additional_charge" value="{{ number_format($order->additional_charge, 0, ',', '.') }}" class="format-ribuan w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-600 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
             </x-form.group>
+            {{-- Biaya desain terpisah; hanya aktif saat Perlu desain + desainer
+                 terpilih. Penjaga server: JerseyOrderController::validasiBiayaDesain(). --}}
+            <div id="wrapper-biaya-desain-edit" class="md:col-span-3">
+                <x-form.group label="Biaya Desain (Rp)">
+                    <input type="text" inputmode="numeric" name="biaya_desain" id="input_biaya_desain_edit" value="{{ number_format($order->biaya_desain, 0, ',', '.') }}" class="format-ribuan w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-600 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                    <p class="text-[11px] text-slate-400 mt-1">Hanya untuk order berstatus Perlu desain dan sudah ada desainer yang dipilih.</p>
+                </x-form.group>
+            </div>
             @endbolehHarga
             <div class="md:col-span-3">
                 <x-form.group label="Catatan">
@@ -306,6 +335,63 @@
     @if($sublimeSiap ?? false)
     <x-card class="mt-6" title="Pemakaian Sublime Paper & Tinta Sublime"
             subtitle="Catat pemakaian aktual produksi. Stok dipotong sekali saat status order diproses/selesai.">
+        @if($sublimeMonitoring && ($sublimeMonitoring['tersedia'] ?? false))
+            {{-- Sumber angka: event "completed" mesin Sublime di Monitoring
+                 Cetak. Nilai di sini USULAN - operator konfirmasi lewat form
+                 di bawah supaya stok tidak terpotong dua kali untuk order lain
+                 yang dicetak pada periode yang sama. --}}
+            <div id="sublime-monitoring" class="mb-5 rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4"
+                 data-url="{{ route('jersey.orders.sublime-monitoring', $order->id) }}">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-xs font-medium text-slate-700">
+                        <i class="fas fa-satellite-dish text-indigo-500 mr-1"></i>
+                        Monitoring Cetak &mdash; <span data-sm="mesin">{{ $sublimeMonitoring['mesin']['nama'] ?? '-' }}</span>
+                    </p>
+                    <span class="text-[10px] font-medium text-indigo-600 uppercase tracking-widest" data-sm="label">
+                        {{ ($sublimeMonitoring['cocok_nama'] ?? false) ? 'Job atas nama order ini' : 'Seluruh mesin (nama tidak cocok)' }}
+                    </span>
+                </div>
+                <div class="grid grid-cols-3 gap-3 mt-3 text-center">
+                    <div class="rounded-xl bg-white/70 px-2 py-2">
+                        <p class="text-[10px] uppercase tracking-widest text-slate-400">Job Selesai</p>
+                        <p class="text-sm font-medium text-slate-800" data-sm="job">{{ $sublimeMonitoring['job'] }}</p>
+                    </div>
+                    <div class="rounded-xl bg-white/70 px-2 py-2">
+                        <p class="text-[10px] uppercase tracking-widest text-slate-400">Luas Tercetak</p>
+                        <p class="text-sm font-medium text-slate-800" data-sm="luas">{{ number_format((float) $sublimeMonitoring['luas_m2'], 2, ',', '.') }} m&sup2;</p>
+                    </div>
+                    <div class="rounded-xl bg-white/70 px-2 py-2">
+                        <p class="text-[10px] uppercase tracking-widest text-slate-400">Tanpa Ukuran</p>
+                        <p class="text-sm font-medium text-slate-800" data-sm="tanpa">{{ $sublimeMonitoring['tanpa_dimensi'] }}</p>
+                    </div>
+                </div>
+                <div class="mt-3 space-y-1 text-[11px] text-slate-600" data-sm="rincian">
+                    @foreach(($sublimeMonitoring['kertas'] ?? []) as $k)
+                        <p><strong>{{ $k['nama_bahan'] }}</strong>: {{ number_format((float) $k['qty'], 4, ',', '.') }} {{ $k['satuan_stok'] }} ({{ number_format((float) $sublimeMonitoring['luas_m2'], 2, ',', '.') }} m&sup2; &divide; {{ number_format((float) $k['konversi'], 0, ',', '.') }})</p>
+                    @endforeach
+                    @foreach(($sublimeMonitoring['tinta'] ?? []) as $t)
+                        <p><strong>{{ $t['nama_bahan'] }}</strong>: {{ number_format((float) $t['qty'], 4, ',', '.') }} {{ $t['satuan_stok'] }} (&asymp; {{ number_format((float) $t['ml'], 2, ',', '.') }} ml)</p>
+                    @endforeach
+                </div>
+                <div class="mt-3 flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="isiDariMonitoringSublime()" class="px-3 py-2 rounded-lg bg-indigo-600 text-white text-[11px] font-medium">
+                        <i class="fas fa-download mr-1"></i> Isi dari Monitoring
+                    </button>
+                    <button type="button" onclick="segarkanMonitoringSublime()" class="px-3 py-2 rounded-lg bg-white border border-slate-200 text-slate-600 text-[11px] font-medium">
+                        <i class="fas fa-rotate mr-1"></i> Segarkan
+                    </button>
+                    <span class="text-[10px] text-slate-500" data-sm="banding">
+                        @if(($sublimeMonitoring['cocok_nama'] ?? false) && ($sublimeMonitoring['semua']['job'] ?? 0) > 0)
+                            Seluruh mesin periode ini: {{ number_format((float) $sublimeMonitoring['semua']['luas_m2'], 2, ',', '.') }} m&sup2; / {{ $sublimeMonitoring['semua']['job'] }} job
+                        @else
+                            Nama konsumen/tim tidak ditemukan di nama berkas cetak &mdash; angka mesin hanya pembanding, isi manual bila perlu.
+                        @endif
+                    </span>
+                </div>
+            </div>
+            <script type="application/json" id="sublime-monitoring-data">@json($sublimeMonitoring)</script>
+            <script type="application/json" id="sublime-bahan-data">@json($bahanSublime->map(fn ($b) => ['id_bahan' => (int) $b->id_bahan, 'satuan' => (string) $b->satuan_stok])->values())</script>
+        @endif
         @if($sublimeUsage->isNotEmpty())
             <div class="overflow-x-auto mb-5">
                 <table class="w-full text-xs">
@@ -427,8 +513,9 @@
             </p>
             <form action="{{ route('jersey.orders.sublime-usage', $order->id) }}" method="POST" class="grid grid-cols-1 md:grid-cols-4 gap-3">
                 @csrf
+                <input type="hidden" name="sumber" id="input_sublime_sumber" value="produksi">
                 <x-form.group label="Bahan">
-                    <select name="id_bahan" required class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                    <select name="id_bahan" id="id_sublime_bahan" required class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                         <option value="">Pilih bahan sublime...</option>
                         @foreach($bahanSublime as $b)
                             <option value="{{ $b->id_bahan }}">{{ $b->nama_bahan }} ({{ $b->satuan_stok }}@if($b->satuan_stok === 'roll' && (float) $b->nilai_konversi > 0), 1 roll = {{ number_format((float) $b->nilai_konversi, 0, ',', '.') }} m&sup2;@endif, stok {{ number_format((float) $b->stok, 2, ',', '.') }})</option>
@@ -442,10 +529,10 @@
                     <input type="number" name="lebar_m" min="0" step="0.001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                 </x-form.group>
                 <x-form.group label="Luas (m&sup2;)">
-                    <input type="number" name="luas_m2" min="0" step="0.0001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                    <input type="number" name="luas_m2" id="input_sublime_luas" min="0" step="0.0001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                 </x-form.group>
                 <x-form.group label="Qty stok (roll/liter)">
-                    <input type="number" name="qty" min="0" step="0.0001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                    <input type="number" name="qty" id="input_sublime_qty" min="0" step="0.0001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                 </x-form.group>
                 <x-form.group label="Estimasi luas (m&sup2;)">
                     <input type="number" name="luas_estimasi_m2" min="0" step="0.0001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
@@ -458,10 +545,142 @@
                 </div>
                 <div class="md:col-span-4">
                     <x-form.group label="Catatan (opsional)">
-                        <input type="text" name="catatan" maxlength="500" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+                        <input type="text" name="catatan" id="input_sublime_catatan" maxlength="500" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                     </x-form.group>
                 </div>
             </form>
+        @endif
+
+        @if($sublimeMonitoring && ($sublimeMonitoring['tersedia'] ?? false))
+            <script>
+                // Panel "Pemakaian Sublime" mengambil data Monitoring Cetak
+                // mesin Sublime: job selesai + luas dari nama berkas + tinta
+                // dari pemakaian_tinta. Angka hanya usulan; tombol "Isi dari
+                // Monitoring" menyalin ke form setelah operator setuju.
+                window.__sublimeMonitoring = JSON.parse(document.getElementById('sublime-monitoring-data').textContent);
+                window.__sublimeBahan = JSON.parse(document.getElementById('sublime-bahan-data').textContent);
+
+                function angkaM2(n) {
+                    return (Number(n) || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m²';
+                }
+
+                function renderSublimeMonitoring(d) {
+                    window.__sublimeMonitoring = d;
+                    const el = document.getElementById('sublime-monitoring');
+                    if (!el) return;
+                    const set = (k, v) => { const n = el.querySelector('[data-sm="' + k + '"]'); if (n) n.textContent = v; };
+                    set('mesin', (d.mesin && d.mesin.nama) ? d.mesin.nama : '-');
+                    set('job', d.job);
+                    set('luas', angkaM2(d.luas_m2));
+                    set('tanpa', d.tanpa_dimensi);
+                    set('label', d.cocok_nama ? 'Job atas nama order ini' : 'Seluruh mesin (nama tidak cocok)');
+
+                    const rincian = el.querySelector('[data-sm="rincian"]');
+                    if (rincian) {
+                        rincian.innerHTML = '';
+                        (d.kertas || []).forEach(function (k) {
+                            const p = document.createElement('p');
+                            p.innerHTML = '<strong></strong>: ' + (Number(k.qty) || 0).toLocaleString('id-ID', { maximumFractionDigits: 4 }) + ' ' + k.satuan_stok;
+                            p.querySelector('strong').textContent = k.nama_bahan;
+                            rincian.appendChild(p);
+                        });
+                        (d.tinta || []).forEach(function (t) {
+                            const p = document.createElement('p');
+                            p.innerHTML = '<strong></strong>: ' + (Number(t.qty) || 0).toLocaleString('id-ID', { maximumFractionDigits: 4 }) + ' ' + t.satuan_stok + ' (≈ ' + (Number(t.ml) || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + ' ml)';
+                            p.querySelector('strong').textContent = t.nama_bahan;
+                            rincian.appendChild(p);
+                        });
+                    }
+
+                    const banding = el.querySelector('[data-sm="banding"]');
+                    if (banding) {
+                        banding.textContent = (d.cocok_nama && d.semua && d.semua.job > 0)
+                            ? 'Seluruh mesin periode ini: ' + angkaM2(d.semua.luas_m2) + ' / ' + d.semua.job + ' job'
+                            : 'Nama konsumen/tim tidak ditemukan di nama berkas cetak — angka mesin hanya pembanding, isi manual bila perlu.';
+                    }
+                }
+
+                async function segarkanMonitoringSublime() {
+                    const el = document.getElementById('sublime-monitoring');
+                    if (!el) return;
+                    try {
+                        const res = await fetch(el.dataset.url, { headers: { 'Accept': 'application/json' } });
+                        if (!res.ok) return;
+                        renderSublimeMonitoring(await res.json());
+                    } catch (e) { /* abaikan: data lama tetap tampil */ }
+                }
+
+                function isiDariMonitoringSublime() {
+                    const d = window.__sublimeMonitoring;
+                    const sel = document.getElementById('id_sublime_bahan');
+                    if (!d || !sel || !sel.value) {
+                        Swal.fire('Pilih bahan dulu', 'Pilih SUBLIME PAPER / TINTA SUBLIME pada form di bawah, lalu tekan Isi dari Monitoring.', 'info');
+                        return;
+                    }
+                    const idBahan = parseInt(sel.value, 10);
+                    const bahan = (window.__sublimeBahan || []).find(function (b) { return b.id_bahan === idBahan; });
+                    const kertas = (d.kertas || []).find(function (k) { return k.id_bahan === idBahan; });
+                    const tinta = (d.tinta || []).find(function (t) { return t.id_bahan === idBahan; });
+
+                    if (!kertas && !tinta) {
+                        Swal.fire('Bukan bahan Sublime', 'Data monitoring hanya menghitung SUBLIME PAPER dan tinta mesin Sublime.', 'info');
+                        return;
+                    }
+
+                    const luas = Number(d.luas_m2) || 0;
+                    if (luas <= 0) {
+                        Swal.fire('Belum ada ukuran terbaca', 'Tidak ada job selesai dengan ukuran di nama berkas untuk order ini. Isi manual, atau rapikan nama berkas cetak (mis. "Tim A 150 x 90").', 'warning');
+                        return;
+                    }
+
+                    const nilai = kertas ? (Number(kertas.qty) || 0) : (Number(tinta.qty) || 0);
+                    const label = (bahan && bahan.satuan) === 'roll'
+                        ? angkaM2(luas) + ' → ' + nilai.toLocaleString('id-ID', { maximumFractionDigits: 4 }) + ' roll'
+                        : '≈ ' + nilai.toLocaleString('id-ID', { maximumFractionDigits: 4 }) + ' liter dari ' + angkaM2(luas);
+
+                    const isi = function () {
+                        if (kertas) {
+                            const inputLuas = document.getElementById('input_sublime_luas');
+                            if (inputLuas) inputLuas.value = luas.toFixed(4);
+                            const qty = document.getElementById('input_sublime_qty');
+                            if (qty) qty.value = '';
+                        } else {
+                            const qty = document.getElementById('input_sublime_qty');
+                            if (qty) qty.value = nilai.toFixed(4);
+                            const inputLuas = document.getElementById('input_sublime_luas');
+                            if (inputLuas) inputLuas.value = '';
+                        }
+                        const sumber = document.getElementById('input_sublime_sumber');
+                        if (sumber) sumber.value = 'monitoring-cetak';
+                        const catatan = document.getElementById('input_sublime_catatan');
+                        if (catatan) {
+                            catatan.value = 'Monitoring Cetak ' + ((d.mesin && d.mesin.nama) || '') + ': ' + d.job + ' job, ' + angkaM2(luas);
+                        }
+                    };
+
+                    Swal.fire({
+                        title: 'Isi dari Monitoring Cetak?',
+                        html: '<div style="font-size:12.5px;text-align:left">' +
+                            '<p>Bahan: <b>' + (bahan ? sel.options[sel.selectedIndex].text.split(' (')[0] : '-') + '</b></p>' +
+                            '<p>Perkiraan pemakaian: <b>' + label + '</b></p>' +
+                            (d.cocok_nama
+                                ? '<p style="color:#64748b">Sumber: Monitoring Cetak ' + ((d.mesin && d.mesin.nama) || '') + ', ' + d.job + ' job selesai. Pastikan job tersebut memang untuk order ini.</p>'
+                                : '<p style="color:#b45309"><b>Perhatian:</b> nama konsumen/tim tidak ditemukan pada nama berkas cetak. Angka di atas adalah TOTAL SELURUH MESIN pada periode ini, bukan khusus order ini - periksa dulu sebelum mengisi.</p>') +
+                            '</div>',
+                        icon: 'question',
+                        showCancelButton: true,
+                        confirmButtonText: 'Ya, isi form',
+                        cancelButtonText: 'Batal',
+                    }).then(function (r) { if (r.isConfirmed) isi(); });
+                }
+
+                // Real-time: segarkan tiap 15 detik selama tab terlihat.
+                document.addEventListener('DOMContentLoaded', function () {
+                    setInterval(function () {
+                        if (document.visibilityState === 'visible') segarkanMonitoringSublime();
+                    }, 15000);
+                });
+            </script>
         @endif
     </x-card>
     @endif

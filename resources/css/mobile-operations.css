@@ -108,7 +108,7 @@
 }
 
 /* ==========================================================================
-   DARK MODE � kartu operasional mengikuti token gelap (bukan tetap putih
+   DARK MODE — kartu operasional mengikuti token gelap (bukan tetap putih
    karena fallback --brand-surface-primary yang tidak di-override html.dark).
    Perbaikan P1 review visual: teks pucat di kartu.
    ========================================================================== */

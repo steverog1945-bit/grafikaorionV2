@@ -103,6 +103,9 @@ class MonitoringCetakController extends Controller
             'agents_online' => $states->where('agent_online', true)->count(),
             'agents_total' => $states->whereNotNull('agent_id')->count(),
             'sedang_cetak_agent' => $states->where('state', 'printing')->count(),
+            // Pemakaian Sublime dari event mesin hari ini - dipakai panel order
+            // jersey dan kartu ringkas di halaman ini.
+            'sublime' => app(\App\Services\SublimeMonitoringService::class)->ringkasan(now()->startOfDay(), now()),
             'now' => now()->toIso8601String(),
         ];
     }

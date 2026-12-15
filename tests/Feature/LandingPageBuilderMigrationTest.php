@@ -11,6 +11,12 @@ class LandingPageBuilderMigrationTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** Nama schema aktif (dulu hardcode 'percetakan_erp_testing' sehingga gagal di DB uji lain). */
+    private function skema(): string
+    {
+        return DB::connection()->getDatabaseName();
+    }
+
     /** @test */
     public function landing_pages_table_exists()
     {
@@ -75,10 +81,10 @@ class LandingPageBuilderMigrationTest extends TestCase
         $fks = DB::select("
             SELECT REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME
             FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
-            WHERE TABLE_SCHEMA = 'percetakan_erp_testing'
+            WHERE TABLE_SCHEMA = ?
             AND TABLE_NAME LIKE 'landing%'
             AND REFERENCED_TABLE_NAME = 'users'
-        ");
+        ", [$this->skema()]);
         $this->assertNotEmpty($fks);
         foreach ($fks as $fk) {
             $this->assertEquals('id_user', $fk->REFERENCED_COLUMN_NAME);
@@ -94,10 +100,10 @@ class LandingPageBuilderMigrationTest extends TestCase
             JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE kcu
                 ON rc.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
                 AND rc.CONSTRAINT_SCHEMA = kcu.TABLE_SCHEMA
-            WHERE rc.CONSTRAINT_SCHEMA = 'percetakan_erp_testing'
+            WHERE rc.CONSTRAINT_SCHEMA = ?
             AND kcu.TABLE_NAME IN ('landing_page_drafts', 'landing_page_revisions', 'landing_page_media')
             AND kcu.REFERENCED_TABLE_NAME = 'landing_pages'
-        ");
+        ", [$this->skema()]);
         $this->assertNotEmpty($fks);
         foreach ($fks as $fk) {
             $this->assertEquals('CASCADE', $fk->DELETE_RULE);
@@ -110,9 +116,9 @@ class LandingPageBuilderMigrationTest extends TestCase
         $fks = DB::select("
             SELECT DELETE_RULE
             FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS
-            WHERE CONSTRAINT_SCHEMA = 'percetakan_erp_testing'
+            WHERE CONSTRAINT_SCHEMA = ?
             AND CONSTRAINT_NAME = 'landing_pages_published_revision_id_foreign'
-        ");
+        ", [$this->skema()]);
         $this->assertNotEmpty($fks);
         $this->assertEquals('SET NULL', $fks[0]->DELETE_RULE);
     }

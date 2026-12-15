@@ -1,0 +1,240 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\JerseyOrder;
+use App\Models\Role;
+use App\Models\User;
+use App\Services\SublimeMonitoringService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/**
+ * Pemakaian Sublime dari Monitoring Cetak.
+ *
+ * Angka diambil dari event "completed" mesin Sublime, luas dihitung dari
+ * ukuran yang tertulis di nama berkas cetak, lalu tinta (ml/m2) dan kertas
+ * (m2/roll) diturunkan dari master. Semua nilai bersifat usulan untuk
+ * operator - tidak ada pemotongan stok otomatis dari sini.
+ */
+class SublimeMonitoringTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private int $idMesinErp;
+
+    private int $idMonitoringMesin;
+
+    private int $idPaper;
+
+    private int $idTinta;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Carbon::setTestNow(Carbon::parse('2026-12-15 10:00:00'));
+
+        $this->idMesinErp = DB::table('mesin')->insertGetId([
+            'nama_mesin' => 'ESPON F7270', 'tipe_mesin' => 'Sublime',
+        ]);
+        $kat = DB::table('kategori')->insertGetId(['nama_kategori' => 'Sublime']);
+
+        $this->idPaper = DB::table('bahan_baku')->insertGetId([
+            'kode_bahan' => 'SUBLIME-PAPER', 'nama_bahan' => 'SUBLIME PAPER', 'id_mesin' => $this->idMesinErp,
+            'id_kategori' => $kat, 'stok' => 100, 'harga_rata_rata' => 500,
+            'nilai_konversi' => 160, 'satuan_stok' => 'roll', 'status' => 'aktif',
+        ]);
+        $this->idTinta = DB::table('bahan_baku')->insertGetId([
+            'kode_bahan' => 'TNT-SUBLIME', 'nama_bahan' => 'TINTA SUBLIME (CMYK)', 'id_mesin' => $this->idMesinErp,
+            'id_kategori' => $kat, 'stok' => 10, 'harga_rata_rata' => 20000,
+            'nilai_konversi' => 1000, 'satuan_stok' => 'liter', 'status' => 'aktif',
+        ]);
+
+        DB::table('pemakaian_tinta')->insert([
+            'id_mesin' => $this->idMesinErp, 'id_bahan' => $this->idTinta, 'dasar' => 'm2',
+            'pemakaian' => 2.25, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->idMonitoringMesin = DB::table('monitoring_mesins')->insertGetId([
+            'id_mesin' => $this->idMesinErp, 'nama_mesin' => 'ESPON F7270', 'tipe_mesin' => 'Sublime',
+            'software' => 'other', 'aktif' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    private function event(string $docName, string $event = 'completed', string $jam = '09:30:00'): void
+    {
+        DB::table('monitoring_events')->insert([
+            'monitoring_mesin_id' => $this->idMonitoringMesin,
+            'event' => $event,
+            'doc_name' => $docName,
+            'created_at' => '2026-12-15 ' . $jam,
+        ]);
+    }
+
+    public function test_luas_dibaca_dari_ukuran_di_nama_berkas(): void
+    {
+        $s = app(SublimeMonitoringService::class);
+
+        // cm tanpa satuan eksplisit (kebiasaan operator: 150 x 90 = cm).
+        $this->assertEqualsWithDelta(1.35, $s->luasDariNama('madura koveksi 150 x 90 paper sublime.pdf'), 0.0001);
+        // mm: angka besar.
+        $this->assertEqualsWithDelta(2.98, $s->luasDariNama('badur sample 1490 x 2000.pdf'), 0.0001);
+        // satuan eksplisit.
+        $this->assertEqualsWithDelta(6.0, $s->luasDariNama('spanduk 200x300 cm.pdf'), 0.0001);
+        $this->assertEqualsWithDelta(0.96, $s->luasDariNama('kaos 1,2 x 0,8 m.pdf'), 0.0001);
+        $this->assertEqualsWithDelta(1.35, $s->luasDariNama('Tim A 1500 x 900mm.pdf'), 0.0001);
+
+        // Tidak ada ukuran / ukuran tidak masuk akal -> null (tidak menebak).
+        $this->assertNull($s->luasDariNama('tanpa ukuran.pdf'));
+        $this->assertNull($s->luasDariNama('Job 12 x 3 versi 2.pdf'));
+        $this->assertNull($s->luasDariNama(''));
+        $this->assertNull($s->luasDariNama(null));
+    }
+
+    public function test_ringkasan_menghitung_job_luas_kertas_dan_tinta(): void
+    {
+        $this->event('Tim Garuda 150 x 90 paper sublime.pdf');
+        $this->event('1490 x 2000.pdf');
+        $this->event('tanpa ukuran.pdf');
+        // Event selain completed diabaikan.
+        $this->event('abaikan 100 x 100.pdf', 'started');
+
+        $r = app(SublimeMonitoringService::class)->ringkasan(
+            Carbon::parse('2026-12-15 00:00:00'),
+            Carbon::parse('2026-12-15 23:59:59')
+        );
+
+        $this->assertTrue($r['tersedia']);
+        $this->assertSame('ESPON F7270', $r['mesin']['nama']);
+        $this->assertSame(3, $r['job']);
+        $this->assertSame(2, $r['job_terhitung']);
+        $this->assertSame(1, $r['tanpa_dimensi']);
+        $this->assertEqualsWithDelta(4.33, $r['luas_m2'], 0.001); // 1,35 + 2,98
+
+        // Kertas: 4,33 m2 / 160 m2 per roll.
+        $this->assertCount(1, $r['kertas']);
+        $this->assertSame($this->idPaper, $r['kertas'][0]['id_bahan']);
+        $this->assertEqualsWithDelta(0.0271, $r['kertas'][0]['qty'], 0.0001);
+
+        // Tinta: 4,33 m2 x 2,25 ml/m2 = 9,7425 ml = 0,0097425 liter.
+        $this->assertCount(1, $r['tinta']);
+        $this->assertSame($this->idTinta, $r['tinta'][0]['id_bahan']);
+        $this->assertEqualsWithDelta(9.7425, $r['tinta'][0]['ml'], 0.001);
+        $this->assertEqualsWithDelta(0.0097, $r['tinta'][0]['qty'], 0.0001);
+    }
+
+    public function test_ringkasan_kosong_bila_periode_tidak_punya_job(): void
+    {
+        $this->event('Tim Garuda 150 x 90.pdf', 'completed', '08:00:00');
+
+        $r = app(SublimeMonitoringService::class)->ringkasan(
+            Carbon::parse('2026-12-15 09:00:00'),
+            Carbon::parse('2026-12-15 10:00:00')
+        );
+
+        $this->assertSame(0, $r['job']);
+        $this->assertEqualsWithDelta(0, $r['luas_m2'], 0.0001);
+        $this->assertSame([], $r['kertas']);
+        $this->assertSame([], $r['tinta']);
+    }
+
+    public function test_untuk_order_menyaring_job_atas_nama_konsumen_dan_mengirim_pembanding(): void
+    {
+        $this->event('Tim Garuda 150 x 90.pdf');
+        $this->event('Tim Lain 200 x 100.pdf');
+
+        $idOrder = DB::table('jersey_orders')->insertGetId([
+            'order_number' => 'JRS-MON-1', 'order_date' => now()->toDateString(),
+            'customer_name' => 'Tim Garuda', 'team_name' => 'Garuda FC',
+            'status' => 'proses', 'total' => 0, 'total_terjurnal' => 0,
+            'created_at' => '2026-12-15 08:00:00', 'updated_at' => '2026-12-15 08:00:00',
+        ]);
+
+        $r = app(SublimeMonitoringService::class)->untukOrder(JerseyOrder::findOrFail($idOrder));
+
+        $this->assertTrue($r['cocok_nama']);
+        $this->assertSame(1, $r['job']);
+        $this->assertEqualsWithDelta(1.35, $r['luas_m2'], 0.001);
+        $this->assertSame(2, $r['semua']['job']);
+        $this->assertEqualsWithDelta(3.35, $r['semua']['luas_m2'], 0.001);
+    }
+
+    public function test_untuk_order_tanpa_kecocokan_nama_tetap_mengirim_total_mesin(): void
+    {
+        $this->event('Tim Lain 200 x 100.pdf');
+
+        $idOrder = DB::table('jersey_orders')->insertGetId([
+            'order_number' => 'JRS-MON-2', 'order_date' => now()->toDateString(),
+            'customer_name' => 'Tim Tanpa Berkas',
+            'status' => 'baru', 'total' => 0, 'total_terjurnal' => 0,
+            'created_at' => '2026-12-15 08:00:00', 'updated_at' => '2026-12-15 08:00:00',
+        ]);
+
+        $r = app(SublimeMonitoringService::class)->untukOrder(JerseyOrder::findOrFail($idOrder));
+
+        $this->assertFalse($r['cocok_nama']);
+        // Nama tidak cocok -> yang ditampilkan total mesin (bukan nol), tetap
+        // ditandai bukan alokasi order ini.
+        $this->assertSame(1, $r['job']);
+        $this->assertEqualsWithDelta(2.0, $r['luas_m2'], 0.001);
+        $this->assertSame(1, $r['semua']['job']);
+        $this->assertEqualsWithDelta(2.0, $r['semua']['luas_m2'], 0.001);
+    }
+
+    public function test_endpoint_monitoring_order_mengembalikan_json_segar(): void
+    {
+        $this->event('Tim Garuda 150 x 90.pdf');
+
+        $admin = User::factory()->create([
+            'id_role' => Role::factory()->create(['nama_role' => 'Administrator'])->id_role,
+        ]);
+
+        $idOrder = DB::table('jersey_orders')->insertGetId([
+            'order_number' => 'JRS-MON-3', 'order_date' => now()->toDateString(),
+            'customer_name' => 'Tim Garuda',
+            'status' => 'baru', 'total' => 0, 'total_terjurnal' => 0,
+            'created_at' => '2026-12-15 08:00:00', 'updated_at' => '2026-12-15 08:00:00',
+        ]);
+
+        $res = $this->actingAs($admin)
+            ->getJson(route('jersey.orders.sublime-monitoring', $idOrder))
+            ->assertOk()
+            ->assertJsonPath('mesin.nama', 'ESPON F7270')
+            ->assertJsonPath('job', 1);
+
+        $this->assertStringContainsString('no-store', (string) $res->headers->get('Cache-Control'));
+    }
+
+    public function test_halaman_detail_menampilkan_panel_monitoring_sublime(): void
+    {
+        $this->event('Tim Garuda 150 x 90.pdf');
+
+        $admin = User::factory()->create([
+            'id_role' => Role::factory()->create(['nama_role' => 'Administrator'])->id_role,
+        ]);
+
+        $idOrder = DB::table('jersey_orders')->insertGetId([
+            'order_number' => 'JRS-MON-4', 'order_date' => now()->toDateString(),
+            'customer_name' => 'Tim Garuda',
+            'status' => 'baru', 'total' => 0, 'total_terjurnal' => 0,
+            'created_at' => '2026-12-15 08:00:00', 'updated_at' => '2026-12-15 08:00:00',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('jersey.orders.show', $idOrder))
+            ->assertOk()
+            ->assertSee('Monitoring Cetak')
+            ->assertSee('Job atas nama order ini')
+            ->assertSee('Isi dari Monitoring')
+            ->assertSee(route('jersey.orders.sublime-monitoring', $idOrder), false);
+    }
+}

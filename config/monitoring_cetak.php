@@ -20,4 +20,9 @@ return [
     // Event cetak lebih lama dari ini dihapus terjadwal (monitoring-cetak:bersihkan). Tanpa retensi,
     // tabel monitoring_events tumbuh tanpa batas (event per halaman/progres dari tiap mesin).
     'retensi_hari' => (int) env('MONITORING_CETAK_RETENSI_HARI', 90),
+
+    // Mesin yang dipakai mencetak Sublime Paper (id tabel monitoring_mesins).
+    // Kosong = dideteksi otomatis dari nama mesin (F7270/SUBLIME) atau mesin
+    // ERP bertipe Sublime. Dipakai panel pemakaian Sublime di order jersey.
+    'sublime_mesin_id' => env('MONITORING_CETAK_SUBLIME_MESIN_ID'),
 ];

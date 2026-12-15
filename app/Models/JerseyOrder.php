@@ -32,6 +32,7 @@ class JerseyOrder extends Model
         'discount',
         'discount_per_tier',
         'additional_charge',
+        'biaya_desain',
         'deposit',
         'status_pembayaran',
         'catatan_referensi_transaksi',
@@ -45,6 +46,7 @@ class JerseyOrder extends Model
         'discount' => 'decimal:2',
         'discount_per_tier' => 'decimal:2',
         'additional_charge' => 'decimal:2',
+        'biaya_desain' => 'decimal:2',
         'deposit' => 'decimal:2',
         'file_siap_cetak' => 'boolean',
     ];
@@ -114,7 +116,7 @@ class JerseyOrder extends Model
             $this->refresh();
 
             $subtotalLines = (float) $this->lines()->sum('subtotal');
-            $total = round(max(0, $subtotalLines - (float) $this->discount + (float) $this->additional_charge), 2);
+            $total = round(max(0, $subtotalLines - (float) $this->discount + (float) $this->additional_charge + (float) $this->biaya_desain), 2);
 
             // Diskon, kurangi barang, atau hapus barang tidak boleh membuat total di bawah uang yang sudah diterima:
             // piutang jadi minus, kelebihan bayar tidak terlihat (status tetap Lunas), dan tidak ada jalur pengembalian.

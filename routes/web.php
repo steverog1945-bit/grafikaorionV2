@@ -1075,6 +1075,10 @@ Route::match(['post', 'patch'], '/pembelian-bahan/pelunasan/{id}', [PembelianBah
         // Additive: pemakaian Sublime Paper + Tinta Sublime per order.
         Route::post('/{order}/sublime-usage', [\App\Http\Controllers\Jersey\JerseyOrderController::class, 'storeSublimeUsage'])->name('orders.sublime-usage');
 Route::put('/{order}/sublime-usage/{usage}', [\App\Http\Controllers\Jersey\JerseyOrderController::class, 'updateSublimeUsage'])->whereNumber('usage')->name('orders.sublime-usage.update');
+        // Data Monitoring Cetak (mesin Sublime) sebagai usulan pemakaian -
+        // dipolling panel pemakaian Sublime di halaman detail order.
+        Route::get('/{order}/sublime-monitoring', [\App\Http\Controllers\Jersey\JerseyOrderController::class, 'sublimeMonitoring'])
+            ->middleware('throttle:polling')->name('orders.sublime-monitoring');
         Route::get('/{order}/print/{format?}', [\App\Http\Controllers\Jersey\JerseyOrderController::class, 'print'])->name('orders.print');
         Route::get('/{order}/spk', [\App\Http\Controllers\Jersey\JerseyOrderController::class, 'printSpkSemua'])->name('orders.spk-semua');
         Route::get('/{order}/lines/{line}/spk', [\App\Http\Controllers\Jersey\JerseyOrderController::class, 'printLine'])->name('orders.lines.spk');

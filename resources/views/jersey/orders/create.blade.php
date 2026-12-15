@@ -133,9 +133,33 @@
                                 if (siap) siap.className = 'py-2.5 rounded-lg text-xs font-medium uppercase tracking-widest transition-all ' + (val ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-500');
                                 const wrap = document.getElementById('wrapper_desainer_jersey');
                                 if (wrap) wrap.style.display = val ? 'none' : '';
+                                updateBiayaDesain();
+                            }
+                            // Biaya desain hanya bisa diisi saat PERLU DESAIN dan
+                            // desainer sudah dipilih (guard tampilan; server tetap
+                            // menolak lewat validasiBiayaDesain()).
+                            function updateBiayaDesain() {
+                                const status = document.getElementById('file_siap_cetak');
+                                const ds = document.getElementById('input_desainer_jersey');
+                                const wrap = document.getElementById('wrapper-biaya-desain');
+                                const input = document.getElementById('input_biaya_desain');
+                                const boleh = !!status && status.value === '0' && !!ds && ds.value !== '';
+                                if (wrap) wrap.style.display = boleh ? '' : 'none';
+                                if (input) {
+                                    input.disabled = !boleh;
+                                    if (!boleh) input.value = '0';
+                                }
                             }
                             function toggleDesainerSiapCetak() { var _f = document.getElementById('file_siap_cetak'); setSiapCetak((_f ? _f.value : null) === '1'); }
-                            document.addEventListener('DOMContentLoaded', toggleDesainerSiapCetak);
+                            document.addEventListener('DOMContentLoaded', function () {
+                                toggleDesainerSiapCetak();
+                                var ds = document.getElementById('input_desainer_jersey');
+                                if (ds) ds.addEventListener('change', function () {
+                                    updateBiayaDesain();
+                                    if (typeof jadwalkanPreviewHarga === 'function') jadwalkanPreviewHarga();
+                                });
+                                updateBiayaDesain();
+                            });
                         </script>
                     </div>
                 </x-card>
@@ -173,6 +197,15 @@
                         <x-form.group label="Biaya Tambahan (Rp)">
                             <x-form.input type="text" inputmode="numeric" name="additional_charge" value="{{ old('additional_charge', 0) }}" class="format-ribuan" />
                         </x-form.group>
+                        {{-- Biaya desain DIPISAH dari biaya tambahan: hanya untuk
+                             order berstatus Perlu desain dan sudah ada desainer.
+                             Penjaganya juga ada di server (validasiBiayaDesain). --}}
+                        <div id="wrapper-biaya-desain">
+                            <x-form.group label="Biaya Desain (Rp)">
+                                <x-form.input type="text" inputmode="numeric" name="biaya_desain" id="input_biaya_desain" value="{{ old('biaya_desain', 0) }}" class="format-ribuan" />
+                                <p class="text-[11px] text-slate-400 mt-1">Jasa desain untuk Operator Desain yang dipilih. Hanya muncul saat status Perlu desain dan desainer sudah dipilih.</p>
+                            </x-form.group>
+                        </div>
                         @endbolehHarga
                         <x-form.group label="Deposit / DP (Rp)">
                             <x-form.input type="text" inputmode="numeric" name="deposit" value="{{ old('deposit', 0) }}" class="format-ribuan" />
@@ -685,7 +718,7 @@
     }
 
     document.getElementById('jersey-order-form').addEventListener('input', (e) => {
-        if (e.target.closest('.jersey-line-card') || e.target.name === 'discount' || e.target.name === 'discount_per_tier' || e.target.name === 'additional_charge') {
+        if (e.target.closest('.jersey-line-card') || e.target.name === 'discount' || e.target.name === 'discount_per_tier' || e.target.name === 'additional_charge' || e.target.name === 'biaya_desain') {
             jadwalkanPreviewHarga();
         }
     });

@@ -101,6 +101,50 @@
     @endforelse
 </div>
 
+{{-- PEMAKAIAN SUBLIME (dari event mesin, real-time) --}}
+@if(($sublime['tersedia'] ?? false))
+<div class="rounded-xl border border-indigo-200 bg-indigo-50/60 p-4 mb-6" id="sublime-card">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold text-slate-800"><i class="fas fa-layer-group text-indigo-500 mr-1"></i> Pemakaian Sublime Hari Ini</h2>
+        <p class="text-[11px] text-slate-500">dari event <code class="bg-white border border-slate-200 rounded px-1">completed</code> mesin {{ $sublime['mesin']['nama'] ?? '-' }} &middot; luas dibaca dari ukuran di nama berkas</p>
+    </div>
+    <div class="grid gap-3 sm:grid-cols-4 mt-3 text-center">
+        <div class="rounded-xl bg-white px-3 py-2">
+            <p class="text-[10px] uppercase tracking-widest text-slate-400">Job Selesai</p>
+            <p class="text-lg font-semibold text-slate-900 tabular-nums" data-sb="job">{{ $sublime['job'] }}</p>
+        </div>
+        <div class="rounded-xl bg-white px-3 py-2">
+            <p class="text-[10px] uppercase tracking-widest text-slate-400">Luas Tercetak</p>
+            <p class="text-lg font-semibold text-slate-900 tabular-nums" data-sb="luas">{{ number_format((float) $sublime['luas_m2'], 2, ',', '.') }} m&sup2;</p>
+        </div>
+        <div class="rounded-xl bg-white px-3 py-2">
+            <p class="text-[10px] uppercase tracking-widest text-slate-400">Sublime Paper</p>
+            <p class="text-sm font-semibold text-slate-800 tabular-nums" data-sb="kertas">
+                @forelse(($sublime['kertas'] ?? []) as $k)
+                    {{ number_format((float) $k['qty'], 4, ',', '.') }} {{ $k['satuan_stok'] }}@if(! $loop->last), @endif
+                @empty
+                    -
+                @endforelse
+            </p>
+        </div>
+        <div class="rounded-xl bg-white px-3 py-2">
+            <p class="text-[10px] uppercase tracking-widest text-slate-400">Tinta Sublime</p>
+            <p class="text-sm font-semibold text-slate-800 tabular-nums" data-sb="tinta">
+                @php $totalMl = collect($sublime['tinta'] ?? [])->sum('ml'); @endphp
+                {{ number_format((float) $totalMl, 2, ',', '.') }} ml
+            </p>
+        </div>
+    </div>
+    <p class="mt-2 text-[11px] text-slate-500" data-sb="catatan">
+        @if(($sublime['tanpa_dimensi'] ?? 0) > 0)
+            {{ $sublime['tanpa_dimensi'] }} job tanpa ukuran terbaca di nama berkas (tidak dihitung ke luas).
+        @else
+            Semua job selesai punya ukuran terbaca.
+        @endif
+    </p>
+</div>
+@endif
+
 {{-- ANTREAN --}}
 <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
     <h2 class="text-sm font-semibold text-slate-800">Antrean Hari Ini</h2>
@@ -227,6 +271,24 @@
         setTimeout(() => el.remove(), 6000);
     }
 
+    // Kartu pemakaian Sublime: angka dari payload status yang sama (4 dtk).
+    function renderSublime(s) {
+        const card = document.getElementById('sublime-card');
+        if (!card || !s) return;
+        const set = (k, v) => { const n = card.querySelector('[data-sb="' + k + '"]'); if (n) n.textContent = v; };
+        const nf = (n, d) => (Number(n) || 0).toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d });
+        set('job', s.job ?? 0);
+        set('luas', nf(s.luas_m2, 2) + ' m²');
+        set('kertas', (s.kertas || []).length
+            ? s.kertas.map((k) => nf(k.qty, 4) + ' ' + k.satuan_stok).join(', ')
+            : '-');
+        const ml = (s.tinta || []).reduce((a, t) => a + (Number(t.ml) || 0), 0);
+        set('tinta', nf(ml, 2) + ' ml');
+        set('catatan', (s.tanpa_dimensi || 0) > 0
+            ? (s.tanpa_dimensi + ' job tanpa ukuran terbaca di nama berkas (tidak dihitung ke luas).')
+            : 'Semua job selesai punya ukuran terbaca.');
+    }
+
     async function refresh() {
         try {
             const res = await fetch(STATUS_URL, { headers: { Accept: 'application/json' }, cache: 'no-store' });
@@ -241,6 +303,7 @@
 
             document.getElementById('queue-count').textContent = d.queue.length;
             grid.innerHTML = d.machines.map(machineHTML).join('') || '';
+            renderSublime(d.sublime);
 
             const nowPrinting = new Set(d.machines.filter((m) => m.state === 'printing').map((m) => String(m.id)));
             for (const id of prevPrinting) {
