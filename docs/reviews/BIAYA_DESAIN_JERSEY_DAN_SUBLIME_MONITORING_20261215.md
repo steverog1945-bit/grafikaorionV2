@@ -61,9 +61,9 @@ Catatan: karakter "tidak terbaca" pada `/monitoring-cetak` yang dilaporkan bukan
 | Uji | Hasil |
 | --- | --- |
 | `tests/Feature/JerseyBiayaDesainTest.php` (baru, 7 tes) | PASS - total menyertakan biaya desain, ditolak saat siap cetak, ditolak tanpa desainer, update menyimpan & menolak, preview harga, halaman detail |
-| `tests/Feature/SublimeMonitoringTest.php` (baru, 9 tes) | PASS - parser ukuran mm/cm/m/desimal, agregasi job & tinta & kertas, periode kosong, filter nama order + pembanding mesin, JSON endpoint + header no-store, panel di halaman detail, jendela kosong + pembanding 7 hari, label "Belum ada cetak", label satuan tidak dobel-escape |
-| Suite Jersey & Monitoring (15 berkas, 118 tes) | PASS |
-| Full PHPUnit | PASS - 1848 tes / 8191 assertion / 0 gagal / 109 skipped (MySQL 127.0.0.1:3307, DB `percetakan_erp_v2maint_testing`) |
+| `tests/Feature/SublimeMonitoringTest.php` (baru, 10 tes) | PASS - parser ukuran mm/cm/m/desimal, agregasi job & tinta & kertas, periode kosong, filter nama order + pembanding mesin, JSON endpoint + header no-store, panel di halaman detail, jendela kosong + pembanding 7 hari, label "Belum ada cetak", label satuan tidak dobel-escape, kartu monitoring belum ada job hari ini |
+| Suite Jersey & Monitoring (15 berkas, 119 tes) | PASS |
+| Full PHPUnit | PASS - 1851 tes / 8202 assertion / 0 gagal / 109 skipped (MySQL 127.0.0.1:3307, DB `percetakan_erp_v2maint_testing`) |
 | PHPStan (berkas diubah) | `[OK] No errors` |
 | `php artisan view:cache` | Blade terkompilasi tanpa galat |
 | `git diff --check` | bersih |
@@ -80,6 +80,13 @@ Verifikasi di UI nyata (order `JO-20261215-001`, DB lokal V2) memunculkan dua ma
    - `SublimeMonitoringService::untukOrder()` menambahkan `pembanding_7hari` (job/luas/tanpa dimensi 7 hari terakhir) ketika jendela order kosong; panel menampilkan "Belum ada job selesai sejak order diproses. Mesin 7 hari terakhir: X m² / Y job - panel ini menyegarkan sendiri tiap 15 detik." Aturan & pemotongan stok tidak berubah: tetap usulan, operator tetap mengonfirmasi.
 
 Dua tes baru mengunci perilaku ini (jendela kosong + pembanding, label "Belum ada cetak") dan satu assertion memastikan `m&amp;sup2;` tidak pernah muncul lagi (dobel-escape).
+
+3. **Kartu "Pemakaian Sublime Hari Ini" menyesatkan saat hari masih kosong.** Pada hari tanpa job selesai, kartu menampilkan "Semua job selesai punya ukuran terbaca." (himpunan kosong) padahal yang benar adalah belum ada job. Pesan kini tiga keadaan (server-side dan JS `renderSublime`): belum ada job hari ini / N job tanpa ukuran terbaca / semua job punya ukuran terbaca. Tes `test_kartu_monitoring_menandai_belum_ada_job_hari_ini` menguncinya.
+
+Bukti visual nyata (DB lokal V2, commit `64dba614` + perbaikan kartu di atas):
+- `/jersey/49` (order baru): panel "Belum ada cetak", "Belum ada job selesai sejak order diproses. Mesin 7 hari terakhir: 29,80 m² / 43 job …", label form `Luas (m²)` / `Estimasi luas (m²)` tampil benar.
+- `/jersey/48` (selesai, nama berkas tidak menyebut konsumen): label "Seluruh mesin (nama tidak cocok)", 3 job / 8,94 m², rincian SUBLIME PAPER 0,0559 roll dan tinta ≈20,12 ml per warna, tombol "Isi dari Monitoring" dengan peringatan bukan alokasi order.
+- `/monitoring-cetak`: kartu Sublime tampil tanpa karakter rusak (U+FFFD tidak ditemukan di badan halaman).
 
 ## 5. Catatan operasional
 - Sebelum fitur dipakai, jalankan `php artisan migrate --force` pada environment tujuan agar kolom `biaya_desain` ada. Tanpa kolom itu, halaman order jersey akan gagal menyimpan (bukan gagal diam-diam).

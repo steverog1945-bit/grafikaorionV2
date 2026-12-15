@@ -294,4 +294,18 @@ class SublimeMonitoringTest extends TestCase
             ->assertSee('Belum ada cetak')
             ->assertSee('Mesin 7 hari terakhir');
     }
+
+    /** Kartu monitoring saat hari ini belum ada job: jangan klaim "semua terbaca". */
+    public function test_kartu_monitoring_menandai_belum_ada_job_hari_ini(): void
+    {
+        $admin = User::factory()->create([
+            'id_role' => Role::factory()->create(['nama_role' => 'Administrator'])->id_role,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('monitoring-cetak.index'))
+            ->assertOk()
+            ->assertSee('Pemakaian Sublime Hari Ini')
+            ->assertSee('Belum ada job selesai hari ini pada mesin ini');
+    }
 }

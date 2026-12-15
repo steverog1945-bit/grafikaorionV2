@@ -136,7 +136,9 @@
         </div>
     </div>
     <p class="mt-2 text-[11px] text-slate-500" data-sb="catatan">
-        @if(($sublime['tanpa_dimensi'] ?? 0) > 0)
+        @if(($sublime['job'] ?? 0) === 0)
+            Belum ada job selesai hari ini pada mesin ini &mdash; kartu menyegarkan sendiri tiap 4 detik.
+        @elseif(($sublime['tanpa_dimensi'] ?? 0) > 0)
             {{ $sublime['tanpa_dimensi'] }} job tanpa ukuran terbaca di nama berkas (tidak dihitung ke luas).
         @else
             Semua job selesai punya ukuran terbaca.
@@ -284,9 +286,11 @@
             : '-');
         const ml = (s.tinta || []).reduce((a, t) => a + (Number(t.ml) || 0), 0);
         set('tinta', nf(ml, 2) + ' ml');
-        set('catatan', (s.tanpa_dimensi || 0) > 0
-            ? (s.tanpa_dimensi + ' job tanpa ukuran terbaca di nama berkas (tidak dihitung ke luas).')
-            : 'Semua job selesai punya ukuran terbaca.');
+        set('catatan', (Number(s.job) || 0) === 0
+            ? 'Belum ada job selesai hari ini pada mesin ini — kartu menyegarkan sendiri tiap 4 detik.'
+            : (s.tanpa_dimensi || 0) > 0
+                ? (s.tanpa_dimensi + ' job tanpa ukuran terbaca di nama berkas (tidak dihitung ke luas).')
+                : 'Semua job selesai punya ukuran terbaca.');
     }
 
     async function refresh() {
