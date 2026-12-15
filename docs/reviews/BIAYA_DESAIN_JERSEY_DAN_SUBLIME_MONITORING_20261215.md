@@ -61,14 +61,25 @@ Catatan: karakter "tidak terbaca" pada `/monitoring-cetak` yang dilaporkan bukan
 | Uji | Hasil |
 | --- | --- |
 | `tests/Feature/JerseyBiayaDesainTest.php` (baru, 7 tes) | PASS - total menyertakan biaya desain, ditolak saat siap cetak, ditolak tanpa desainer, update menyimpan & menolak, preview harga, halaman detail |
-| `tests/Feature/SublimeMonitoringTest.php` (baru, 7 tes) | PASS - parser ukuran mm/cm/m/desimal, agregasi job & tinta & kertas, periode kosong, filter nama order + pembanding mesin, JSON endpoint + header no-store, panel di halaman detail |
-| Suite Jersey & Monitoring (13 berkas, 102 tes) | PASS |
+| `tests/Feature/SublimeMonitoringTest.php` (baru, 9 tes) | PASS - parser ukuran mm/cm/m/desimal, agregasi job & tinta & kertas, periode kosong, filter nama order + pembanding mesin, JSON endpoint + header no-store, panel di halaman detail, jendela kosong + pembanding 7 hari, label "Belum ada cetak", label satuan tidak dobel-escape |
+| Suite Jersey & Monitoring (15 berkas, 118 tes) | PASS |
 | Full PHPUnit | PASS - 1848 tes / 8191 assertion / 0 gagal / 109 skipped (MySQL 127.0.0.1:3307, DB `percetakan_erp_v2maint_testing`) |
-| PHPStan (4 berkas diubah) | `[OK] No errors` |
+| PHPStan (berkas diubah) | `[OK] No errors` |
 | `php artisan view:cache` | Blade terkompilasi tanpa galat |
 | `git diff --check` | bersih |
 
 Perbaikan pendukung: `tests/Feature/LandingPageBuilderMigrationTest.php` tidak lagi mengunci nama schema `percetakan_erp_testing` (memakai `DB::connection()->getDatabaseName()`), sehingga suite bisa dijalankan pada DB uji terisolasi mana pun.
+
+## 4a. Temuan saat verifikasi visual (15 Des 2026, susulan)
+
+Verifikasi di UI nyata (order `JO-20261215-001`, DB lokal V2) memunculkan dua masalah yang hanya kelihatan saat halaman benar-benar dirender:
+
+1. **Label satuan tampil sebagai teks mentah `m&sup2;`.** Empat label memakai `<x-form.group label="... m&sup2;">`. Entitas HTML di dalam *prop* komponen di-escape sekali lagi oleh komponen (`{{ $label }}`), sehingga operator melihat `m&sup2;`, bukan `m²`. Ini bagian dari keluhan "karakter tidak bisa terbaca". Keempat label diganti memakai karakter `²` asli (`Atau luas (m²)`, `Estimasi luas (m²)` x2, `Luas (m²)`). Label teks biasa di dalam HTML tidak terpengaruh.
+2. **Panel Sublime terlihat "mati" saat order belum dicetak.** Order yang baru dibuat menampilkan 0 job karena jendela produksi dihitung sejak order dibuat/diproses - padahal feed monitoring hidup (data uji: 43 job / 29,8 m² dalam 7 hari, semuanya sebelum order dibuat). Panel tetap menampilkan angka 0 yang benar, tetapi labelnya dulu berbunyi "Seluruh mesin (nama tidak cocok)" sehingga terbaca seperti salah data.
+   - Label kini: `Belum ada cetak` saat jendela kosong, `Job atas nama order ini` saat nama cocok, `Seluruh mesin (nama tidak cocok)` hanya saat ada job tapi nama tidak cocok.
+   - `SublimeMonitoringService::untukOrder()` menambahkan `pembanding_7hari` (job/luas/tanpa dimensi 7 hari terakhir) ketika jendela order kosong; panel menampilkan "Belum ada job selesai sejak order diproses. Mesin 7 hari terakhir: X m² / Y job - panel ini menyegarkan sendiri tiap 15 detik." Aturan & pemotongan stok tidak berubah: tetap usulan, operator tetap mengonfirmasi.
+
+Dua tes baru mengunci perilaku ini (jendela kosong + pembanding, label "Belum ada cetak") dan satu assertion memastikan `m&amp;sup2;` tidak pernah muncul lagi (dobel-escape).
 
 ## 5. Catatan operasional
 - Sebelum fitur dipakai, jalankan `php artisan migrate --force` pada environment tujuan agar kolom `biaya_desain` ada. Tanpa kolom itu, halaman order jersey akan gagal menyimpan (bukan gagal diam-diam).

@@ -235,6 +235,63 @@ class SublimeMonitoringTest extends TestCase
             ->assertSee('Monitoring Cetak')
             ->assertSee('Job atas nama order ini')
             ->assertSee('Isi dari Monitoring')
-            ->assertSee(route('jersey.orders.sublime-monitoring', $idOrder), false);
+            ->assertSee(route('jersey.orders.sublime-monitoring', $idOrder), false)
+            // Label komponen tidak boleh dobel-escape: entitas di atribut
+            // x-form.group label akan tampil apa adanya sebagai "m&sup2;".
+            ->assertDontSee('m&amp;sup2;', false);
+    }
+
+    /** Order baru yang mesinnya belum mencetak: panel tidak boleh tampak "mati". */
+    public function test_jendela_order_kosong_mengirim_pembanding_tujuh_hari(): void
+    {
+        // Job selesai kemarin - di luar jendela order yang dibuat hari ini 10:00.
+        DB::table('monitoring_events')->insert([
+            'monitoring_mesin_id' => $this->idMonitoringMesin,
+            'event' => 'completed',
+            'doc_name' => 'Tim Garuda 150 x 90.pdf',
+            'created_at' => '2026-12-14 09:00:00',
+        ]);
+
+        $idOrder = DB::table('jersey_orders')->insertGetId([
+            'order_number' => 'JRS-MON-5', 'order_date' => now()->toDateString(),
+            'customer_name' => 'Tim Garuda',
+            'status' => 'baru', 'total' => 0, 'total_terjurnal' => 0,
+            'created_at' => '2026-12-15 10:00:00', 'updated_at' => '2026-12-15 10:00:00',
+        ]);
+
+        $r = app(SublimeMonitoringService::class)->untukOrder(JerseyOrder::findOrFail($idOrder));
+
+        $this->assertSame(0, $r['job'], 'jendela order belum berisi job');
+        $this->assertFalse($r['cocok_nama']);
+        $this->assertSame(1, $r['pembanding_7hari']['job']);
+        $this->assertEqualsWithDelta(1.35, $r['pembanding_7hari']['luas_m2'], 0.001);
+    }
+
+    /** Halaman detail saat jendela order kosong menampilkan label "Belum ada cetak". */
+    public function test_halaman_detail_menandai_belum_ada_cetak_pada_jendela_kosong(): void
+    {
+        DB::table('monitoring_events')->insert([
+            'monitoring_mesin_id' => $this->idMonitoringMesin,
+            'event' => 'completed',
+            'doc_name' => 'Tim Garuda 150 x 90.pdf',
+            'created_at' => '2026-12-14 09:00:00',
+        ]);
+
+        $admin = User::factory()->create([
+            'id_role' => Role::factory()->create(['nama_role' => 'Administrator'])->id_role,
+        ]);
+
+        $idOrder = DB::table('jersey_orders')->insertGetId([
+            'order_number' => 'JRS-MON-6', 'order_date' => now()->toDateString(),
+            'customer_name' => 'Tim Garuda',
+            'status' => 'baru', 'total' => 0, 'total_terjurnal' => 0,
+            'created_at' => '2026-12-15 10:00:00', 'updated_at' => '2026-12-15 10:00:00',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('jersey.orders.show', $idOrder))
+            ->assertOk()
+            ->assertSee('Belum ada cetak')
+            ->assertSee('Mesin 7 hari terakhir');
     }
 }

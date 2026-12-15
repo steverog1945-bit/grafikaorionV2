@@ -292,6 +292,20 @@ class SublimeMonitoringService
             'tanpa_dimensi' => $semua['tanpa_dimensi'],
         ];
 
+        // Jendela order belum berisi job sama sekali (mis. order baru dibuat,
+        // mesin belum mencetak). Panel jangan terlihat "mati": sertakan
+        // aktivitas mesin 7 hari terakhir sebagai pembanding bahwa feed hidup.
+        $orderan['pembanding_7hari'] = null;
+        if ($orderan['job'] === 0) {
+            $minggu = $this->ringkasan(now()->subDays(7), $sampai);
+            $orderan['pembanding_7hari'] = [
+                'job' => $minggu['job'],
+                'job_terhitung' => $minggu['job_terhitung'],
+                'luas_m2' => $minggu['luas_m2'],
+                'tanpa_dimensi' => $minggu['tanpa_dimensi'],
+            ];
+        }
+
         return $orderan;
     }
 

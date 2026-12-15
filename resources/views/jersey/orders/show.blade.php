@@ -348,7 +348,7 @@
                         Monitoring Cetak &mdash; <span data-sm="mesin">{{ $sublimeMonitoring['mesin']['nama'] ?? '-' }}</span>
                     </p>
                     <span class="text-[10px] font-medium text-indigo-600 uppercase tracking-widest" data-sm="label">
-                        {{ ($sublimeMonitoring['cocok_nama'] ?? false) ? 'Job atas nama order ini' : 'Seluruh mesin (nama tidak cocok)' }}
+                        {{ ($sublimeMonitoring['job'] ?? 0) > 0 ? (($sublimeMonitoring['cocok_nama'] ?? false) ? 'Job atas nama order ini' : 'Seluruh mesin (nama tidak cocok)') : 'Belum ada cetak' }}
                     </span>
                 </div>
                 <div class="grid grid-cols-3 gap-3 mt-3 text-center">
@@ -381,7 +381,14 @@
                         <i class="fas fa-rotate mr-1"></i> Segarkan
                     </button>
                     <span class="text-[10px] text-slate-500" data-sm="banding">
-                        @if(($sublimeMonitoring['cocok_nama'] ?? false) && ($sublimeMonitoring['semua']['job'] ?? 0) > 0)
+                        @if(($sublimeMonitoring['job'] ?? 0) === 0)
+                            Belum ada job selesai sejak order diproses.
+                            @if(($sublimeMonitoring['pembanding_7hari']['job'] ?? 0) > 0)
+                                Mesin 7 hari terakhir: {{ number_format((float) $sublimeMonitoring['pembanding_7hari']['luas_m2'], 2, ',', '.') }} m&sup2; / {{ $sublimeMonitoring['pembanding_7hari']['job'] }} job &mdash; panel ini menyegarkan sendiri tiap 15 detik.
+                            @else
+                                Belum ada aktivitas mesin yang terekam pekan ini.
+                            @endif
+                        @elseif(($sublimeMonitoring['cocok_nama'] ?? false) && ($sublimeMonitoring['semua']['job'] ?? 0) > 0)
                             Seluruh mesin periode ini: {{ number_format((float) $sublimeMonitoring['semua']['luas_m2'], 2, ',', '.') }} m&sup2; / {{ $sublimeMonitoring['semua']['job'] }} job
                         @else
                             Nama konsumen/tim tidak ditemukan di nama berkas cetak &mdash; angka mesin hanya pembanding, isi manual bila perlu.
@@ -467,10 +474,10 @@
                             <x-form.group label="Lebar (m)">
                                 <input type="number" name="lebar_m" min="0" step="0.001" value="{{ $punyaDimensi ? $u->lebar_m : '' }}" class="w-full bg-white border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                             </x-form.group>
-                            <x-form.group label="Atau luas (m&sup2;)">
+                            <x-form.group label="Atau luas (m²)">
                                 <input type="number" name="luas_m2" min="0" step="0.0001" value="{{ (! $punyaDimensi && $punyaLuas) ? $u->luas_m2 : '' }}" class="w-full bg-white border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                             </x-form.group>
-                            <x-form.group label="Estimasi luas (m&sup2;)">
+                            <x-form.group label="Estimasi luas (m²)">
                                 <input type="number" name="luas_estimasi_m2" min="0" step="0.0001" value="{{ $u->luas_estimasi_m2 ?? '' }}" class="w-full bg-white border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                             </x-form.group>
                         @else
@@ -528,13 +535,13 @@
                 <x-form.group label="Lebar (m)">
                     <input type="number" name="lebar_m" min="0" step="0.001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                 </x-form.group>
-                <x-form.group label="Luas (m&sup2;)">
+                <x-form.group label="Luas (m²)">
                     <input type="number" name="luas_m2" id="input_sublime_luas" min="0" step="0.0001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                 </x-form.group>
                 <x-form.group label="Qty stok (roll/liter)">
                     <input type="number" name="qty" id="input_sublime_qty" min="0" step="0.0001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                 </x-form.group>
-                <x-form.group label="Estimasi luas (m&sup2;)">
+                <x-form.group label="Estimasi luas (m²)">
                     <input type="number" name="luas_estimasi_m2" min="0" step="0.0001" class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                 </x-form.group>
                 <x-form.group label="Estimasi qty stok (opsional)">
@@ -573,7 +580,9 @@
                     set('job', d.job);
                     set('luas', angkaM2(d.luas_m2));
                     set('tanpa', d.tanpa_dimensi);
-                    set('label', d.cocok_nama ? 'Job atas nama order ini' : 'Seluruh mesin (nama tidak cocok)');
+                    set('label', (Number(d.job) || 0) > 0
+                        ? (d.cocok_nama ? 'Job atas nama order ini' : 'Seluruh mesin (nama tidak cocok)')
+                        : 'Belum ada cetak');
 
                     const rincian = el.querySelector('[data-sm="rincian"]');
                     if (rincian) {
@@ -594,9 +603,17 @@
 
                     const banding = el.querySelector('[data-sm="banding"]');
                     if (banding) {
-                        banding.textContent = (d.cocok_nama && d.semua && d.semua.job > 0)
-                            ? 'Seluruh mesin periode ini: ' + angkaM2(d.semua.luas_m2) + ' / ' + d.semua.job + ' job'
-                            : 'Nama konsumen/tim tidak ditemukan di nama berkas cetak — angka mesin hanya pembanding, isi manual bila perlu.';
+                        const pembanding = d.pembanding_7hari || null;
+                        if ((Number(d.job) || 0) === 0) {
+                            banding.textContent = 'Belum ada job selesai sejak order diproses.'
+                                + (pembanding && pembanding.job > 0
+                                    ? ' Mesin 7 hari terakhir: ' + angkaM2(pembanding.luas_m2) + ' / ' + pembanding.job + ' job — panel ini menyegarkan sendiri tiap 15 detik.'
+                                    : ' Belum ada aktivitas mesin yang terekam pekan ini.');
+                        } else {
+                            banding.textContent = (d.cocok_nama && d.semua && d.semua.job > 0)
+                                ? 'Seluruh mesin periode ini: ' + angkaM2(d.semua.luas_m2) + ' / ' + d.semua.job + ' job'
+                                : 'Nama konsumen/tim tidak ditemukan di nama berkas cetak — angka mesin hanya pembanding, isi manual bila perlu.';
+                        }
                     }
                 }
 
