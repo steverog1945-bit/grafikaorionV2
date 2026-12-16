@@ -112,6 +112,12 @@ class MonitoringAgentBundleTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/^#/m', $cmd, 'batch memakai rem, bukan #');
         $this->assertStringNotContainsString('install-hotfolder-agent.ps1', $cmd);
 
+        $this->assertArrayHasKey('DIAGNOSA-MESIN.cmd', $isi);
+        $this->assertArrayHasKey('diagnosa-mesin.ps1', $isi);
+        $this->assertStringContainsString('Win32_Printer', $isi['diagnosa-mesin.ps1']);
+        $this->assertStringNotContainsString('X-Agent-Token', $isi['diagnosa-mesin.ps1'], 'diagnosa tidak boleh membaca token agent');
+        $this->assertStringContainsString('pause', $isi['DIAGNOSA-MESIN.cmd']);
+
         $config = $isi['agent.config'];
         $this->assertStringContainsString('Server=http://192.168.1.26/grafikaorionV2', $config);
         $this->assertStringContainsString('http://192.168.1.26/grafikaorionV2', $isi['CARA-PASANG.txt'], 'CARA-PASANG harus memakai server URL bundle, bukan hardcode host lain');
@@ -138,6 +144,23 @@ class MonitoringAgentBundleTest extends TestCase
         $this->assertStringContainsString('-ConfigFile "%~dp0agent.config"', $isi['PASANG-AGENT.cmd']);
         $this->assertStringContainsString('http://192.168.50.9/erp', $isi['CARA-PASANG.txt']);
         $this->assertStringNotContainsString('192.168.1.26', $isi['CARA-PASANG.txt'], 'host server lain tidak boleh di-hardcode');
+    }
+
+    public function test_mesin_flexi_pakai_hotfolder_hanya_bila_hotpath_diisi(): void
+    {
+        $mesinFlexi = MonitoringMachine::create([
+            'nama_mesin' => 'CENTURY STAR', 'tipe_mesin' => 'Direct Print', 'software' => 'flexi', 'aktif' => true,
+        ]);
+        $svc = app(MonitoringAgentBundleService::class);
+
+        $tanpaHotpath = $this->bacaZip($svc->buatZip($mesinFlexi, 'Flexi Printer', '', 'http://x'));
+        $this->assertArrayHasKey('OrionMonitorAgent.ps1', $tanpaHotpath, 'Flexi tanpa HotPath = bundle spooler');
+        $this->assertArrayNotHasKey('OrionHotfolderAgent.ps1', $tanpaHotpath);
+
+        $denganHotpath = $this->bacaZip($svc->buatZip($mesinFlexi, 'CENTURY STAR', 'D:\Flexi\Hot', 'http://x'));
+        $this->assertArrayHasKey('OrionHotfolderAgent.ps1', $denganHotpath, 'Flexi dengan HotPath = bundle hotfolder');
+        $this->assertStringContainsString('HotPath=D:\Flexi\Hot', $denganHotpath['agent.config']);
+        $this->assertStringContainsString('install-hotfolder-agent.ps1', $denganHotpath['PASANG-AGENT.cmd']);
     }
 
     public function test_setiap_unduhan_merotasi_token(): void

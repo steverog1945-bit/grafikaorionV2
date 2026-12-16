@@ -278,3 +278,27 @@ Batas tetap: ini tetap butuh seseorang di PC tujuan untuk klik dua kali + Yes
 di UAC. Dorong dari server tanpa sentuhan butuh kanal admin (WinRM/admin
 share/GPO) yang saat ini tertutup di `.17`, `.149`, dan CENTURY beda subnet
 (lihat §7).
+
+## 9. Mesin FlexiPRINT: CENTURY STAR & RHINO DTF (16 Des 2026)
+
+Kedua mesin ternyata memakai FlexiPRINT yang mencetak langsung dari RIP
+sehingga di Windows sering tidak ada printer/antrean bernama mesin seperti
+S80670 (Onyx) / KONICA (Job Centro). Penanganan:
+
+- Metadata DB dikoreksi: mesin 4 CENTURY STAR `software=flexi` +
+  `pc_ip=192.168.1.151`; mesin 5 RHINO DTF `software=flexi` +
+  `pc_ip=192.168.1.150` (sebelumnya masih `other` / `192.168.18.4` / kosong).
+- Bundle kini berisi `DIAGNOSA-MESIN.cmd` + `diagnosa-mesin.ps1` (tanpa
+  Administrator, tidak membaca token/password/agent.config): Win32_Printer,
+  Win32_PrintJob, port TCP/IP, proses & program Flexi/Onyx, service, folder
+  kandidat hotfolder/RIP (pencarian 3 tingkat), file dokumen terbaru, output
+  ke `diagnosa-<PC>.txt`.
+- Mode untuk mesin Flexi: `hotfolderUntuk()` sekarang true bila nama FLORA
+  ATAU (`software=flexi` dan operator mengisi HotPath). Halaman menampilkan
+  field HotPath + catatan Flexi untuk mesin `software=flexi`: HotPath diisi =
+  bundle hotfolder RIP; HotPath kosong = bundle spooler dengan nama antrean
+  Windows yang dicantumkan.
+- Langkah berikut di lapangan: unduh bundle CENTURY & RHINO, ekstrak, jalankan
+  `DIAGNOSA-MESIN.cmd` di .151 dan .150, kirim `diagnosa-<PC>.txt`; hasilnya
+  menentukan mode final (nama printer/antrean Flexi di Windows atau HotPath
+  folder RIP).

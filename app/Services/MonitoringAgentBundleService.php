@@ -26,10 +26,19 @@ use ZipArchive;
  */
 class MonitoringAgentBundleService
 {
-    /** Mesin yang menerima job lewat hotfolder RIP (bukan spooler Windows). */
-    public function hotfolderUntuk(MonitoringMachine $mesin): bool
+    /**
+     * Mesin yang menerima job lewat hotfolder RIP (bukan spooler Windows).
+     * FLORA selalu hotfolder. Mesin FlexiPRINT (CENTURY/RHINO): bila operator
+     * mengisi HotPath, pakai hotfolder; bila kosong, tetap spooler Windows
+     * (nama antrean Flexi bisa berbeda dari nama mesin).
+     */
+    public function hotfolderUntuk(MonitoringMachine $mesin, string $hotPath = ''): bool
     {
-        return stripos((string) $mesin->nama_mesin, 'FLORA') !== false;
+        if (stripos((string) $mesin->nama_mesin, 'FLORA') !== false) {
+            return true;
+        }
+
+        return $mesin->software === 'flexi' && trim($hotPath) !== '';
     }
 
     /**
@@ -40,7 +49,7 @@ class MonitoringAgentBundleService
      */
     public function buatZip(MonitoringMachine $mesin, string $printer, string $hotPath, string $serverUrl): string
     {
-        $hotfolder = $this->hotfolderUntuk($mesin);
+        $hotfolder = $this->hotfolderUntuk($mesin, $hotPath);
         $token = $this->tokenBaruAktifkan($mesin);
 
         $printerBersih = $this->bersihkanNilai($printer);
@@ -76,8 +85,8 @@ class MonitoringAgentBundleService
 
         $dirScript = base_path('tools/monitoring-agent');
         $daftarScript = $hotfolder
-            ? ['OrionHotfolderAgent.ps1', 'install-hotfolder-agent.ps1', 'uninstall-agent.ps1', 'README.md']
-            : ['OrionMonitorAgent.ps1', 'install-agent.ps1', 'install-agent-win7.ps1', 'uninstall-agent.ps1', 'README.md'];
+            ? ['OrionHotfolderAgent.ps1', 'install-hotfolder-agent.ps1', 'uninstall-agent.ps1', 'README.md', 'DIAGNOSA-MESIN.cmd', 'diagnosa-mesin.ps1']
+            : ['OrionMonitorAgent.ps1', 'install-agent.ps1', 'install-agent-win7.ps1', 'uninstall-agent.ps1', 'README.md', 'DIAGNOSA-MESIN.cmd', 'diagnosa-mesin.ps1'];
 
         foreach ($daftarScript as $nama) {
             $sumber = $dirScript . DIRECTORY_SEPARATOR . $nama;

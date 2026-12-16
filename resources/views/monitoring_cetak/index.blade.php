@@ -106,7 +106,7 @@
                     tanpa agent &middot; status hanya dari antrean SPK
                 @endif
             </p>
-            <button type="button" data-pasangan data-mesin-id="{{ $m['id'] }}" data-mesin-nama="{{ $m['nama_mesin'] }}" data-hotfolder="{{ ($m['hotfolder'] ?? false) ? '1' : '' }}" title="Unduh bundle installer agent (token baru setiap unduhan)" class="mt-2 inline-flex items-center gap-1.5 self-start rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100">
+            <button type="button" data-pasangan data-mesin-id="{{ $m['id'] }}" data-mesin-nama="{{ $m['nama_mesin'] }}" data-hotfolder="{{ ($m['hotfolder'] ?? false) ? '1' : '' }}" data-flexi="{{ ($m['flexi'] ?? false) ? '1' : '' }}" title="Unduh bundle installer agent (token baru setiap unduhan)" class="mt-2 inline-flex items-center gap-1.5 self-start rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100">
                 <i class="fas fa-download text-[10px]"></i> Pasang agent
             </button>
         </article>
@@ -289,6 +289,12 @@
                 <label for="pasangan-hotpath" class="block text-xs font-medium text-slate-600 mb-1">HotPath folder hotfolder RIP di PC tujuan</label>
                 <input type="text" name="hotpath" id="pasangan-hotpath" maxlength="255" placeholder="C:\RIP\IN" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:ring-2 focus:ring-indigo-500/20">
             </div>
+            <div id="pasangan-flexi-note" class="hidden text-[11px] text-sky-800 bg-sky-50 border border-sky-100 rounded-lg px-3 py-2 leading-snug">
+                Mesin FlexiPRINT bisa mencetak langsung dari RIP tanpa antrean printer Windows bernama mesin ini.
+                Bila Win32_Printer di PC tujuan tidak punya nama mesin ini: kosongkan HotPath untuk mode spooler hanya jika ada antrean Flexi di Windows,
+                atau isi HotPath folder hotfolder RIP untuk mode hotfolder. Bingung? Ekstrak bundle lalu jalankan
+                <code class="bg-white rounded px-1">DIAGNOSA-MESIN.cmd</code> di PC tujuan dan kirim file hasilnya ke operator ERP.
+            </div>
             <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
                 Setiap unduhan menerbitkan token baru dan mematikan token sebelumnya untuk mesin ini. Jangan bagikan zip-nya; hapus setelah agent terpasang.
             </p>
@@ -367,7 +373,7 @@
         const agentLine = m.agent_id
             ? `<p class="mt-auto text-[11px] ${m.agent_online ? 'text-emerald-700' : 'text-slate-400'}">agent: ${esc(m.agent_nama)} · ${m.agent_online ? 'online' : 'offline'}${m.agent_last_seen ? ' · ' + new Date(m.agent_last_seen).toLocaleString('id-ID') : ''}</p>`
             : `<p class="mt-auto text-[11px] text-slate-400">tanpa agent · status hanya dari antrean SPK</p>`;
-        const pasangBtn = `<button type="button" data-pasangan data-mesin-id="${Number(m.id) || 0}" data-mesin-nama="${esc(m.nama_mesin)}" data-hotfolder="${m.hotfolder ? '1' : ''}" title="Unduh bundle installer agent (token baru setiap unduhan)" class="mt-2 inline-flex items-center gap-1.5 self-start rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"><i class="fas fa-download text-[10px]"></i> Pasang agent</button>`;
+        const pasangBtn = `<button type="button" data-pasangan data-mesin-id="${Number(m.id) || 0}" data-mesin-nama="${esc(m.nama_mesin)}" data-hotfolder="${m.hotfolder ? '1' : ''}" data-flexi="${m.flexi ? '1' : ''}" title="Unduh bundle installer agent (token baru setiap unduhan)" class="mt-2 inline-flex items-center gap-1.5 self-start rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"><i class="fas fa-download text-[10px]"></i> Pasang agent</button>`;
         return `<article class="rounded-xl border border-slate-200 bg-white p-4 flex flex-col gap-2" data-mesin-id="${m.id}">
             <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0"><p class="text-sm font-semibold text-slate-900 leading-snug">${esc(m.nama_mesin)}</p>
@@ -421,7 +427,9 @@
         const form = document.getElementById('form-pasangan');
         if (form) form.action = (modal.dataset.base || '') + '/monitoring-cetak/agent-bundle/' + (Number(btn.dataset.mesinId) || 0);
         const wrapHot = document.getElementById('pasangan-hotpath-wrap');
-        if (wrapHot) wrapHot.classList.toggle('hidden', btn.dataset.hotfolder !== '1');
+        if (wrapHot) wrapHot.classList.toggle('hidden', !(btn.dataset.hotfolder === '1' || btn.dataset.flexi === '1'));
+        const flexiNote = document.getElementById('pasangan-flexi-note');
+        if (flexiNote) flexiNote.classList.toggle('hidden', btn.dataset.flexi !== '1');
         modal.classList.remove('hidden');
         modal.classList.add('flex');
     }
