@@ -104,6 +104,7 @@ class MonitoringAgentBundleTest extends TestCase
 
         $config = $isi['agent.config'];
         $this->assertStringContainsString('Server=http://192.168.1.26/grafikaorionV2', $config);
+        $this->assertStringContainsString('http://192.168.1.26/grafikaorionV2', $isi['CARA-PASANG.txt'], 'CARA-PASANG harus memakai server URL bundle, bukan hardcode host lain');
         $this->assertStringContainsString('Printers=EPSON SC-Test', $config);
         $this->assertStringContainsString('AgentPath=/api/monitoring-cetak/agent', $config);
 
@@ -116,13 +117,15 @@ class MonitoringAgentBundleTest extends TestCase
     public function test_bundle_flora_hotfolder_isi_script_hotfolder_dan_hotpath(): void
     {
         $svc = app(MonitoringAgentBundleService::class);
-        $zipPath = $svc->buatZip($this->mesinFlora, 'FLORA OUTDOOR', 'C:\RIP\IN', 'http://192.168.1.26/grafikaorionV2');
+        $zipPath = $svc->buatZip($this->mesinFlora, 'FLORA OUTDOOR', 'C:\RIP\IN', 'http://192.168.50.9/erp');
         $isi = $this->bacaZip($zipPath);
 
         $this->assertArrayHasKey('OrionHotfolderAgent.ps1', $isi);
         $this->assertArrayHasKey('install-hotfolder-agent.ps1', $isi);
         $this->assertArrayNotHasKey('OrionMonitorAgent.ps1', $isi);
         $this->assertStringContainsString('HotPath=C:\RIP\IN', $isi['agent.config']);
+        $this->assertStringContainsString('http://192.168.50.9/erp', $isi['CARA-PASANG.txt']);
+        $this->assertStringNotContainsString('192.168.1.26', $isi['CARA-PASANG.txt'], 'host server lain tidak boleh di-hardcode');
     }
 
     public function test_setiap_unduhan_merotasi_token(): void

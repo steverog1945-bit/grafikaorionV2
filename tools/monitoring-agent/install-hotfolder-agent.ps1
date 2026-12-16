@@ -60,7 +60,10 @@ $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRul
 $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule('BUILTIN\Administrators', 'FullControl', 'Allow')))
 Set-Acl $path $acl
 
-schtasks /end /tn $TaskName 2>&1 | Out-Null
+# Task lama mungkin belum ada (pemasangan PERTAMA). Kegagalan /end bukan
+# error — tanpa pembungkus cmd, stderr schtasks menjadi NativeCommandError
+# dan $ErrorActionPreference='Stop' mematikan installer sebelum task dibuat.
+cmd /c "schtasks /end /tn `"$TaskName`" >nul 2>&1" | Out-Null
 
 $taskPath = Join-Path $InstallDir 'OrionHotfolderAgent.ps1'
 schtasks /create /tn $TaskName /tr "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$taskPath`" -ConfigPath `"$path`"" /sc onstart /ru SYSTEM /rl HIGHEST /f | Out-Null

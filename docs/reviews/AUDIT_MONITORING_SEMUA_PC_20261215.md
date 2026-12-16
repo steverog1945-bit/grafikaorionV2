@@ -194,3 +194,53 @@ sebagai Administrator (satu perintah, sudah tercetak di CARA-PASANG.txt).
 Setelah agent pertama terpasang, sisanya melapor sendiri. Override base URL
 agent tersedia lewat `MONITORING_CETAK_AGENT_SERVER_URL` bila hostname LAN
 server berbeda dari yang dipakai membuka halaman.
+
+## 7. Uji "bisa langsung dipasang di masing-masing mesin?" (16 Des 2026)
+
+Jawaban: **tidak dari server**; pemasangan tetap 1x fisik per PC. Diuji
+ulang, bukan asumsi:
+
+- Status 13:20: hanya ESPON F7270 (mesin 6) online (`last_seen` segar).
+  Enam lainnya OFFLINE, token sudah ada, `last_seen_at` NULL.
+- Jaringan dari server (SUBLIME-ORION, `192.168.1.26`):
+  - `.17` (INDOOR + KONICA) dan `.149` (FLORA): ping OK, 445 + 135 BUKA,
+    5985/5986/3389/80 timeout.
+  - CENTURY `192.168.18.4`: ping gagal, semua port timeout (beda subnet).
+- Jalur eksekusi jarak-jauh diuji dan semuanya gagal: `Test-WSMan` gagal
+  (WinRM tak terbuka), `Get-WmiObject -ComputerName .17` -> "RPC server is
+  unavailable", `sc \\192.168.1.17 query` -> Access denied (5),
+  `dir \\192.168.1.17\C$` -> Access denied. Tidak ada kredensial admin
+  domain/workgroup yang sah dari sesi server, dan itu memang bukan sesuatu
+  yang boleh ditebak.
+- RHINO (`PC-RHINO-DTF`) dan ROLAND (`PC-ROLAND-G540`) belum ada catatan IP;
+  dipasang langsung di PC masing-masing seperti lainnya.
+
+Yang sudah bisa diuji dan terbukti hari ini (end-to-end, DB staging + server
+lokal `127.0.0.1:8011`, token mesin asli tidak tersentuh):
+
+1. Bundle dari `MonitoringAgentBundleService` diekstrak: berisi script agent,
+   installer Win7, uninstaller, README, `agent.config` (Server + token baru +
+   printer) dan CARA-PASANG.txt.
+2. Installer dijalankan sebagai Administrator di mesin uji:
+   `.\install-agent-win7.ps1 -Token ... -Printers 'EPSON SC-F7200 Series Comm Driver'`.
+3. Scheduled Task terdaftar, agent mulai, log `Hello OK - token tervalidasi
+   server.`, DB staging mencatat `last_seen_at` + `last_ip`, job spooler
+   terdeteksi (`started`). Uninstaller menghapus task + folder.
+4. Dua bug nyata ketemu dan diperbaiki dalam uji ini:
+   - **Installer gagal pada pemasangan PERTAMA**: `schtasks /end /tn $TaskName`
+     untuk task yang belum ada mengeluarkan stderr -> NativeCommandError ->
+     `$ErrorActionPreference='Stop'` menghentikan installer sebelum
+     `schtasks /create`. Akan mengenai semua PC baru (yang belum punya task).
+     Kini dibungkus `cmd /c "schtasks /end ... >nul 2>&1"` di keempat script
+     (install-agent, install-agent-win7, install-hotfolder-agent,
+     uninstall-agent) + tes penjaga.
+   - **CARA-PASANG.txt meng-hardcode** `http://192.168.1.26/grafikaorionV2`
+     padahal bundle memakai `serverUrl` yang dihitung/di-override; kini memakai
+     `serverUrl` yang sama dengan baris `Server=` + tes.
+
+Sisa pekerjaan yang tidak bisa didelegasikan ke server: di tiap PC (INDOOR
+`.17`, KONICA `.17`, FLORA `.149`, CENTURY `192.168.18.4`, RHINO, ROLAND)
+buka halaman Monitoring Cetak -> **Pasang agent** -> isi Nama Printer persis
+dari `Get-WmiObject Win32_Printer` (dan HotPath RIP untuk FLORA) -> unduh zip
+-> extract -> jalankan installer sebagai Administrator. Satu mesin yang
+selesai akan langsung SIAGA di halaman tanpa langkah server tambahan.

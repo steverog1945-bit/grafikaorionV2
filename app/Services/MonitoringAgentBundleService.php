@@ -86,7 +86,7 @@ class MonitoringAgentBundleService
             }
         }
         $zip->addFromString('agent.config', $config);
-        $zip->addFromString('CARA-PASANG.txt', $this->teksCaraPasang($mesin, $hotfolder, $printerBersih, $hotPathBersih));
+        $zip->addFromString('CARA-PASANG.txt', $this->teksCaraPasang($mesin, $hotfolder, $printerBersih, $hotPathBersih, $serverUrl));
         $zip->close();
 
         return $zipPath;
@@ -144,7 +144,7 @@ class MonitoringAgentBundleService
         return trim((string) preg_replace('/[\r\n]+/', ' ', $nilai));
     }
 
-    private function teksCaraPasang(MonitoringMachine $mesin, bool $hotfolder, string $printer, string $hotPath): string
+    private function teksCaraPasang(MonitoringMachine $mesin, bool $hotfolder, string $printer, string $hotPath, string $serverUrl): string
     {
         $langkahInstaller = $hotfolder
             ? "Di folder ini, PowerShell sebagai Administrator:\r\n"
@@ -160,7 +160,7 @@ class MonitoringAgentBundleService
             'Bundle ini berisi token agent BARU untuk mesin ini. Token lama (bila ada) langsung tidak berlaku. Jangan tempel token ke chat/email; hapus folder bundle ini setelah agent terpasang.',
             '',
             'LANGKAH DI PC ' . strtoupper((string) $mesin->nama_mesin) . ' (PowerShell Administrator):',
-            '1) Cek koneksi ke server ERP: buka ' . 'http://192.168.1.26/grafikaorionV2' . ' di browser — halaman login harus muncul.',
+            '1) Cek koneksi ke server ERP: buka ' . rtrim($serverUrl, '/') . ' di browser — halaman login harus muncul.',
             '2) ' . ($hotfolder
                 ? 'Pastikan HotPath pada agent.config adalah folder hotfolder RIP yang sebenarnya di PC ini.'
                 : 'Cek nama printer persis: Get-WmiObject Win32_Printer | Select Name,DriverName,PortName lalu samakan dengan baris Printers= di agent.config.'),

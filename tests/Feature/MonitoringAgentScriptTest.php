@@ -77,7 +77,13 @@ class MonitoringAgentScriptTest extends TestCase
             $this->assertStringContainsString('$LASTEXITCODE', $isi, $f);
             $this->assertStringContainsString('Hello OK', $isi, $f);
             $this->assertStringContainsString('schtasks /end', $isi, $f);
+            // Pemasangan pertama: task belum ada sehingga schtasks /end gagal.
+            // Tanpa pembungkus cmd, stderr menjadi NativeCommandError dan
+            // $ErrorActionPreference='Stop' mematikan installer sebelum task dibuat.
+            $this->assertDoesNotMatchRegularExpression('/^schtasks \/end \/tn \$TaskName/m', $isi, "$f: schtasks /end mentah akan mematikan installer saat task belum ada");
+            $this->assertStringContainsString('cmd /c "schtasks /end /tn `"$TaskName`" >nul 2>&1"', $isi, $f);
         }
+        $this->assertStringContainsString('cmd /c "schtasks /delete /tn `"$TaskName`" /f >nul 2>&1"', $this->isi('uninstall-agent.ps1'));
     }
 
     public function test_installer_hotfolder_ada_dan_menulis_hotpath(): void

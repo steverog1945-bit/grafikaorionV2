@@ -15,8 +15,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-schtasks /end /tn $TaskName 2>&1 | Out-Null
-schtasks /delete /tn $TaskName /f | Out-Null
+# Task bisa saja belum ada; jangan biarkan stderr schtasks menghentikan
+# script karena $ErrorActionPreference='Stop' (pembungkus cmd menahan stderr).
+cmd /c "schtasks /end /tn `"$TaskName`" >nul 2>&1" | Out-Null
+cmd /c "schtasks /delete /tn `"$TaskName`" /f >nul 2>&1" | Out-Null
 if ($LASTEXITCODE -ne 0) {
     Write-Host "PERINGATAN: schtasks /delete untuk '$TaskName' exit $LASTEXITCODE (task mungkin tidak ada)." -ForegroundColor Yellow
 } else {
