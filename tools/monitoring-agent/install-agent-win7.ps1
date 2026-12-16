@@ -46,6 +46,16 @@ try {
     Start-Transcript -Path $logInstalasi -Force | Out-Null
 } catch { }
 
+# Get-WmiObject TIDAK ada di PowerShell 7 (hanya Windows PowerShell). Pakai
+# Get-Printer (Windows 8+) lebih dulu, lalu fallback ke Get-WmiObject (Win7).
+function Get-DaftarPrinter {
+    $hasil = @()
+    try { $hasil = @(Get-Printer -ErrorAction Stop | ForEach-Object { $_ }) } catch { }
+    if ($hasil.Count -gt 0) { return $hasil }
+    try { $hasil = @(Get-WmiObject -Class Win32_Printer -ErrorAction Stop | ForEach-Object { $_ }) } catch { }
+    return $hasil
+}
+
 Write-Host '=== ORION Monitor Agent - Instalasi (Win7/PS2.0) ===' -ForegroundColor Cyan
 
 # Mode satu-klik: baca Server/Token/Printers dari agent.config bundle.
@@ -70,19 +80,21 @@ if ($ConfigFile) {
 
 if (-not $Token) { $Token = Read-Host 'Token agent dari server ERP' }
 if ($Printers.Count -eq 0) {
-    Write-Host 'Printer belum diisi. Cek daftar printer via WMI:'
-    Get-WmiObject -Class Win32_Printer | Select-Object Name, DriverName, PortName | Format-Table -AutoSize
+    Write-Host 'Printer belum diisi. Daftar printer di PC ini (atau jalankan LIHAT-PRINTER.cmd):'
+    $printerObj = Get-DaftarPrinter
+    $printerObj | Select-Object Name, DriverName, PortName | Format-Table -AutoSize
     $inputPrinters = Read-Host 'Nama printer Windows PERSIS, pisahkan dengan koma'
     $Printers = $inputPrinters -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
 }
 if ($Printers.Count -eq 0) { throw 'Minimal satu printer harus diisi.' }
 
-# Validasi nama printer harus persis ada di Win32_Printer (agent yang
+# Validasi nama printer harus persis ada di daftar printer PC ini (agent yang
 # namanya meleset tetap online tetapi buta permanen).
-$tersedia = @(Get-WmiObject -Class Win32_Printer | ForEach-Object { $_.Name })
+$printerObj = Get-DaftarPrinter
+$tersedia = @($printerObj | ForEach-Object { $_.Name })
 foreach ($p in $Printers) {
     if ($tersedia -notcontains $p) {
-        throw "Printer '$p' TIDAK ada persis di Win32_Printer. Tersedia: $($tersedia -join ' | '). Perbaiki baris Printers= di agent.config (Notepad) atau isi field Nama Printer di halaman Monitoring Cetak lalu unduh bundle baru, kemudian jalankan PASANG-AGENT.cmd lagi."
+        throw "Printer '$p' TIDAK ada persis di daftar printer PC ini. Tersedia: $($tersedia -join ' | '). Jalankan LIHAT-PRINTER.cmd di folder bundle untuk melihat nama PERSIS, lalu perbaiki baris Printers= di agent.config (Notepad) atau isi field Nama Printer di halaman Monitoring Cetak dan unduh bundle baru, kemudian jalankan PASANG-AGENT.cmd lagi."
     }
 }
 

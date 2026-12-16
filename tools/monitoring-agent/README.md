@@ -18,6 +18,8 @@ Dua jenis agent disertakan, pilih sesuai cara mesin menerima pekerjaan:
 | --- | --- | --- |
 | `OrionMonitorAgent.ps1` | Mesin cetak lewat **Windows spooler** (driver printer dipasang di PC) | `Win32_PrintJob` via WMI, event started/completed + heartbeat |
 | `OrionHotfolderAgent.ps1` | Mesin cetak lewat **hotfolder RIP** (Onyx/Flexi/dll; file di-drop ke folder, RIP yang mengolah) | memantau file masuk/hilang di `HotPath`, event started/completed + heartbeat |
+| `LIHAT-PRINTER.cmd` | Operator di PC tujuan | satu klik: tampilkan daftar nama printer PERSIS (Get-Printer, fallback Get-WmiObject); tanpa admin/token |
+| `DIAGNOSA-MESIN.cmd` | Operator di PC tujuan | satu klik: diagnosa PC lengkap (printer, job, proses RIP, folder hotfolder); tanpa admin/token |
 
 ## Apa ini
 

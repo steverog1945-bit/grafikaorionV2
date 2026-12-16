@@ -359,3 +359,32 @@ merotasi token mesin tersebut, jadi agent lama untuk mesin itu langsung mati.
 Bila kartu tetap tidak berubah saat mencetak, kirim
 `%ProgramData%\OrionMonitor\agent-<id>.log` (baris `queue LAIN`) atau jalankan
 `DIAGNOSA-MESIN.cmd` saat job sedang mencetak.
+
+## 11. "Get-WmiObject is not recognized" (16 Des 2026)
+
+Operator menempelkan `Get-WmiObject` di **Command Prompt** (cmd) sehingga
+muncul "is not recognized". Itu normal: `Get-WmiObject` adalah cmdlet
+PowerShell, bukan perintah cmd; di PowerShell 7 (`pwsh`) cmdlet itu juga sudah
+dihapus (penggantinya `Get-CimInstance`).
+
+Penanganan:
+- Bundle kini membawa `LIHAT-PRINTER.cmd` (satu klik, tanpa admin/token):
+  menampilkan kolom Name/Driver/Port, memakai `Get-Printer` (Windows 8+),
+  fallback `Get-WmiObject` (Windows 7), memanggil `powershell.exe` lewat path
+  absolut supaya tidak bergantung PATH, lalu berhenti dengan `pause`.
+- Installer tidak lagi hanya memakai `Get-WmiObject`: helper
+  `Get-DaftarPrinter` mencoba `Get-Printer` lebih dulu, lalu `Get-WmiObject`.
+  Pesan gagal printer menyebut `LIHAT-PRINTER.cmd` dan menjelaskan bahwa
+  `Get-WmiObject` bukan perintah cmd. Ini juga membuat installer tetap jalan
+  bila dijalankan manual dari PowerShell 7.
+- Modal "Pasang agent" menambahkan petunjuk: nama printer bisa dilihat dengan
+  `LIHAT-PRINTER.cmd`; jangan mengetik `Get-WmiObject` di Command Prompt.
+- Alternatif mengetik: Windows PowerShell `Get-Printer | Select-Object Name`
+  (atau `Get-WmiObject Win32_Printer | Select-Object Name`), PowerShell 7
+  `Get-CimInstance Win32_Printer | Select-Object Name`, cmd
+  `wmic printer get name`.
+
+Diuji nyata di PC server: `LIHAT-PRINTER.cmd` menampilkan daftar printer
+lengkap (termasuk `SC-F7200 Series Comm Driver (Network)` dan
+`EPSON SC-F7200 Series Comm Driver`) dan berhenti di `pause`. Parser kedua
+installer 0 error; 34 tes / 265 assertion PASS.

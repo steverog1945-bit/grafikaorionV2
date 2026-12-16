@@ -87,8 +87,8 @@ class MonitoringAgentBundleService
 
         $dirScript = base_path('tools/monitoring-agent');
         $daftarScript = $hotfolder
-            ? ['OrionHotfolderAgent.ps1', 'install-hotfolder-agent.ps1', 'uninstall-agent.ps1', 'README.md', 'DIAGNOSA-MESIN.cmd', 'diagnosa-mesin.ps1']
-            : ['OrionMonitorAgent.ps1', 'install-agent.ps1', 'install-agent-win7.ps1', 'uninstall-agent.ps1', 'README.md', 'DIAGNOSA-MESIN.cmd', 'diagnosa-mesin.ps1'];
+            ? ['OrionHotfolderAgent.ps1', 'install-hotfolder-agent.ps1', 'uninstall-agent.ps1', 'README.md', 'LIHAT-PRINTER.cmd', 'DIAGNOSA-MESIN.cmd', 'diagnosa-mesin.ps1']
+            : ['OrionMonitorAgent.ps1', 'install-agent.ps1', 'install-agent-win7.ps1', 'uninstall-agent.ps1', 'README.md', 'LIHAT-PRINTER.cmd', 'DIAGNOSA-MESIN.cmd', 'diagnosa-mesin.ps1'];
 
         foreach ($daftarScript as $nama) {
             $sumber = $dirScript . DIRECTORY_SEPARATOR . $nama;
@@ -247,9 +247,10 @@ class MonitoringAgentBundleService
             '',
             'SATU PC BANYAK MESIN: tidak masalah. Setiap mesin memakai Scheduled Task, file config, dan log sendiri (' . $identitas['task'] . '), jadi memasang mesin kedua TIDAK mematikan agent mesin pertama. Pasang semua bundle mesin yang di-drive PC ini, satu per satu.',
             '',
-            'Bila [GAGAL]: pesan di jendela menyebut nama printer yang tersedia di PC ini. Perbaiki baris '
+            'Bila [GAGAL]: pesan di jendela menyebut nama printer yang tersedia di PC ini. Jalankan LIHAT-PRINTER.cmd di folder ini untuk melihat nama PERSIS, lalu perbaiki baris '
                 . ($hotfolder ? 'HotPath=' : 'Printers=') . ' di agent.config dengan Notepad (atau unduh ulang bundle dari halaman dengan isian yang benar), lalu klik dua kali PASANG-AGENT.cmd lagi.',
             'Detail teknis error tersimpan di %ProgramData%\\OrionMonitor\\install-agent.log — kirim file itu bila butuh bantuan.',
+            'Belum tahu nama printer? LIHAT-PRINTER.cmd (klik dua kali) menampilkan daftar nama persis. Get-WmiObject adalah perintah PowerShell, bukan Command Prompt.',
             '',
             'Cek koneksi ke server ERP: buka ' . rtrim($serverUrl, '/') . ' di browser — halaman login harus muncul.',
             ($hotfolder

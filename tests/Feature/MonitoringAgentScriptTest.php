@@ -135,6 +135,23 @@ class MonitoringAgentScriptTest extends TestCase
         $this->assertStringContainsString('queue LAIN', $this->isi('OrionMonitorAgent.ps1'), 'agent mencatat job yang tidak cocok printer config');
     }
 
+    /**
+     * Get-WmiObject tidak ada di PowerShell 7; operator juga sering
+     * menempelkannya di Command Prompt. Installer memakai Get-Printer lebih
+     * dulu, dan ada LIHAT-PRINTER.cmd satu klik di bundle.
+     */
+    public function test_installer_tidak_bergantung_pada_get_wmiobject_saja(): void
+    {
+        foreach (['install-agent.ps1', 'install-agent-win7.ps1'] as $f) {
+            $isi = $this->isi($f);
+            $this->assertStringContainsString('function Get-DaftarPrinter', $isi, $f);
+            $this->assertStringContainsString('Get-Printer', $isi, $f);
+            $this->assertStringContainsString('Get-WmiObject -Class Win32_Printer', $isi, $f);
+            $this->assertStringContainsString('LIHAT-PRINTER.cmd', $isi, $f);
+        }
+        $this->assertFileExists(base_path('tools/monitoring-agent/LIHAT-PRINTER.cmd'));
+    }
+
     public function test_uninstall_mendukung_keepconfig(): void
     {
         $isi = $this->isi('uninstall-agent.ps1');

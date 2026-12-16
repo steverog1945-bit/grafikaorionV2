@@ -117,6 +117,10 @@ class MonitoringAgentBundleTest extends TestCase
 
         $this->assertArrayHasKey('DIAGNOSA-MESIN.cmd', $isi);
         $this->assertArrayHasKey('diagnosa-mesin.ps1', $isi);
+        $this->assertArrayHasKey('LIHAT-PRINTER.cmd', $isi);
+        $this->assertStringContainsString('Get-Printer', $isi['LIHAT-PRINTER.cmd']);
+        $this->assertStringContainsString('Get-WmiObject', $isi['LIHAT-PRINTER.cmd']);
+        $this->assertStringContainsString('pause', $isi['LIHAT-PRINTER.cmd']);
         $this->assertStringContainsString('Win32_Printer', $isi['diagnosa-mesin.ps1']);
         $this->assertStringNotContainsString('X-Agent-Token', $isi['diagnosa-mesin.ps1'], 'diagnosa tidak boleh membaca token agent');
         $this->assertStringContainsString('pause', $isi['DIAGNOSA-MESIN.cmd']);
@@ -148,6 +152,7 @@ class MonitoringAgentBundleTest extends TestCase
         $this->assertStringContainsString('-ConfigFile "%~dp0agent.config"', $isi['PASANG-AGENT.cmd']);
         $this->assertStringContainsString('-TaskName "OrionHotfolderAgent-' . $this->mesinFlora->id . '"', $isi['PASANG-AGENT.cmd']);
         $this->assertStringContainsString('LogName=hotfolder-agent-' . $this->mesinFlora->id . '.log', $isi['agent.config']);
+        $this->assertArrayHasKey('LIHAT-PRINTER.cmd', $isi, 'bundle hotfolder juga membawa alat lihat printer');
         $this->assertStringContainsString('http://192.168.50.9/erp', $isi['CARA-PASANG.txt']);
         $this->assertStringNotContainsString('192.168.1.26', $isi['CARA-PASANG.txt'], 'host server lain tidak boleh di-hardcode');
     }

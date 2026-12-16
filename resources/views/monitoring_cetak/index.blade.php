@@ -284,6 +284,7 @@
             <div>
                 <label for="pasangan-printer" class="block text-xs font-medium text-slate-600 mb-1">Nama printer di PC tujuan (persis Win32_Printer)</label>
                 <input type="text" name="printer" id="pasangan-printer" maxlength="100" placeholder="mis. EPSON SC-F7200 Series Comm Driver" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:ring-2 focus:ring-indigo-500/20">
+                <p class="mt-1 text-[11px] text-slate-500 leading-snug">Belum tahu nama persisnya? Setelah zip diekstrak di PC tujuan, jalankan <code class="bg-slate-100 rounded px-1">LIHAT-PRINTER.cmd</code> — daftar printer muncul dan jendela berhenti. Jangan mengetik <code class="bg-slate-100 rounded px-1">Get-WmiObject</code> di Command Prompt; itu perintah PowerShell.</p>
             </div>
             <div id="pasangan-hotpath-wrap" class="hidden">
                 <label for="pasangan-hotpath" class="block text-xs font-medium text-slate-600 mb-1">HotPath folder hotfolder RIP di PC tujuan</label>
