@@ -118,7 +118,7 @@ $content  = "Server=$Server`r`n"
 $content += "Token=$Token`r`n"
 $content += "Printers=" + ($Printers -join ',') + "`r`n"
 $content += "AgentPath=/api/monitoring-cetak/agent`r`n"
-$content += "PollSeconds=2`r`n"
+$content += "PollSeconds=1`r`n"
 $content += "HeartbeatSeconds=30`r`n"
 $content += "LogName=$LogName`r`n"
 Set-Content -Path $path -Value $content -Encoding ASCII

@@ -155,6 +155,45 @@ class MonitoringAgentScriptTest extends TestCase
     }
 
     /**
+     * Satu PC banyak printer: satu query WMI per poll, pencocokan nama
+     * persis (StartsWith OrdinalIgnoreCase, bukan wildcard -like yang bisa
+     * salah tafsir karakter khusus). Job di queue lain dicatat saat muncul
+     * dan hilang supaya "SIAGA tapi tidak ada progress" bisa didiagnosis.
+     */
+    public function test_agent_satu_query_wmi_dan_log_transisi_queue_lain(): void
+    {
+        $isi = $this->isi('OrionMonitorAgent.ps1');
+        $this->assertStringContainsString('function Get-SemuaPrintJob', $isi);
+        $this->assertStringContainsString('function Get-PrintJobs($semua, [string]$PrinterName)', $isi);
+        $this->assertStringContainsString('.StartsWith($PrinterName, [System.StringComparison]::OrdinalIgnoreCase)', $isi);
+        $this->assertStringContainsString('Get-PrintJobs $semuaJob $printer', $isi);
+        $this->assertDoesNotMatchRegularExpression('/Get-PrintJobs \$(?!semua)/', $isi);
+        $this->assertStringContainsString('job di queue LAIN muncul', $isi);
+        $this->assertStringContainsString('job di queue LAIN selesai/hilang', $isi);
+        $this->assertStringContainsString('query Win32_PrintJob gagal', $isi);
+        $this->assertMatchesRegularExpression('/SELECT \* FROM Win32_PrintJob/', $isi);
+        $this->assertSame(1, substr_count($isi, "FROM Win32_PrintJob"), 'query semua job cukup sekali per poll');
+    }
+
+    public function test_pantau_cetak_alat_diagnosa_progress_tanpa_token(): void
+    {
+        $this->assertFileExists(base_path('tools/monitoring-agent/PANTAU-CETAK.cmd'));
+        $this->assertFileExists(base_path('tools/monitoring-agent/pantau-cetak.ps1'));
+        $ps = $this->isi('pantau-cetak.ps1');
+        $this->assertStringContainsString('Win32_PrintJob', $ps);
+        $this->assertStringContainsString('MUNCUL', $ps);
+        $this->assertStringContainsString('HILANG', $ps);
+        $this->assertStringContainsString('PROGRES', $ps);
+        $this->assertStringContainsString('Select-Object -Last 15', $ps);
+        $this->assertStringContainsString('TIDAK ADA job spooler', $ps);
+        $this->assertStringNotContainsString('X-Agent-Token', $ps);
+        $this->assertDoesNotMatchRegularExpression('/Get-Content[^\r\n]*-Tail/', $ps);
+        $cmd = $this->isi('PANTAU-CETAK.cmd');
+        $this->assertStringContainsString('pantau-cetak.ps1', $cmd);
+        $this->assertStringContainsString('pause', $cmd);
+    }
+
+    /**
      * Get-WmiObject tidak ada di PowerShell 7; operator juga sering
      * menempelkannya di Command Prompt. Installer memakai Get-Printer lebih
      * dulu, dan ada LIHAT-PRINTER.cmd satu klik di bundle.

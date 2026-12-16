@@ -121,19 +121,25 @@ function Post-Json([string]$url, [string]$json) {
 # (return ,$jobs): return $jobs biasa ter-unwrap PowerShell menjadi $null
 # saat kosong, dan pemanggil akan salah mengira WMI gagal lalu melewatkan
 # deteksi completed selamanya (job terakhir menggantung "printing").
-function Get-PrintJobs([string]$PrinterName) {
+# Satu query per poll dipakai untuk semua printer di config SEKALIGUS
+# mendeteksi job di queue lain (Onyx/Flexi kadang mencetak lewat queue
+# berbeda); nama job dimulai dengan nama printer ("NamaPrinter, JobId").
+function Get-SemuaPrintJob {
     try {
-        $jobs = @()
-        $all = Get-WmiObject -Query 'SELECT * FROM Win32_PrintJob'
-        if ($all) {
-            foreach ($j in $all) {
-                if ($j.Name -like "$PrinterName*") { $jobs += $j }
-            }
-        }
-        return ,$jobs
+        $all = @(Get-WmiObject -Query 'SELECT * FROM Win32_PrintJob')
+        return ,$all
     } catch {
         return $null
     }
+}
+
+function Get-PrintJobs($semua, [string]$PrinterName) {
+    if ($null -eq $semua) { return $null }
+    $jobs = @()
+    foreach ($j in $semua) {
+        if (([string]$j.Name).StartsWith($PrinterName, [System.StringComparison]::OrdinalIgnoreCase)) { $jobs += $j }
+    }
+    return ,$jobs
 }
 
 function Get-IntProp($obj, [string]$name) {
@@ -186,7 +192,8 @@ if ($heartbeatSec -lt 1) { $heartbeatSec = 30 }
 
 $jobs = @{}
 $terakhirHeartbeat = [datetime]::MinValue
-$terakhirCekLain = [datetime]::MinValue
+$terakhirWmiGagal = [datetime]::MinValue
+$asingJobs = @{}
 $gagalBeruntun = 0
 
 while ($true) {
@@ -200,8 +207,14 @@ while ($true) {
             $terakhirHeartbeat = $sekarang
         }
 
+        $semuaJob = Get-SemuaPrintJob
+        if ($null -eq $semuaJob -and ($sekarang - $terakhirWmiGagal).TotalSeconds -ge 300) {
+            Write-Log 'PERINGATAN: query Win32_PrintJob gagal (WMI/spooler) - job tidak terlihat sampai query pulih.'
+            $terakhirWmiGagal = $sekarang
+        }
+
         foreach ($printer in $script:Cfg.Printers) {
-            $current = Get-PrintJobs $printer
+            $current = Get-PrintJobs $semuaJob $printer
             if ($null -eq $current) { continue }
             $current = @($current)
             $currentMap = @{}
@@ -316,25 +329,46 @@ while ($true) {
             }
         }
 
-        # Diagnosa "mesin jalan tapi kartu tidak berubah": bila ada job di PC
-        # ini yang namanya TIDAK cocok dengan printer di config (mis. RIP
-        # mencetak lewat queue lain), catat sekali per 5 menit. Tanpa ini
-        # operator hanya melihat agent online yang diam.
-        if (($sekarang - $terakhirCekLain).TotalSeconds -ge 300) {
+        # Diagnosa "mesin jalan tapi kartu tidak berubah": catat job di queue
+        # LAIN yang tidak cocok printer config — saat MUNCUL dan saat HILANG,
+        # lengkap dengan nama queue, dokumen, halaman, status. Onyx/Flexi
+        # kadang mencetak lewat queue berbeda; transisi ini (tiap poll)
+        # menangkap job yang lebih singkat dari cek berkala 5 menit.
+        if ($null -ne $semuaJob) {
             try {
-                $asing = @()
-                foreach ($j in @(Get-WmiObject -Query 'SELECT * FROM Win32_PrintJob')) {
+                $kiniAsing = @{}
+                foreach ($j in @($semuaJob)) {
                     $cocok = $false
                     foreach ($pr in $script:Cfg.Printers) {
-                        if ($j.Name -like "$pr*") { $cocok = $true; break }
+                        if (([string]$j.Name).StartsWith($pr, [System.StringComparison]::OrdinalIgnoreCase)) { $cocok = $true; break }
                     }
-                    if (-not $cocok) { $asing += [string]$j.Name }
+                    if ($cocok) { continue }
+                    $nmAsing = [string]$j.Name
+                    $docAsing = Truncate-Text ([string]$j.Document) 120
+                    $kunciAsing = $nmAsing + '|' + $docAsing
+                    $kiniAsing[$kunciAsing] = $true
+                    $totHalAsing = Get-IntProp $j 'TotalPages'
+                    $cetakHalAsing = Get-IntProp $j 'PagesPrinted'
+                    $stAsing = ''
+                    try { $stAsing = [string]$j.JobStatus } catch { }
+                    $ringkasAsing = ([string]$cetakHalAsing + '/' + [string]$totHalAsing)
+                    if (-not $asingJobs.ContainsKey($kunciAsing)) {
+                        Write-Log ("INFO: job di queue LAIN muncul: Name=" + $nmAsing + " | doc=" + $docAsing + " | " + $ringkasAsing + " hal | status=" + $stAsing)
+                        $asingJobs[$kunciAsing] = @{ Mulai = $sekarang; Hal = $ringkasAsing; Status = $stAsing }
+                    } else {
+                        $asingJobs[$kunciAsing].Hal = $ringkasAsing
+                        $asingJobs[$kunciAsing].Status = $stAsing
+                    }
                 }
-                if ($asing.Count -gt 0) {
-                    Write-Log ('INFO: job berjalan di queue LAIN (tidak cocok printer config): ' + (($asing | Select-Object -Unique) -join ' ; '))
+                foreach ($ka in @($asingJobs.Keys)) {
+                    if (-not $kiniAsing.ContainsKey($ka)) {
+                        $infoAsing = $asingJobs[$ka]
+                        $lamaAsing = [int]($sekarang - $infoAsing.Mulai).TotalSeconds
+                        Write-Log ("INFO: job di queue LAIN selesai/hilang: " + $ka + " | terlihat " + [string]$lamaAsing + " dtk | terakhir " + $infoAsing.Hal + " hal | status=" + $infoAsing.Status)
+                        $asingJobs.Remove($ka)
+                    }
                 }
             } catch { }
-            $terakhirCekLain = $sekarang
         }
 
         $sekarang = Get-Date

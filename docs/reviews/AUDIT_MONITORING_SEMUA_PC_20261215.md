@@ -447,3 +447,51 @@ Diuji nyata di PC server (DB staging + server lokal, data/task uji dibersihkan):
    `[GAGAL] Kode 1`, baris `[ERROR]` juga tersimpan di
    `install-agent.log`; task asli F7270 tetap `Running`.
 3. Parser ketiga installer 0 error; 35 tes / 289 assertion PASS.
+
+## 14. SIAGA tetapi saat mencetak tidak ada progress (16 Des 2026)
+
+Laporan operator: kartu mesin sudah SIAGA, tetapi saat ada proses cetak
+tidak ada progress yang tampil.
+
+**Kemungkinan penyebab (perlu bukti dari PC):**
+- Untuk Onyx (S80670), antrean Windows `EPSON SureColor S80670-4 Onyx
+  RIPCenter 18` bisa hanya gerbang serah-terima: job ada di spooler sangat
+  singkat (atau RIP mengirim langsung ke printer) sehingga tidak terlihat
+  oleh poll 2 detik; sisa proses cetak berjalan di dalam Onyx tanpa jejak
+  `Win32_PrintJob`. Ini batas yang sudah dicatat di §5.
+- Atau job berjalan di antrean Windows dengan nama yang TIDAK cocok
+  `Printers=` di agent.config (mis. queue lain milik RIP).
+
+Sebelum menebak lebih jauh, agent dan bundle diperkuat supaya buktinya
+terekam otomatis:
+
+- **Satu query `Win32_PrintJob` per poll** (`Get-SemuaPrintJob` →
+  `Get-PrintJobs`), dipakai semua printer di config sekaligus deteksi job
+  queue lain. Pencocokan nama memakai `StartsWith(..., OrdinalIgnoreCase)`
+  (persis, tidak terpengaruh karakter wildcard `-like`).
+- **Log transisi job queue LAIN** (bukan lagi snapshot tiap 5 menit): saat
+  job muncul dan saat hilang, agent mencatat `Name=... | doc=... | x/y hal |
+  status=...`, durasi terlihat, dan halaman terakhir. Job singkat ikut
+  tertangkap selama ada di poll.
+- **Peringatan WMI** dicatat (maks sekali per 5 menit) bila query
+  `Win32_PrintJob` gagal, supaya agent yang "diam" bisa dibedakan dari
+  antrean kosong.
+- **PollSeconds spooler 1 detik** (dulu 2) di bundle dan installer.
+- **Alat baru `PANTAU-CETAK.cmd` + `pantau-cetak.ps1`** di bundle (tanpa
+  admin/token): sampling `Win32_PrintJob` tiap detik selama 2 menit, mencatat
+  `MUNCUL / PROGRES / STATUS / HILANG` lengkap (nama queue, dokumen,
+  halaman, status, ukuran), mendaftar printer Windows, menyalin 15 baris
+  terakhir log agent, dan menulis `pantau-cetak-<COMPUTERNAME>.txt`. Bila
+  tidak ada job spooler sama sekali, file menyatakan hal itu apa adanya
+  beserta artinya (RIP mengirim langsung / handoff <1 detik).
+- CARA-PASANG dan README menjelaskan kapan menjalankan `PANTAU-CETAK.cmd`.
+
+Diuji: parser 8 script PowerShell 0 error; `pantau-cetak.ps1` dijalankan
+nyata di PC server (`-Detik 5`) → daftar printer, log agent, ringkasan, dan
+file hasil terbentuk; fungsi `Get-SemuaPrintJob`/`Get-PrintJobs` diuji
+terhadap job palsu (nama persis cocok, prefix salah tidak cocok, `$null` saat
+WMI gagal tetap dibedakan dari array kosong); 37 tes / 324 assertion PASS.
+
+Langkah operator di PC yang belum menampilkan progress: unduh bundle baru
+(berisi PANTAU-CETAK + agent baru), pasang ulang, klik `PANTAU-CETAK.cmd`,
+SEGERA cetak 1 file, tunggu 2 menit, kirim `pantau-cetak-<PC>.txt`.

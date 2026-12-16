@@ -125,11 +125,20 @@ class MonitoringAgentBundleTest extends TestCase
         $this->assertStringNotContainsString('X-Agent-Token', $isi['diagnosa-mesin.ps1'], 'diagnosa tidak boleh membaca token agent');
         $this->assertStringContainsString('pause', $isi['DIAGNOSA-MESIN.cmd']);
 
+        $this->assertArrayHasKey('PANTAU-CETAK.cmd', $isi);
+        $this->assertArrayHasKey('pantau-cetak.ps1', $isi);
+        $this->assertStringContainsString('pantau-cetak.ps1', $isi['PANTAU-CETAK.cmd']);
+        $this->assertStringContainsString('pause', $isi['PANTAU-CETAK.cmd']);
+        $this->assertStringContainsString('Win32_PrintJob', $isi['pantau-cetak.ps1']);
+        $this->assertStringNotContainsString('X-Agent-Token', $isi['pantau-cetak.ps1'], 'pantau cetak tidak boleh membaca token agent');
+        $this->assertStringContainsString('PANTAU-CETAK.cmd', $isi['CARA-PASANG.txt']);
+
         $config = $isi['agent.config'];
         $this->assertStringContainsString('Server=http://192.168.1.26/grafikaorionV2', $config);
         $this->assertStringContainsString('http://192.168.1.26/grafikaorionV2', $isi['CARA-PASANG.txt'], 'CARA-PASANG harus memakai server URL bundle, bukan hardcode host lain');
         $this->assertStringContainsString('Printers=EPSON SC-Test', $config);
         $this->assertStringContainsString('AgentPath=/api/monitoring-cetak/agent', $config);
+        $this->assertStringContainsString('PollSeconds=1', $config, 'spooler poll 1 dtk untuk menangkap job singkat');
         $this->assertStringContainsString('LogName=agent-' . $this->mesinEpson->id . '.log', $config);
 
         $token = $this->tokenDariConfig($config);
@@ -153,6 +162,8 @@ class MonitoringAgentBundleTest extends TestCase
         $this->assertStringContainsString('-TaskName "OrionHotfolderAgent-' . $this->mesinFlora->id . '"', $isi['PASANG-AGENT.cmd']);
         $this->assertStringContainsString('LogName=hotfolder-agent-' . $this->mesinFlora->id . '.log', $isi['agent.config']);
         $this->assertArrayHasKey('LIHAT-PRINTER.cmd', $isi, 'bundle hotfolder juga membawa alat lihat printer');
+        $this->assertArrayHasKey('PANTAU-CETAK.cmd', $isi);
+        $this->assertArrayHasKey('pantau-cetak.ps1', $isi);
         $this->assertStringContainsString('http://192.168.50.9/erp', $isi['CARA-PASANG.txt']);
         $this->assertStringNotContainsString('192.168.1.26', $isi['CARA-PASANG.txt'], 'host server lain tidak boleh di-hardcode');
     }

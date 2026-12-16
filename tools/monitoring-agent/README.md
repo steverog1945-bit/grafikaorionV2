@@ -20,6 +20,7 @@ Dua jenis agent disertakan, pilih sesuai cara mesin menerima pekerjaan:
 | `OrionHotfolderAgent.ps1` | Mesin cetak lewat **hotfolder RIP** (Onyx/Flexi/dll; file di-drop ke folder, RIP yang mengolah) | memantau file masuk/hilang di `HotPath`, event started/completed + heartbeat |
 | `LIHAT-PRINTER.cmd` | Operator di PC tujuan | satu klik: tampilkan daftar nama printer PERSIS (Get-Printer, fallback Get-WmiObject); tanpa admin/token |
 | `DIAGNOSA-MESIN.cmd` | Operator di PC tujuan | satu klik: diagnosa PC lengkap (printer, job, proses RIP, folder hotfolder); tanpa admin/token |
+| `PANTAU-CETAK.cmd` | Operator di PC tujuan | satu klik: pantau job spooler tiap detik selama 2 menit saat mencetak (nama queue asli, dokumen, halaman, status) + 15 baris log agent; tanpa admin/token |
 
 ## Apa ini
 

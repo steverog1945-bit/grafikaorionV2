@@ -74,7 +74,7 @@ class MonitoringAgentBundleService
             $barisConfig[] = 'SettleSeconds=15';
         }
         $barisConfig[] = 'AgentPath=/api/monitoring-cetak/agent';
-        $barisConfig[] = 'PollSeconds=' . ($hotfolder ? '3' : '2');
+        $barisConfig[] = 'PollSeconds=' . ($hotfolder ? '3' : '1');
         $barisConfig[] = 'HeartbeatSeconds=30';
         $barisConfig[] = 'LogName=' . $identitas['log'];
         $config = implode("\r\n", $barisConfig) . "\r\n";
@@ -87,8 +87,8 @@ class MonitoringAgentBundleService
 
         $dirScript = base_path('tools/monitoring-agent');
         $daftarScript = $hotfolder
-            ? ['OrionHotfolderAgent.ps1', 'install-hotfolder-agent.ps1', 'uninstall-agent.ps1', 'README.md', 'LIHAT-PRINTER.cmd', 'DIAGNOSA-MESIN.cmd', 'diagnosa-mesin.ps1']
-            : ['OrionMonitorAgent.ps1', 'install-agent.ps1', 'install-agent-win7.ps1', 'uninstall-agent.ps1', 'README.md', 'LIHAT-PRINTER.cmd', 'DIAGNOSA-MESIN.cmd', 'diagnosa-mesin.ps1'];
+            ? ['OrionHotfolderAgent.ps1', 'install-hotfolder-agent.ps1', 'uninstall-agent.ps1', 'README.md', 'LIHAT-PRINTER.cmd', 'DIAGNOSA-MESIN.cmd', 'diagnosa-mesin.ps1', 'PANTAU-CETAK.cmd', 'pantau-cetak.ps1']
+            : ['OrionMonitorAgent.ps1', 'install-agent.ps1', 'install-agent-win7.ps1', 'uninstall-agent.ps1', 'README.md', 'LIHAT-PRINTER.cmd', 'DIAGNOSA-MESIN.cmd', 'diagnosa-mesin.ps1', 'PANTAU-CETAK.cmd', 'pantau-cetak.ps1'];
 
         foreach ($daftarScript as $nama) {
             $sumber = $dirScript . DIRECTORY_SEPARATOR . $nama;
@@ -252,6 +252,7 @@ class MonitoringAgentBundleService
             'Detail teknis error tersimpan di %ProgramData%\\OrionMonitor\\install-agent.log — kirim file itu bila butuh bantuan.',
             'Belum tahu nama printer? LIHAT-PRINTER.cmd (klik dua kali) menampilkan daftar nama persis. Get-WmiObject adalah perintah PowerShell, bukan Command Prompt.',
             '',
+            'Bila kartu SIAGA tetapi saat mencetak TIDAK ada progress: klik dua kali PANTAU-CETAK.cmd, lalu SEGERA cetak 1 file; tunggu 2 menit dan kirim pantau-cetak-<NAMAPC>.txt + %ProgramData%\\OrionMonitor\\agent-<id>.log (15 baris terakhir) ke operator ERP. Alat ini merekam nama antrean job setiap detik tanpa token.',
             'Cek koneksi ke server ERP: buka ' . rtrim($serverUrl, '/') . ' di browser — halaman login harus muncul.',
             ($hotfolder
                 ? 'HotPath di agent.config: ' . $hotPath . ' — HARUS folder hotfolder RIP yang sebenarnya di PC ini.'
