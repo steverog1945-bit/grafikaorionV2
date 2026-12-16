@@ -244,3 +244,37 @@ buka halaman Monitoring Cetak -> **Pasang agent** -> isi Nama Printer persis
 dari `Get-WmiObject Win32_Printer` (dan HotPath RIP untuk FLORA) -> unduh zip
 -> extract -> jalankan installer sebagai Administrator. Satu mesin yang
 selesai akan langsung SIAGA di halaman tanpa langkah server tambahan.
+
+## 8. Pemasangan satu-klik PASANG-AGENT.cmd (16 Des 2026)
+
+Umpan balik operator: mengetik perintah PowerShell ribet dan jendela
+PowerShell hilang begitu saja. Bundle kini berisi `PASANG-AGENT.cmd` per
+mesin (spooler atau hotfolder, dipilih server sesuai mesin):
+
+- Klik dua kali `PASANG-AGENT.cmd` di folder hasil ekstrak zip. Bila belum
+  Administrator, launcher memanggil UAC (`Start-Process ... -Verb RunAs`) dan
+  menjalankan ulang dirinya sendiri.
+- Launcher memanggil installer dengan `-ConfigFile agent.config`; Server,
+  Token, Printers (dan HotPath/SettleSeconds untuk FLORA) dibaca otomatis dari
+  bundle — operator tidak mengetik token/printer. Parameter yang dikirim
+  eksplisit tetap menang.
+- Hasil dicetak dan jendela BERHENTI (`pause`) dengan ringkasan `[OK]` /
+  `[GAGAL]`, tidak hilang sendiri. Pesan gagal printer/hotpath menyebut cara
+  memperbaiki `agent.config` (Notepad) atau unduh ulang bundle.
+- Bila nama printer di `agent.config` keliru, installer tetap menolak dan
+  mencantumkan daftar printer yang ada di PC itu — tidak ada pemasangan buta.
+
+Diuji end-to-end (DB staging + server lokal `127.0.0.1:8011`, token mesin
+asli tidak tersentuh), tanpa mengetik token/printer:
+1. Spooler: ekstrak zip -> `PASANG-AGENT.cmd` -> Scheduled Task terdaftar ->
+   log `Hello OK` -> `last_seen_at` + `last_ip` terisi di DB staging ->
+   ringkasan `[OK]` + berhenti di `Press any key`.
+2. Hotfolder FLORA: sama, `HotPath=C:\RIP\UJI` terbaca dari config ->
+   `Hotfolder agent mulai` + `Hello OK`.
+3. Bug ketemu saat uji: komentar `#` di `.cmd` bukan komentar batch dan
+   mencetak error — diganti `rem` + tes penjaga.
+
+Batas tetap: ini tetap butuh seseorang di PC tujuan untuk klik dua kali + Yes
+di UAC. Dorong dari server tanpa sentuhan butuh kanal admin (WinRM/admin
+share/GPO) yang saat ini tertutup di `.17`, `.149`, dan CENTURY beda subnet
+(lihat §7).

@@ -86,6 +86,7 @@ class MonitoringAgentBundleService
             }
         }
         $zip->addFromString('agent.config', $config);
+        $zip->addFromString('PASANG-AGENT.cmd', $this->teksPasangCmd($mesin, $hotfolder));
         $zip->addFromString('CARA-PASANG.txt', $this->teksCaraPasang($mesin, $hotfolder, $printerBersih, $hotPathBersih, $serverUrl));
         $zip->close();
 
@@ -144,30 +145,81 @@ class MonitoringAgentBundleService
         return trim((string) preg_replace('/[\r\n]+/', ' ', $nilai));
     }
 
-    private function teksCaraPasang(MonitoringMachine $mesin, bool $hotfolder, string $printer, string $hotPath, string $serverUrl): string
+    /**
+     * Launcher satu-klik untuk PC tujuan: klik dua kali -> minta izin
+     * Administrator (UAC) -> pasang dari agent.config di folder ini -> jendela
+     * berhenti menampilkan hasil (tidak hilang sendiri). Tanpa mengetik perintah.
+     */
+    private function teksPasangCmd(MonitoringMachine $mesin, bool $hotfolder): string
     {
-        $langkahInstaller = $hotfolder
-            ? "Di folder ini, PowerShell sebagai Administrator:\r\n"
-              . "  .\\install-hotfolder-agent.ps1 -Token <token dari agent.config> -HotPath '" . $hotPath . "' -Printers '" . $printer . "'\r\n"
-              . "  (HotPath di atas HARUS folder hotfolder RIP yang sebenarnya di PC ini.)"
-            : "Di folder ini, PowerShell sebagai Administrator:\r\n"
-              . "  .\\install-agent-win7.ps1 -Token <token dari agent.config> -Printers '" . $printer . "'\r\n"
-              . "  Bila nama printer config tidak persis sama dengan Win32_Printer, installer akan menolak dengan daftar yang tersedia.";
+        $nama = trim((string) preg_replace('/[^A-Za-z0-9 ._-]/', ' ', (string) $mesin->nama_mesin));
+        if ($nama === '') {
+            $nama = 'MESIN ' . $mesin->id;
+        }
+        $installer = $hotfolder ? 'install-hotfolder-agent.ps1' : 'install-agent-win7.ps1';
 
         return implode("\r\n", [
-            'ORION MONITOR AGENT — ' . strtoupper((string) $mesin->nama_mesin) . ' (' . ($hotfolder ? 'HOTFOLDER RIP' : 'SPOOLER WINDOWS') . ')',
+            '@echo off',
+            'setlocal',
+            'title Pasang Agent - ' . $nama,
+            'cd /d "%~dp0"',
+            '',
+            'rem Sudah Administrator? Bila belum, minta izin UAC lalu jalankan ulang file ini.',
+            'fltmc >nul 2>&1',
+            'if errorlevel 1 (',
+            '    echo Meminta izin Administrator - klik YES pada jendela UAC...',
+            '    powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath \'%~f0\' -Verb RunAs"',
+            '    exit /b',
+            ')',
+            '',
+            'echo === Pasang Agent ORION - ' . $nama . ' ===',
+            'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0' . $installer . '" -ConfigFile "%~dp0agent.config" %*',
+            'set "EC=%ERRORLEVEL%"',
+            'echo.',
+            'if "%EC%"=="0" (',
+            '    echo [OK] Agent terpasang. Kartu ' . $nama . ' di halaman Monitoring Cetak akan berubah SIAGA.',
+            ') else (',
+            '    echo [GAGAL] Kode %EC%. Baca pesan di atas, perbaiki agent.config, lalu klik dua kali PASANG-AGENT.cmd lagi.',
+            ')',
+            'echo.',
+            'pause',
+            'endlocal',
+            '',
+        ]);
+    }
+
+    private function teksCaraPasang(MonitoringMachine $mesin, bool $hotfolder, string $printer, string $hotPath, string $serverUrl): string
+    {
+        $nama = strtoupper((string) $mesin->nama_mesin);
+        $installer = $hotfolder ? 'install-hotfolder-agent.ps1' : 'install-agent-win7.ps1';
+        $manual = $hotfolder
+            ? '.\\install-hotfolder-agent.ps1 -ConfigFile .\\agent.config'
+            : '.\\install-agent-win7.ps1 -ConfigFile .\\agent.config';
+
+        return implode("\r\n", [
+            'ORION MONITOR AGENT — ' . $nama . ' (' . ($hotfolder ? 'HOTFOLDER RIP' : 'SPOOLER WINDOWS') . ')',
             '',
             'Bundle ini berisi token agent BARU untuk mesin ini. Token lama (bila ada) langsung tidak berlaku. Jangan tempel token ke chat/email; hapus folder bundle ini setelah agent terpasang.',
             '',
-            'LANGKAH DI PC ' . strtoupper((string) $mesin->nama_mesin) . ' (PowerShell Administrator):',
-            '1) Cek koneksi ke server ERP: buka ' . rtrim($serverUrl, '/') . ' di browser — halaman login harus muncul.',
-            '2) ' . ($hotfolder
-                ? 'Pastikan HotPath pada agent.config adalah folder hotfolder RIP yang sebenarnya di PC ini.'
-                : 'Cek nama printer persis: Get-WmiObject Win32_Printer | Select Name,DriverName,PortName lalu samakan dengan baris Printers= di agent.config.'),
-            '3) ' . $langkahInstaller,
-            '4) Verifikasi: log %ProgramData%\\OrionMonitor\\' . ($hotfolder ? 'hotfolder-agent.log' : 'agent.log') . ' berisi "Hello OK - token tervalidasi server."',
-            '5) Buka halaman Monitoring Cetak ERP — kartu mesin ini harus SIAGA, lalu CETAK saat job berjalan.',
-            '6) Hapus folder bundle ini (berisi token) dari PC ini.',
+            'CARA PALING MUDAH DI PC ' . $nama . ' (tanpa ketik perintah):',
+            '1) Ekstrak seluruh isi zip ini ke satu folder (klik kanan zip > Extract All). Jangan jalankan dari dalam zip.',
+            '2) Klik dua kali PASANG-AGENT.cmd lalu klik Yes pada jendela izin Administrator (UAC).',
+            '   Jendela akan menampilkan proses dan berhenti dengan [OK] atau [GAGAL] — tidak langsung hilang.',
+            '   Server, token, dan nama printer' . ($hotfolder ? '/HotPath' : '') . ' sudah dibaca otomatis dari agent.config di folder ini.',
+            '3) Verifikasi: log %ProgramData%\\OrionMonitor\\' . ($hotfolder ? 'hotfolder-agent.log' : 'agent.log') . ' berisi "Hello OK - token tervalidasi server."',
+            '4) Buka halaman Monitoring Cetak ERP — kartu mesin ini harus SIAGA, lalu CETAK saat job berjalan.',
+            '5) Hapus folder bundle ini (berisi token) dari PC ini.',
+            '',
+            'Bila [GAGAL]: pesan di jendela menyebut nama printer yang tersedia di PC ini. Perbaiki baris '
+                . ($hotfolder ? 'HotPath=' : 'Printers=') . ' di agent.config dengan Notepad (atau unduh ulang bundle dari halaman dengan isian yang benar), lalu klik dua kali PASANG-AGENT.cmd lagi.',
+            '',
+            'Cek koneksi ke server ERP: buka ' . rtrim($serverUrl, '/') . ' di browser — halaman login harus muncul.',
+            ($hotfolder
+                ? 'HotPath di agent.config: ' . $hotPath . ' — HARUS folder hotfolder RIP yang sebenarnya di PC ini.'
+                : 'Nama printer di agent.config: ' . $printer . ' — harus persis sama dengan Get-WmiObject Win32_Printer.'),
+            '',
+            'Alternatif manual (PowerShell Administrator di folder ini):',
+            '  ' . $manual . '   (script: ' . $installer . ')',
             '',
             'Catatan: Windows mewajibkan instalasi dijalankan sebagai Administrator di PC ini sendiri — tidak bisa didorong dari server/browser.',
         ]) . "\r\n";

@@ -7,16 +7,21 @@
   $PSScriptRoot (tidak valid pada .ps1 di PS 2.0), Get-WmiObject untuk
   daftar printer, dan memvalidasi hasil schtasks + Hello OK agent.
 
-.CARA PAKAI (USB)
+.CARA PAKAI (PALING MUDAH - satu klik)
+  Ekstrak zip bundle, lalu klik dua kali PASANG-AGENT.cmd (klik Yes di UAC).
+  Token, Server, dan Printers dibaca otomatis dari agent.config di folder itu.
+
+.CARA PAKAI (manual)
   1. Copy folder monitoring-agent ke PC (mis. C:\monitoring-agent)
   2. Buka PowerShell sebagai Administrator
   3. Set-ExecutionPolicy RemoteSigned -Scope CurrentUser   (sekali saja, bila perlu)
-  4. .\install-agent-win7.ps1 -Token <token> -Printers '<NAMA PERSIS WMI>'
+  4. .\install-agent-win7.ps1 -ConfigFile .\agent.config
+     (atau .\install-agent-win7.ps1 -Token <token> -Printers '<NAMA PERSIS WMI>')
 
   Cek daftar printer (Win7): Get-WmiObject Win32_Printer | Select-Object Name, DriverName, PortName
 
   Config file: C:\OrionMonitor\agent.config (plain key=value; dipanggil OrionMonitorAgent.ps1).
-  Token didapat dari server ERP (php artisan monitoring-cetak:create-agent <id> --nama=PC-XX)
+  Token didapat dari server ERP (tombol "Pasang agent" di halaman Monitoring Cetak).
 #>
 [CmdletBinding()]
 param(
@@ -25,12 +30,32 @@ param(
     [string[]]$Printers = @(),
     [string]$InstallDir = (Join-Path $env:SystemDrive 'OrionMonitor'),
     [string]$TaskName = 'OrionMonitorAgent',
-    [string]$ConfigName = 'agent.config'
+    [string]$ConfigName = 'agent.config',
+    [string]$ConfigFile = ''
 )
 
 $ErrorActionPreference = 'Stop'
 
 Write-Host '=== ORION Monitor Agent - Instalasi (Win7/PS2.0) ===' -ForegroundColor Cyan
+
+# Mode satu-klik: baca Server/Token/Printers dari agent.config bundle.
+# Parameter yang dikirim eksplisit di command line tetap menang.
+if ($ConfigFile) {
+    if (-not (Test-Path $ConfigFile)) { throw "ConfigFile tidak ditemukan: $ConfigFile" }
+    foreach ($baris in (Get-Content $ConfigFile)) {
+        $t = ([string]$baris).Trim()
+        if ($t.Length -eq 0 -or $t.StartsWith('#')) { continue }
+        $eq = $t.IndexOf('=')
+        if ($eq -lt 1) { continue }
+        $k = $t.Substring(0, $eq).Trim()
+        $v = $t.Substring($eq + 1).Trim()
+        if ($k -eq 'Server' -and -not $PSBoundParameters.ContainsKey('Server')) { $Server = $v }
+        elseif ($k -eq 'Token' -and -not $PSBoundParameters.ContainsKey('Token')) { $Token = $v }
+        elseif ($k -eq 'Printers' -and -not $PSBoundParameters.ContainsKey('Printers')) {
+            $Printers = @($v -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        }
+    }
+}
 
 if (-not $Token) { $Token = Read-Host 'Token agent dari server ERP' }
 if ($Printers.Count -eq 0) {
@@ -46,7 +71,7 @@ if ($Printers.Count -eq 0) { throw 'Minimal satu printer harus diisi.' }
 $tersedia = @(Get-WmiObject -Class Win32_Printer | ForEach-Object { $_.Name })
 foreach ($p in $Printers) {
     if ($tersedia -notcontains $p) {
-        throw "Printer '$p' TIDAK ada persis di Win32_Printer. Tersedia: $($tersedia -join ' | ')"
+        throw "Printer '$p' TIDAK ada persis di Win32_Printer. Tersedia: $($tersedia -join ' | '). Perbaiki baris Printers= di agent.config (Notepad) atau isi field Nama Printer di halaman Monitoring Cetak lalu unduh bundle baru, kemudian jalankan PASANG-AGENT.cmd lagi."
     }
 }
 

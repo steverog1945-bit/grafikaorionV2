@@ -275,8 +275,9 @@
             <button type="button" id="pasangan-tutup" class="text-slate-400 hover:text-slate-600" aria-label="Tutup">&times;</button>
         </div>
         <p class="mt-2 text-xs text-slate-500 leading-snug">
-            Unduh bundle installer yang sudah terisi token baru + alamat server ini, lalu jalankan sebagai Administrator
-            <b>di PC mesin tersebut</b> (Windows tidak mengizinkan instalasi didorong dari browser/server lain).
+            Unduh zip, bawa ke PC mesin, <b>ekstrak lalu klik dua kali <code class="bg-slate-100 rounded px-1">PASANG-AGENT.cmd</code></b>
+            lalu klik Yes pada izin Administrator — tanpa mengetik perintah. Server, token baru, dan printer sudah terisi otomatis
+            di dalam zip. Jendela akan berhenti menampilkan [OK]/[GAGAL] (tidak hilang sendiri).
             Isi nama printer persis dari <code class="bg-slate-100 rounded px-1">Win32_Printer</code> di PC tujuan bila sudah diketahui.
         </p>
         <form id="form-pasangan" method="GET" class="mt-4 space-y-3">

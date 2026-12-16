@@ -8,9 +8,12 @@
   dengan spooler agent, sehingga agent patah setiap USB dicabut / boot.
 
 .CARA PAKAI
+  PALING MUDAH: ekstrak zip bundle lalu klik dua kali PASANG-AGENT.cmd
+  (klik Yes di UAC). Token/Server/Printers/HotPath dibaca dari agent.config.
   1. Buat token di server ERP: php artisan monitoring-cetak:create-agent <id_mesin> --nama=PC-<MESIN>
   2. PowerShell Administrator di PC mesin:
-     .\install-hotfolder-agent.ps1 -Token <token> -HotPath 'C:\RIP\IN' -Printers 'FLORA OUTDOOR'
+     .\install-hotfolder-agent.ps1 -ConfigFile .\agent.config
+     (atau .\install-hotfolder-agent.ps1 -Token <token> -HotPath 'C:\RIP\IN' -Printers 'FLORA OUTDOOR')
   3. HotPath HARUS folder hotfolder RIP yang sebenarnya (tanya operator RIP).
 #>
 [CmdletBinding()]
@@ -22,12 +25,36 @@ param(
     [int]$SettleSeconds = 15,
     [string]$InstallDir = (Join-Path $env:SystemDrive 'OrionMonitor'),
     [string]$ConfigName = 'agent.hotfolder.config',
-    [string]$TaskName = 'OrionMonitorAgent-Hotfolder'
+    [string]$TaskName = 'OrionMonitorAgent-Hotfolder',
+    [string]$ConfigFile = ''
 )
 
 $ErrorActionPreference = 'Stop'
 
 Write-Host '=== ORION Hotfolder Monitor Agent - Instalasi ===' -ForegroundColor Cyan
+
+# Mode satu-klik: baca nilai dari agent.config bundle.
+if ($ConfigFile) {
+    if (-not (Test-Path $ConfigFile)) { throw "ConfigFile tidak ditemukan: $ConfigFile" }
+    foreach ($baris in (Get-Content $ConfigFile)) {
+        $t = ([string]$baris).Trim()
+        if ($t.Length -eq 0 -or $t.StartsWith('#')) { continue }
+        $eq = $t.IndexOf('=')
+        if ($eq -lt 1) { continue }
+        $k = $t.Substring(0, $eq).Trim()
+        $v = $t.Substring($eq + 1).Trim()
+        if ($k -eq 'Server' -and -not $PSBoundParameters.ContainsKey('Server')) { $Server = $v }
+        elseif ($k -eq 'Token' -and -not $PSBoundParameters.ContainsKey('Token')) { $Token = $v }
+        elseif ($k -eq 'HotPath' -and -not $PSBoundParameters.ContainsKey('HotPath')) { $HotPath = $v }
+        elseif ($k -eq 'SettleSeconds' -and -not $PSBoundParameters.ContainsKey('SettleSeconds')) {
+            $n = 0
+            if ([int]::TryParse($v, [ref]$n) -and $n -ge 0) { $SettleSeconds = $n }
+        }
+        elseif ($k -eq 'Printers' -and -not $PSBoundParameters.ContainsKey('Printers')) {
+            $Printers = @($v -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        }
+    }
+}
 
 if (-not $Token) { $Token = Read-Host 'Token agent dari server ERP' }
 if ($Printers.Count -eq 0) {
@@ -36,7 +63,7 @@ if ($Printers.Count -eq 0) {
 }
 if ($Printers.Count -eq 0) { throw 'Minimal satu Printers harus diisi.' }
 if (-not $HotPath) { $HotPath = Read-Host 'HotPath folder hotfolder RIP yang sebenarnya (mis. C:\RIP\IN)' }
-if (-not (Test-Path $HotPath)) { throw "HotPath tidak ditemukan di PC ini: $HotPath (agent akan menunggu folder itu ada, tetapi perbaiki sekarang)" }
+if (-not (Test-Path $HotPath)) { throw "HotPath tidak ditemukan di PC ini: $HotPath. Perbaiki baris HotPath= di agent.config (Notepad) atau isi field HotPath di halaman Monitoring Cetak lalu unduh bundle baru, kemudian jalankan PASANG-AGENT.cmd lagi." }
 
 if (-not (Test-Path $InstallDir)) { New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null }
 

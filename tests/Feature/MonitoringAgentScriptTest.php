@@ -70,6 +70,19 @@ class MonitoringAgentScriptTest extends TestCase
         }
     }
 
+    /** Mode satu-klik: ketiga installer membaca agent.config lewat -ConfigFile. */
+    public function test_installer_mendukung_configfile_satu_klik(): void
+    {
+        foreach (['install-agent.ps1', 'install-agent-win7.ps1', 'install-hotfolder-agent.ps1'] as $f) {
+            $isi = $this->isi($f);
+            $this->assertStringContainsString('[string]$ConfigFile = \'\'', $isi, $f);
+            $this->assertStringContainsString("if (\$ConfigFile)", $isi, $f);
+            $this->assertStringContainsString("\$PSBoundParameters.ContainsKey('Token')", $isi, $f);
+            $this->assertStringContainsString('PASANG-AGENT.cmd', $isi, $f);
+        }
+        $this->assertStringContainsString("\$PSBoundParameters.ContainsKey('HotPath')", $this->isi('install-hotfolder-agent.ps1'));
+    }
+
     public function test_installer_memeriksa_schtasks_dan_hello_ok(): void
     {
         foreach (['install-agent.ps1', 'install-agent-win7.ps1', 'install-hotfolder-agent.ps1'] as $f) {

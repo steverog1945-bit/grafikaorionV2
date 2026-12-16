@@ -101,6 +101,16 @@ class MonitoringAgentBundleTest extends TestCase
         $this->assertArrayHasKey('install-agent-win7.ps1', $isi);
         $this->assertArrayHasKey('agent.config', $isi);
         $this->assertArrayHasKey('CARA-PASANG.txt', $isi);
+        $this->assertArrayHasKey('PASANG-AGENT.cmd', $isi);
+
+        $cmd = $isi['PASANG-AGENT.cmd'];
+        $this->assertStringContainsString('install-agent-win7.ps1', $cmd, 'launcher spooler memakai installer spooler');
+        $this->assertStringContainsString('-ConfigFile "%~dp0agent.config"', $cmd, 'launcher mengisi token/printer otomatis dari agent.config');
+        $this->assertStringContainsString('fltmc', $cmd, 'launcher meminta elevasi UAC sendiri');
+        $this->assertStringContainsString('-Verb RunAs', $cmd);
+        $this->assertStringContainsString("\r\npause\r\n", $cmd, 'jendela harus berhenti agar hasil tidak hilang sendiri');
+        $this->assertDoesNotMatchRegularExpression('/^#/m', $cmd, 'batch memakai rem, bukan #');
+        $this->assertStringNotContainsString('install-hotfolder-agent.ps1', $cmd);
 
         $config = $isi['agent.config'];
         $this->assertStringContainsString('Server=http://192.168.1.26/grafikaorionV2', $config);
@@ -124,6 +134,8 @@ class MonitoringAgentBundleTest extends TestCase
         $this->assertArrayHasKey('install-hotfolder-agent.ps1', $isi);
         $this->assertArrayNotHasKey('OrionMonitorAgent.ps1', $isi);
         $this->assertStringContainsString('HotPath=C:\RIP\IN', $isi['agent.config']);
+        $this->assertStringContainsString('install-hotfolder-agent.ps1', $isi['PASANG-AGENT.cmd']);
+        $this->assertStringContainsString('-ConfigFile "%~dp0agent.config"', $isi['PASANG-AGENT.cmd']);
         $this->assertStringContainsString('http://192.168.50.9/erp', $isi['CARA-PASANG.txt']);
         $this->assertStringNotContainsString('192.168.1.26', $isi['CARA-PASANG.txt'], 'host server lain tidak boleh di-hardcode');
     }

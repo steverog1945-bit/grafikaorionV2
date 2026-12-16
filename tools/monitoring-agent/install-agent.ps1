@@ -7,9 +7,12 @@
   token masing-masing — satu agent tidak pernah berbagi token antar-mesin.
 
 .CARA PAKAI
+  PALING MUDAH: ekstrak zip bundle lalu klik dua kali PASANG-AGENT.cmd
+  (klik Yes di UAC). Token/Server/Printers dibaca otomatis dari agent.config.
   1. Buat token di server ERP: php artisan monitoring-cetak:create-agent <id_mesin> --nama=PC-PRODUKSI-XX
   2. Klik kanan PowerShell -> Run as administrator
-  3. .\install-agent.ps1 -Token <token> -Printers '<NAMA PERSIS WMI>'
+  3. .\install-agent.ps1 -ConfigFile .\agent.config
+     (atau .\install-agent.ps1 -Token <token> -Printers '<NAMA PERSIS WMI>')
      Printer kedua di PC yang sama:
      .\install-agent.ps1 -Token <token2> -Printers '<PRINTER2>' -ConfigName agent.kedua.config -TaskName OrionMonitorAgent-KEDUA
 #>
@@ -20,12 +23,31 @@ param(
     [string[]]$Printers = @(),
     [string]$InstallDir = (Join-Path $env:SystemDrive 'OrionMonitor'),
     [string]$TaskName = 'OrionMonitorAgent',
-    [string]$ConfigName = 'agent.config'
+    [string]$ConfigName = 'agent.config',
+    [string]$ConfigFile = ''
 )
 
 $ErrorActionPreference = 'Stop'
 
 Write-Host '=== ORION Monitor Agent - Instalasi ===' -ForegroundColor Cyan
+
+# Mode satu-klik: baca Server/Token/Printers dari agent.config bundle.
+if ($ConfigFile) {
+    if (-not (Test-Path $ConfigFile)) { throw "ConfigFile tidak ditemukan: $ConfigFile" }
+    foreach ($baris in (Get-Content $ConfigFile)) {
+        $t = ([string]$baris).Trim()
+        if ($t.Length -eq 0 -or $t.StartsWith('#')) { continue }
+        $eq = $t.IndexOf('=')
+        if ($eq -lt 1) { continue }
+        $k = $t.Substring(0, $eq).Trim()
+        $v = $t.Substring($eq + 1).Trim()
+        if ($k -eq 'Server' -and -not $PSBoundParameters.ContainsKey('Server')) { $Server = $v }
+        elseif ($k -eq 'Token' -and -not $PSBoundParameters.ContainsKey('Token')) { $Token = $v }
+        elseif ($k -eq 'Printers' -and -not $PSBoundParameters.ContainsKey('Printers')) {
+            $Printers = @($v -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        }
+    }
+}
 
 if (-not $Token) { $Token = Read-Host 'Token agent dari server ERP' }
 if ($Printers.Count -eq 0) {
@@ -41,7 +63,7 @@ if ($Printers.Count -eq 0) { throw 'Minimal satu printer harus diisi.' }
 $tersedia = @(Get-WmiObject -Class Win32_Printer | ForEach-Object { $_.Name })
 foreach ($p in $Printers) {
     if ($tersedia -notcontains $p) {
-        throw "Printer '$p' TIDAK ada persis di Win32_Printer. Tersedia: $($tersedia -join ' | ')"
+        throw "Printer '$p' TIDAK ada persis di Win32_Printer. Tersedia: $($tersedia -join ' | '). Perbaiki baris Printers= di agent.config (Notepad) atau isi field Nama Printer di halaman Monitoring Cetak lalu unduh bundle baru, kemudian jalankan PASANG-AGENT.cmd lagi."
     }
 }
 
