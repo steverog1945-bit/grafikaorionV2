@@ -114,6 +114,10 @@ function Post-Json([string]$url, [string]$json) {
 
 # Null = query WMI gagal (jangan disamakan dengan "tidak ada job": itu akan
 # menghasilkan completed palsu untuk semua job yang sedang berjalan).
+# SUKSES dengan antrean kosong WAJIB mengembalikan array kosong yang utuh
+# (return ,$jobs): return $jobs biasa ter-unwrap PowerShell menjadi $null
+# saat kosong, dan pemanggil akan salah mengira WMI gagal lalu melewatkan
+# deteksi completed selamanya (job terakhir menggantung "printing").
 function Get-PrintJobs([string]$PrinterName) {
     try {
         $jobs = @()
@@ -123,7 +127,7 @@ function Get-PrintJobs([string]$PrinterName) {
                 if ($j.Name -like "$PrinterName*") { $jobs += $j }
             }
         }
-        return $jobs
+        return ,$jobs
     } catch {
         return $null
     }

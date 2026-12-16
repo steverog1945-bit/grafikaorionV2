@@ -45,6 +45,10 @@ class MonitoringAgentScriptTest extends TestCase
         $this->assertStringContainsString('"event":"progress"', $isi);
         $this->assertStringContainsString('$jobIdOut', $isi);
         $this->assertStringContainsString('"event":"error"', $isi);
+        // Array kosong wajib return utuh (return ,$jobs): return biasa
+        // ter-unwrap menjadi $null sehingga completed tidak pernah terdeteksi
+        // saat antrean spooler benar-benar kosong.
+        $this->assertStringContainsString('return ,$jobs', $isi);
         $this->assertStringContainsString('client_event_id', $isi);
     }
 

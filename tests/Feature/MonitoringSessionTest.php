@@ -285,4 +285,31 @@ class MonitoringSessionTest extends TestCase
         $this->assertSame('printing', $s['state']);
         $this->assertSame(50, $s['progres']);
     }
+
+    /** Sesi yang jauh melampaui ETA-nya ditandai stale walau agent online. */
+    public function test_sesi_jauh_melampaui_eta_ditandai_stale(): void
+    {
+        $this->buatAgent($this->idMesinA, 'PC-A', 'token-a');
+
+        // Histori median 600 dtk (3 job @600 dtk seperti tes perkiraan).
+        foreach (['H-1', 'H-2', 'H-3'] as $i => $job) {
+            $mulai = Carbon::parse('2026-12-14 0' . $i . ':00:00');
+            Carbon::setTestNow($mulai);
+            $this->agentPost(['event' => 'started', 'job_id' => $job, 'doc_name' => 'Histori.pdf'], 'token-a')->assertOk();
+            Carbon::setTestNow($mulai->copy()->addMinutes(10));
+            $this->agentPost(['event' => 'completed', 'job_id' => $job, 'doc_name' => 'Histori.pdf'], 'token-a')->assertOk();
+        }
+
+        // Job menggantung sejak 06:00, sekarang 10:00, agent tetap ping.
+        Carbon::setTestNow(Carbon::parse('2026-12-15 06:00:00'));
+        $this->agentPost(['event' => 'started', 'job_id' => 'GANTUNG-1', 'doc_name' => 'Retained.pdf', 'pages_total' => 1, 'pages_done' => 0], 'token-a')->assertOk();
+        Carbon::setTestNow(Carbon::parse('2026-12-15 10:00:00'));
+        $this->ping('token-a');
+
+        $s = $this->stateMesinA();
+        $this->assertSame('printing', $s['state']);
+        $this->assertTrue($s['agent_online']);
+        $this->assertTrue($s['session_stale'], 'sesi 4 jam tanpa penyelesaian harus ditandai stale');
+        $this->assertSame(99, $s['progres_perkiraan']);
+    }
 }

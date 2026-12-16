@@ -130,6 +130,13 @@ class MonitoringCetakService
                 }
             }
 
+            // Sesi dianggap stale bila agent putus ATAU sesi berjalan jauh
+            // melampaui ETA-nya (mis. job retained di antrean spooler yang
+            // tidak pernah dilaporkan selesai agent) — tampilkan apa adanya
+            // sebagai data sesi terakhir, jangan seperti live.
+            $sessionStale = $session !== null && (! $online
+                || (($eta['eta_sisa_detik'] ?? null) !== null && (int) $eta['eta_sisa_detik'] < -7200));
+
             return [
                 'id' => $m->id,
                 'erp_mesin_id' => $m->id_mesin,
@@ -144,7 +151,7 @@ class MonitoringCetakService
                 'agent_online' => $online,
                 'agent_last_seen' => $agent?->last_seen_at?->toIso8601String(),
                 'state' => $state,
-                'session_stale' => $session !== null && ! $online,
+                'session_stale' => $sessionStale,
                 'current_doc' => $session['doc_name'] ?? null,
                 'progres' => $progress,
                 'progres_perkiraan' => $progressPerkiraan,

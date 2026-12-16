@@ -66,7 +66,7 @@
             @if($m['state'] === 'printing')
                 <p class="text-xs text-slate-700 truncate" title="{{ $m['current_doc'] }}"><span class="font-medium text-slate-900">Cetak:</span> {{ $m['current_doc'] ?: 'dokumen tidak diketahui' }}</p>
                 @if($m['session_stale'] ?? false)
-                    <p class="text-[11px] text-amber-700">agent terputus — menampilkan data sesi terakhir</p>
+                    <p class="text-[11px] text-amber-700">data sesi terakhir (agent terputus atau sesi sudah lama tanpa penyelesaian)</p>
                 @endif
                 @if($m['progres'] !== null)
                     <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><span class="block h-full bg-emerald-500" style="width: {{ $m['progres'] }}%"></span></div>
@@ -343,7 +343,7 @@
             const berjalan = (m.berjalan_detik !== null && m.berjalan_detik !== undefined && !Number.isNaN(Number(m.berjalan_detik)))
                 ? fmtDurasi(m.berjalan_detik) : null;
             const staleLine = m.session_stale
-                ? `<p class="text-[11px] text-amber-700">agent terputus — menampilkan data sesi terakhir</p>` : '';
+                ? `<p class="text-[11px] text-amber-700">data sesi terakhir (agent terputus atau sesi sudah lama tanpa penyelesaian)</p>` : '';
             let prog;
             if (progNum !== null) {
                 prog = `<div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><span class="block h-full bg-emerald-500" style="width:${progNum}%"></span></div>
