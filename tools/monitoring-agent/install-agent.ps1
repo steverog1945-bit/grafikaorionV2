@@ -36,8 +36,21 @@ $logInstalasi = Join-Path $env:ProgramData 'OrionMonitor\install-agent.log'
 try {
     $folderLog = Split-Path -Parent $logInstalasi
     if (-not (Test-Path $folderLog)) { New-Item -ItemType Directory -Path $folderLog -Force | Out-Null }
-    Start-Transcript -Path $logInstalasi -Force | Out-Null
+    try { Start-Transcript -Path $logInstalasi -Force | Out-Null }
+    catch { Start-Transcript -Path $logInstalasi | Out-Null }
 } catch { }
+
+# Error apa pun ditampilkan sebagai SATU baris [ERROR] yang mudah dibaca.
+# Tanpa trap, PowerShell 2.0/5.1 mencetak blok merah besar (CategoryInfo /
+# FullyQualifiedErrorId) yang membingungkan operator; detailnya tetap masuk
+# ke install-agent.log lewat transkrip di atas.
+trap {
+    Write-Host ''
+    Write-Host ('[ERROR] ' + $_.Exception.Message) -ForegroundColor Red
+    Write-Host 'Detail teknis tersimpan di %ProgramData%\OrionMonitor\install-agent.log - kirim file itu bila butuh bantuan.' -ForegroundColor Yellow
+    if ($logInstalasi) { try { Stop-Transcript | Out-Null } catch { } }
+    exit 1
+}
 
 # Get-WmiObject TIDAK ada di PowerShell 7 (hanya Windows PowerShell). Pakai
 # Get-Printer (Windows 8+) lebih dulu, lalu fallback ke Get-WmiObject (Win7).
@@ -172,7 +185,9 @@ $helloOk = $false
 for ($i = 0; $i -lt 30; $i++) {
     Start-Sleep -Seconds 1
     if ((Test-Path $logPath) -and ((Get-Item $logPath).LastWriteTime -ge $mulaRun)) {
-        if ((Get-Content $logPath -Tail 30 -ErrorAction SilentlyContinue) -match 'Hello OK') { $helloOk = $true; break }
+        # -Tail baru ada di PowerShell 3+; PC Windows 7 (PS 2.0) gagal dengan
+        # "parameter cannot be found" -> Select-Object -Last 30 (PS 2.0+).
+        if ((@(Get-Content $logPath -ErrorAction SilentlyContinue) | Select-Object -Last 30) -match 'Hello OK') { $helloOk = $true; break }
     }
 }
 

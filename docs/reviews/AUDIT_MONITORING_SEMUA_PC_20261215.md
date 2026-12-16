@@ -412,3 +412,38 @@ mesin berikutnya tidak mematikan agent mesin sebelumnya.
 
 Tes: 47 tes / 313 assertion PASS (termasuk assert `data-printer` pada HTML
 kartu), `view:cache` OK.
+
+## 13. Error merah "FullyQualifiedErrorId ..." saat pasang agent (16 Des 2026)
+
+Operator melaporkan jendela pemasangan menampilkan blok error merah
+PowerShell (`FullyQualifiedErrorId`, `CategoryInfo`, `At line`, dst).
+
+Penyebab yang ditemukan di kode: ketiga installer memakai
+`Get-Content $logPath -Tail 30` saat menunggu baris `Hello OK`. Parameter
+`-Tail` baru ada di **PowerShell 3.0+**; PC Windows 7 (default PowerShell
+2.0) menolaknya dengan error `NamedParameterNotFound`. Karena
+`$ErrorActionPreference = 'Stop'`, installer berhenti tepat setelah task
+dibuat dan mencetak blok merah besar; launcher lalu melaporkan `[GAGAL]`
+padahal Scheduled Task sudah terdaftar. Semua `throw` yang tidak tertangkap
+juga menampilkan blok merah yang sama membingungkan.
+
+Perbaikan:
+- `-Tail 30` diganti `@(Get-Content ... ) | Select-Object -Last 30` (tersedia
+  di PowerShell 2.0) pada ketiga installer.
+- Setiap installer memasang `trap` tingkat skrip: error apa pun ditampilkan
+  sebagai **satu baris** `[ERROR] <pesan>` + lokasi
+  `%ProgramData%\OrionMonitor\install-agent.log`, lalu `exit 1` (launcher
+  menampilkan `[GAGAL] Kode 1`). Blok merah CategoryInfo/FullyQualifiedErrorId
+  tidak lagi muncul; detail tetap masuk transkrip.
+- `Start-Transcript` mencoba `-Force`, fallback tanpa `-Force` bila versi
+  PowerShell lama menolak parameter itu.
+
+Diuji nyata di PC server (DB staging + server lokal, data/task uji dibersihkan):
+1. Jalur sukses lewat `PASANG-AGENT.cmd`: `[OK]`, task `OrionMonitorAgent-47`
+   `Running`, `last_seen_at` agent diperbarui di DB, log agent berisi
+   `Hello OK`; output tanpa `FullyQualifiedErrorId`/`CategoryInfo`.
+2. Jalur gagal (nama printer salah): hanya satu baris `[ERROR] Printer
+   'PRINTER_TIDAK_ADA_UJI' TIDAK ada persis ...`, tanpa blok merah, launcher
+   `[GAGAL] Kode 1`, baris `[ERROR]` juga tersimpan di
+   `install-agent.log`; task asli F7270 tetap `Running`.
+3. Parser ketiga installer 0 error; 35 tes / 289 assertion PASS.

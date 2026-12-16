@@ -125,6 +125,25 @@ class MonitoringAgentScriptTest extends TestCase
         }
     }
 
+    /**
+     * Error merah panjang (CategoryInfo/FullyQualifiedErrorId) membuat operator
+     * bingung; installer juga tidak boleh memakai parameter PowerShell 3+
+     * (-Tail) karena PC Windows 7 menjalankan PowerShell 2.0.
+     */
+    public function test_installer_ramah_ps20_dan_pesan_error_singkat(): void
+    {
+        foreach (['install-agent.ps1', 'install-agent-win7.ps1', 'install-hotfolder-agent.ps1'] as $f) {
+            $isi = $this->isi($f);
+            $this->assertDoesNotMatchRegularExpression('/Get-Content[^\r\n]*-Tail/', $isi, $f . ' memakai parameter PS3+ -Tail');
+            $this->assertStringContainsString('Select-Object -Last 30', $isi, $f);
+            $this->assertStringContainsString('trap {', $isi, $f);
+            $this->assertStringContainsString("'[ERROR] '", $isi, $f);
+            $this->assertStringContainsString('$_.Exception.Message', $isi, $f);
+            $this->assertStringContainsString('exit 1', $isi, $f);
+            $this->assertStringContainsString('Start-Transcript -Path $logInstalasi | Out-Null', $isi, $f);
+        }
+    }
+
     public function test_agent_memakai_nama_log_dari_config(): void
     {
         foreach (['OrionMonitorAgent.ps1', 'OrionHotfolderAgent.ps1'] as $f) {
