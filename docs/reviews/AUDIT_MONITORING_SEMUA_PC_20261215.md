@@ -388,3 +388,27 @@ Diuji nyata di PC server: `LIHAT-PRINTER.cmd` menampilkan daftar printer
 lengkap (termasuk `SC-F7200 Series Comm Driver (Network)` dan
 `EPSON SC-F7200 Series Comm Driver`) dan berhenti di `pause`. Parser kedua
 installer 0 error; 34 tes / 265 assertion PASS.
+
+## 12. Nama printer persis dari PC .17 (16 Des 2026)
+
+Operator mengirim tangkapan `LIHAT-PRINTER.cmd` dari PC `.17`. Nama persis
+yang dipakai bundle:
+
+| Mesin (id) | Printer Windows |
+| --- | --- |
+| EPSON S80670 (1) | `EPSON SureColor S80670-4 Onyx RIPCenter 18` |
+| KONICA MINOLTA (3) | `KONICA MINOLTA C7000/C6000PS` |
+| ROLAND G540 (8) | `Roland GR-540` |
+
+Ketiganya kini tersimpan di kolom `printer_name` mesin tersebut dan dipakai
+untuk **mengisi otomatis** field printer di modal "Pasang agent"
+(`data-printer` pada kartu, render awal maupun polling), jadi operator cukup
+memeriksa lalu mengunduh — tidak mengetik ulang dan tidak salah ketik.
+
+Catatan: pada daftar yang sama juga muncul `SC-F7200 Series Comm Driver
+(Network)` — satu PC memang men-drive beberapa printer sekaligus. Karena itu
+identitas task/config/log per mesin pada §10 wajib dipakai, supaya pemasangan
+mesin berikutnya tidak mematikan agent mesin sebelumnya.
+
+Tes: 47 tes / 313 assertion PASS (termasuk assert `data-printer` pada HTML
+kartu), `view:cache` OK.
