@@ -1,0 +1,158 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\MonitoringAgent;
+use App\Models\MonitoringMachine;
+use App\Models\Role;
+use App\Models\User;
+use App\Services\MonitoringAgentBundleService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+use ZipArchive;
+
+/**
+ * Tombol "Pasang Agent" di halaman Monitoring Cetak: unduh bundle installer
+ * per mesin. Token baru setiap unduhan; config terisi dari field operator.
+ */
+class MonitoringAgentBundleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private User $kasir;
+
+    private MonitoringMachine $mesinEpson;
+
+    private MonitoringMachine $mesinFlora;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->admin = User::factory()->create([
+            'id_role' => Role::factory()->create(['nama_role' => 'Administrator'])->id_role,
+        ]);
+        $this->kasir = User::factory()->create([
+            'id_role' => Role::factory()->create(['nama_role' => 'Kasir'])->id_role,
+        ]);
+        DB::table('menus')->insertOrIgnore(['id_menu' => 22, 'nama_menu' => 'SPK', 'url_link' => 'spk', 'parent_id' => 0]);
+
+        $erpEpson = DB::table('mesin')->insertGetId(['nama_mesin' => 'EPSON S80670', 'tipe_mesin' => 'Eco-solvent']);
+        $erpFlora = DB::table('mesin')->insertGetId(['nama_mesin' => 'FLORA OUTDOOR', 'tipe_mesin' => 'Solvent']);
+
+        $this->mesinEpson = MonitoringMachine::create([
+            'id_mesin' => $erpEpson, 'nama_mesin' => 'EPSON S80670', 'tipe_mesin' => 'Eco-solvent',
+            'software' => 'other', 'aktif' => true,
+        ]);
+        $this->mesinFlora = MonitoringMachine::create([
+            'id_mesin' => $erpFlora, 'nama_mesin' => 'FLORA OUTDOOR', 'tipe_mesin' => 'Solvent',
+            'software' => 'other', 'aktif' => true,
+        ]);
+    }
+
+    /** @return array<string,string> nama entri => isi zip */
+    private function bacaZip(string $path): array
+    {
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($path) === true, 'zip bundle harus bisa dibuka');
+
+        $isi = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $nama = $zip->getNameIndex($i);
+            $isi[$nama] = $zip->getFromIndex($i) ?: '';
+        }
+        $zip->close();
+        @unlink($path);
+
+        return $isi;
+    }
+
+    private function tokenDariConfig(string $config): string
+    {
+        $this->assertMatchesRegularExpression('/^Token=([a-f0-9]{64})\r?$/m', $config);
+
+        preg_match('/^Token=([a-f0-9]{64})\r?$/m', $config, $m);
+
+        return $m[1];
+    }
+
+    public function test_tamu_dibawa_ke_login(): void
+    {
+        $this->get(route('monitoring-cetak.agent-bundle', $this->mesinEpson->id))->assertRedirect();
+    }
+
+    public function test_kasir_tanpa_menu_spk_ditolak(): void
+    {
+        $this->actingAs($this->kasir)
+            ->get(route('monitoring-cetak.agent-bundle', $this->mesinEpson->id))
+            ->assertForbidden();
+    }
+
+    public function test_bundle_spooler_isi_script_config_dan_token_cocok_db(): void
+    {
+        $svc = app(MonitoringAgentBundleService::class);
+        $zipPath = $svc->buatZip($this->mesinEpson, 'EPSON SC-Test', '', 'http://192.168.1.26/grafikaorionV2');
+        $isi = $this->bacaZip($zipPath);
+
+        $this->assertArrayHasKey('OrionMonitorAgent.ps1', $isi);
+        $this->assertArrayHasKey('install-agent-win7.ps1', $isi);
+        $this->assertArrayHasKey('agent.config', $isi);
+        $this->assertArrayHasKey('CARA-PASANG.txt', $isi);
+
+        $config = $isi['agent.config'];
+        $this->assertStringContainsString('Server=http://192.168.1.26/grafikaorionV2', $config);
+        $this->assertStringContainsString('Printers=EPSON SC-Test', $config);
+        $this->assertStringContainsString('AgentPath=/api/monitoring-cetak/agent', $config);
+
+        $token = $this->tokenDariConfig($config);
+        $agent = MonitoringAgent::where('monitoring_mesin_id', $this->mesinEpson->id)->where('aktif', true)->first();
+        $this->assertNotNull($agent);
+        $this->assertTrue(hash_equals($agent->token_hash, hash('sha256', $token)), 'token di zip harus cocok hash di DB');
+    }
+
+    public function test_bundle_flora_hotfolder_isi_script_hotfolder_dan_hotpath(): void
+    {
+        $svc = app(MonitoringAgentBundleService::class);
+        $zipPath = $svc->buatZip($this->mesinFlora, 'FLORA OUTDOOR', 'C:\RIP\IN', 'http://192.168.1.26/grafikaorionV2');
+        $isi = $this->bacaZip($zipPath);
+
+        $this->assertArrayHasKey('OrionHotfolderAgent.ps1', $isi);
+        $this->assertArrayHasKey('install-hotfolder-agent.ps1', $isi);
+        $this->assertArrayNotHasKey('OrionMonitorAgent.ps1', $isi);
+        $this->assertStringContainsString('HotPath=C:\RIP\IN', $isi['agent.config']);
+    }
+
+    public function test_setiap_unduhan_merotasi_token(): void
+    {
+        $svc = app(MonitoringAgentBundleService::class);
+
+        $token1 = $this->tokenDariConfig($this->bacaZip($svc->buatZip($this->mesinEpson, 'P1', '', 'http://x'))['agent.config']);
+        $token2 = $this->tokenDariConfig($this->bacaZip($svc->buatZip($this->mesinEpson, 'P1', '', 'http://x'))['agent.config']);
+
+        $this->assertNotSame($token1, $token2);
+        $aktif = MonitoringAgent::where('monitoring_mesin_id', $this->mesinEpson->id)->where('aktif', true)->get();
+        $this->assertCount(1, $aktif, 'hanya satu agent aktif per mesin setelah rotasi');
+        $this->assertTrue(hash_equals($aktif->first()->token_hash, hash('sha256', $token2)));
+    }
+
+    public function test_printer_dengan_newline_tidak_bisa_injeksi_config(): void
+    {
+        $svc = app(MonitoringAgentBundleService::class);
+        $isi = $this->bacaZip($svc->buatZip($this->mesinEpson, "ABC\r\nToken=palsu", '', 'http://x'));
+
+        $this->assertSame(1, preg_match_all('/^Token=/m', $isi['agent.config']), 'nilai printer tidak boleh menyuntik baris Token= baru');
+        $this->assertMatchesRegularExpression('/^Token=[a-f0-9]{64}\r?$/m', $isi['agent.config']);
+    }
+
+    public function test_http_download_berhasil_untuk_admin(): void
+    {
+        $res = $this->actingAs($this->admin)
+            ->get(route('monitoring-cetak.agent-bundle', $this->mesinEpson->id) . '?printer=EPSON%20SC-Test')
+            ->assertOk();
+
+        $this->assertStringContainsString('.zip', (string) $res->headers->get('Content-Disposition'));
+    }
+}

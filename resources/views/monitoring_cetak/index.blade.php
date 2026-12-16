@@ -106,6 +106,9 @@
                     tanpa agent &middot; status hanya dari antrean SPK
                 @endif
             </p>
+            <button type="button" data-pasangan data-mesin-id="{{ $m['id'] }}" data-mesin-nama="{{ $m['nama_mesin'] }}" data-hotfolder="{{ ($m['hotfolder'] ?? false) ? '1' : '' }}" title="Unduh bundle installer agent (token baru setiap unduhan)" class="mt-2 inline-flex items-center gap-1.5 self-start rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100">
+                <i class="fas fa-download text-[10px]"></i> Pasang agent
+            </button>
         </article>
     @empty
         <div class="col-span-full rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
@@ -262,6 +265,42 @@
     Cara baca ETA: <b>progress</b> = counter halaman RIP (paling akurat) &middot; <b>median histori agent</b> = rata-rata waktu job di mesin yang sama &middot; <b>belum cukup data</b> = agent baru mulai. Klik operator sengaja tidak dipakai untuk ETA.
 </p>
 
+{{-- Modal Pasang Agent: siapkan bundle installer per mesin untuk dijalankan
+     sebagai Administrator di PC tujuan (browser tidak bisa mengeksekusi
+     instalasi di PC lain). --}}
+<div id="modal-pasangan" data-base="{{ request()->getBaseUrl() }}" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true">
+    <div class="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+        <div class="flex items-start justify-between gap-3">
+            <h3 class="text-sm font-semibold text-slate-800">Pasang Agent — <span id="pasangan-nama">Mesin</span></h3>
+            <button type="button" id="pasangan-tutup" class="text-slate-400 hover:text-slate-600" aria-label="Tutup">&times;</button>
+        </div>
+        <p class="mt-2 text-xs text-slate-500 leading-snug">
+            Unduh bundle installer yang sudah terisi token baru + alamat server ini, lalu jalankan sebagai Administrator
+            <b>di PC mesin tersebut</b> (Windows tidak mengizinkan instalasi didorong dari browser/server lain).
+            Isi nama printer persis dari <code class="bg-slate-100 rounded px-1">Win32_Printer</code> di PC tujuan bila sudah diketahui.
+        </p>
+        <form id="form-pasangan" method="GET" class="mt-4 space-y-3">
+            <div>
+                <label for="pasangan-printer" class="block text-xs font-medium text-slate-600 mb-1">Nama printer di PC tujuan (persis Win32_Printer)</label>
+                <input type="text" name="printer" id="pasangan-printer" maxlength="100" placeholder="mis. EPSON SC-F7200 Series Comm Driver" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:ring-2 focus:ring-indigo-500/20">
+            </div>
+            <div id="pasangan-hotpath-wrap" class="hidden">
+                <label for="pasangan-hotpath" class="block text-xs font-medium text-slate-600 mb-1">HotPath folder hotfolder RIP di PC tujuan</label>
+                <input type="text" name="hotpath" id="pasangan-hotpath" maxlength="255" placeholder="C:\RIP\IN" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:ring-2 focus:ring-indigo-500/20">
+            </div>
+            <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+                Setiap unduhan menerbitkan token baru dan mematikan token sebelumnya untuk mesin ini. Jangan bagikan zip-nya; hapus setelah agent terpasang.
+            </p>
+            <div class="flex gap-2 justify-end">
+                <button type="button" id="pasangan-batal" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">Batal</button>
+                <button type="submit" class="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white hover:bg-indigo-700">
+                    <i class="fas fa-download mr-1"></i> Unduh bundle (.zip)
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 </div>
 
 <script>
@@ -327,6 +366,7 @@
         const agentLine = m.agent_id
             ? `<p class="mt-auto text-[11px] ${m.agent_online ? 'text-emerald-700' : 'text-slate-400'}">agent: ${esc(m.agent_nama)} · ${m.agent_online ? 'online' : 'offline'}${m.agent_last_seen ? ' · ' + new Date(m.agent_last_seen).toLocaleString('id-ID') : ''}</p>`
             : `<p class="mt-auto text-[11px] text-slate-400">tanpa agent · status hanya dari antrean SPK</p>`;
+        const pasangBtn = `<button type="button" data-pasangan data-mesin-id="${Number(m.id) || 0}" data-mesin-nama="${esc(m.nama_mesin)}" data-hotfolder="${m.hotfolder ? '1' : ''}" title="Unduh bundle installer agent (token baru setiap unduhan)" class="mt-2 inline-flex items-center gap-1.5 self-start rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"><i class="fas fa-download text-[10px]"></i> Pasang agent</button>`;
         return `<article class="rounded-xl border border-slate-200 bg-white p-4 flex flex-col gap-2" data-mesin-id="${m.id}">
             <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0"><p class="text-sm font-semibold text-slate-900 leading-snug">${esc(m.nama_mesin)}</p>
@@ -336,6 +376,7 @@
             <p class="text-[11px] text-slate-400">${m.pc_ip ? 'PC ' + esc(m.pc_ip) : ''}${m.printer_name ? ' · ' + esc(m.printer_name) : ''}</p>
             ${body}
             ${agentLine}
+            ${pasangBtn}
         </article>`;
     }
 
@@ -368,6 +409,36 @@
         document.body.appendChild(el);
         setTimeout(() => el.remove(), 6000);
     }
+
+    // Modal Pasang Agent: event delegation (kartu mesin dibangun ulang oleh
+    // polling, jadi handler dipasang sekali di document).
+    function bukaModalPasangan(btn) {
+        const modal = document.getElementById('modal-pasangan');
+        if (!modal) return;
+        const nama = document.getElementById('pasangan-nama');
+        if (nama) nama.textContent = btn.dataset.mesinNama || 'Mesin';
+        const form = document.getElementById('form-pasangan');
+        if (form) form.action = (modal.dataset.base || '') + '/monitoring-cetak/agent-bundle/' + (Number(btn.dataset.mesinId) || 0);
+        const wrapHot = document.getElementById('pasangan-hotpath-wrap');
+        if (wrapHot) wrapHot.classList.toggle('hidden', btn.dataset.hotfolder !== '1');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalPasangan() {
+        const modal = document.getElementById('modal-pasangan');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+
+    document.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-pasangan]');
+        if (btn) { bukaModalPasangan(btn); return; }
+        if (e.target.id === 'pasangan-tutup' || e.target.id === 'pasangan-batal' || e.target.id === 'modal-pasangan') {
+            tutupModalPasangan();
+        }
+    });
 
     // Kartu pemakaian Sublime: angka dari payload status yang sama (4 dtk).
     function renderSublime(s) {

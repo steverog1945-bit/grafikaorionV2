@@ -25,4 +25,11 @@ return [
     // Kosong = dideteksi otomatis dari nama mesin (F7270/SUBLIME) atau mesin
     // ERP bertipe Sublime. Dipakai panel pemakaian Sublime di order jersey.
     'sublime_mesin_id' => env('MONITORING_CETAK_SUBLIME_MESIN_ID'),
+
+    // Base URL ERP yang ditulis ke agent.config pada bundle unduhan dari
+    // halaman Monitoring Cetak (tombol Pasang Agent). Kosong = diturunkan
+    // dari request yang sedang melayani halaman (scheme+host+base path
+    // tanpa /public). Isi eksplisit bila ERP diakses lewat hostname LAN
+    // yang berbeda dari yang dipakai operator membuka halaman.
+    'agent_server_url' => env('MONITORING_CETAK_AGENT_SERVER_URL'),
 ];

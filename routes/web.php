@@ -657,6 +657,9 @@ Route::match(['post', 'patch'], '/pembelian-bahan/pelunasan/{id}', [PembelianBah
     Route::get('/monitoring-cetak', [\App\Http\Controllers\MonitoringCetakController::class, 'index'])->name('monitoring-cetak.index');
     Route::get('/monitoring-cetak/status', [\App\Http\Controllers\MonitoringCetakController::class, 'status'])
         ->middleware('throttle:polling')->name('monitoring-cetak.status');
+    // Unduh bundle installer agent per mesin (token baru per unduhan).
+    Route::get('/monitoring-cetak/agent-bundle/{mesin}', [\App\Http\Controllers\MonitoringCetakController::class, 'agentBundle'])
+        ->whereNumber('mesin')->name('monitoring-cetak.agent-bundle');
 
     Route::get('/spk', [SpkController::class, 'index'])->name('spk.index');
     Route::patch('/spk/{id}/urgent', [SpkController::class, 'toggleUrgent'])->name('spk.toggle-urgent');

@@ -136,6 +136,7 @@ class MonitoringCetakService
                 'nama_mesin' => $m->nama_mesin,
                 'tipe_mesin' => $m->tipe_mesin,
                 'software' => $m->softwareLabel(),
+                'hotfolder' => app(\App\Services\MonitoringAgentBundleService::class)->hotfolderUntuk($m),
                 'pc_ip' => $m->pc_ip,
                 'printer_name' => $m->printer_name,
                 'agent_id' => $agent?->id,

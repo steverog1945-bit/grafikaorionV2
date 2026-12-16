@@ -155,6 +155,7 @@ PC F7270 (server ini sendiri): agent lama diganti script repo current
 | `MonitoringAgentScriptTest` (baru, 8 tes) | PASS - penjaga statis PS2.0/progress/retry/installer |
 | `SublimeMonitoringTest` (12 tes) + `PemakaianMesinMonitoringTest` (4) | PASS - parser baru, token anti false-match, field utama tidak ditimpa total mesin, siklus produksi terakhir |
 | `JerseyBiayaDesainTest` (10 tes) | PASS - bypass parsial ditolak, preview ikut guard, format jutaan |
+| `MonitoringAgentBundleTest` (baru, 7 tes) | PASS - bundle spooler/hotfolder, token cocok DB & berotasi per unduhan, anti-injeksi config, tamu/kasir ditolak, admin bisa unduh |
 | Suite Jersey + Monitoring (18 berkas) | PASS - 146 tes / 812 assertion |
 | PHPStan file berubah | `[OK] No errors` |
 | PowerShell Parser semua .ps1 | OK (6 file) |
@@ -173,3 +174,23 @@ PC F7270 (server ini sendiri): agent lama diganti script repo current
   antrean di luar scope audit ini).
 - `statusCounts` tetap query terpisah dari queue (beban poll turun dari
   preload agent + cache pemakaian + progress per-grup, bukan nol).
+
+## 6. Pasang agent dari halaman Monitoring Cetak (16 Des 2026)
+
+Setiap kartu mesin kini punya tombol/feld **Pasang agent**. Tombol membuka
+modal berisi field Nama Printer (dan HotPath khusus FLORA) lalu tombol
+"Unduh bundle (.zip)". Server (`MonitoringAgentBundleService`) membuat zip
+berisi script agent terkini, `agent.config` terisi Server + token BARU
+(rotasi per unduhan; token lama mesin itu langsung tidak berlaku) + nilai
+field operator, dan CARA-PASANG.txt. Endpoint berada di grup route yang sama
+dengan halaman (menu SPK) — tamu diarahkan ke login, role tanpa menu SPK
+ditolak.
+
+Batasan Windows yang tidak bisa ditawar: browser/server tidak bisa
+mengeksekusi instalasi di PC lain (WinRM/RDP antar-PC produksi tertutup dan
+Windows sendiri menuntut Administrator di PC tujuan). Jadi alurnya tetap:
+unduh dari halaman → bawa ke PC tujuan → extract → jalankan installer
+sebagai Administrator (satu perintah, sudah tercetak di CARA-PASANG.txt).
+Setelah agent pertama terpasang, sisanya melapor sendiri. Override base URL
+agent tersedia lewat `MONITORING_CETAK_AGENT_SERVER_URL` bila hostname LAN
+server berbeda dari yang dipakai membuka halaman.

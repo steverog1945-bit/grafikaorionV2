@@ -56,6 +56,40 @@ class MonitoringCetakController extends Controller
         }
     }
 
+    /**
+     * Unduh bundle installer agent satu mesin (tombol "Pasang Agent" pada
+     * kartu mesin). Token di dalam zip BARU setiap unduhan dan langsung
+     * merotasi token mesin itu — zip tidak boleh dibagikan ulang.
+     *
+     * Instalasi tetap dijalankan sebagai Administrator di PC tujuan:
+     * browser/server tidak bisa (dan tidak boleh) mengeksekusi apa pun di
+     * PC produksi lain. Bundle ini menyiapkan semuanya selain klik itu.
+     */
+    public function agentBundle(\Illuminate\Http\Request $request, \App\Models\MonitoringMachine $mesin)
+    {
+        $printer = (string) $request->input('printer', '');
+        $hotPath = (string) $request->input('hotpath', '');
+
+        $serverUrl = (string) (config('monitoring_cetak.agent_server_url') ?: '');
+        if ($serverUrl === '') {
+            // Base ERP tanpa segmen /public: agent menempelkan
+            // /api/monitoring-cetak/agent langsung ke sini, dan Apache
+            // folder aplikasi me-route keduanya (terbukti 200).
+            $base = rtrim($request->getBaseUrl(), '/');
+            if (str_ends_with($base, '/public')) {
+                $base = substr($base, 0, -strlen('/public'));
+            }
+            $serverUrl = $request->getSchemeAndHttpHost() . $base;
+        }
+
+        $bundle = app(\App\Services\MonitoringAgentBundleService::class);
+
+        $response = response()->download($bundle->buatZip($mesin, $printer, $hotPath, $serverUrl), $bundle->namaFile($mesin));
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response->deleteFileAfterSend(true);
+    }
+
     private function payload(): array
     {
         $queue = $this->query->activeQueue();
