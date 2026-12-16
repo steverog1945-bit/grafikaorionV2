@@ -51,6 +51,7 @@ class MonitoringAgentBundleService
     {
         $hotfolder = $this->hotfolderUntuk($mesin, $hotPath);
         $token = $this->tokenBaruAktifkan($mesin);
+        $identitas = $this->identitasAgent($mesin, $hotfolder);
 
         $printerBersih = $this->bersihkanNilai($printer);
         if ($printerBersih === '') {
@@ -75,6 +76,7 @@ class MonitoringAgentBundleService
         $barisConfig[] = 'AgentPath=/api/monitoring-cetak/agent';
         $barisConfig[] = 'PollSeconds=' . ($hotfolder ? '3' : '2');
         $barisConfig[] = 'HeartbeatSeconds=30';
+        $barisConfig[] = 'LogName=' . $identitas['log'];
         $config = implode("\r\n", $barisConfig) . "\r\n";
 
         $zipPath = tempnam(sys_get_temp_dir(), 'agent-bundle-') . '.zip';
@@ -155,6 +157,26 @@ class MonitoringAgentBundleService
     }
 
     /**
+     * Identitas unik agent untuk satu mesin. Satu PC bisa men-drive beberapa
+     * mesin (mis. .17: INDOOR + KONICA + ROLAND); bila task/config/log
+     * memakai nama default yang sama, pemasangan mesin kedua menghentikan
+     * agent mesin pertama (task /end + config tertimpa) sehingga kartu
+     * sempat SIAGA lalu OFFLINE beberapa menit kemudian.
+     *
+     * @return array{task: string, config: string, log: string}
+     */
+    private function identitasAgent(MonitoringMachine $mesin, bool $hotfolder): array
+    {
+        $id = (int) $mesin->id;
+
+        return [
+            'task' => ($hotfolder ? 'OrionHotfolderAgent-' : 'OrionMonitorAgent-') . $id,
+            'config' => ($hotfolder ? 'agent-' . $id . '.hotfolder.config' : 'agent-' . $id . '.config'),
+            'log' => ($hotfolder ? 'hotfolder-agent-' . $id . '.log' : 'agent-' . $id . '.log'),
+        ];
+    }
+
+    /**
      * Launcher satu-klik untuk PC tujuan: klik dua kali -> minta izin
      * Administrator (UAC) -> pasang dari agent.config di folder ini -> jendela
      * berhenti menampilkan hasil (tidak hilang sendiri). Tanpa mengetik perintah.
@@ -166,6 +188,7 @@ class MonitoringAgentBundleService
             $nama = 'MESIN ' . $mesin->id;
         }
         $installer = $hotfolder ? 'install-hotfolder-agent.ps1' : 'install-agent-win7.ps1';
+        $identitas = $this->identitasAgent($mesin, $hotfolder);
 
         return implode("\r\n", [
             '@echo off',
@@ -182,13 +205,15 @@ class MonitoringAgentBundleService
             ')',
             '',
             'echo === Pasang Agent ORION - ' . $nama . ' ===',
-            'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0' . $installer . '" -ConfigFile "%~dp0agent.config" %*',
+            'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0' . $installer . '" -ConfigFile "%~dp0agent.config" -TaskName "' . $identitas['task'] . '" -ConfigName "' . $identitas['config'] . '" -LogName "' . $identitas['log'] . '" %*',
             'set "EC=%ERRORLEVEL%"',
             'echo.',
             'if "%EC%"=="0" (',
             '    echo [OK] Agent terpasang. Kartu ' . $nama . ' di halaman Monitoring Cetak akan berubah SIAGA.',
+            '    echo Task Windows: ' . $identitas['task'] . ' ^| Log: %ProgramData%\\OrionMonitor\\' . $identitas['log'],
             ') else (',
             '    echo [GAGAL] Kode %EC%. Baca pesan di atas, perbaiki agent.config, lalu klik dua kali PASANG-AGENT.cmd lagi.',
+            '    echo Detail error tersimpan di: %ProgramData%\\OrionMonitor\\install-agent.log',
             ')',
             'echo.',
             'pause',
@@ -201,6 +226,7 @@ class MonitoringAgentBundleService
     {
         $nama = strtoupper((string) $mesin->nama_mesin);
         $installer = $hotfolder ? 'install-hotfolder-agent.ps1' : 'install-agent-win7.ps1';
+        $identitas = $this->identitasAgent($mesin, $hotfolder);
         $manual = $hotfolder
             ? '.\\install-hotfolder-agent.ps1 -ConfigFile .\\agent.config'
             : '.\\install-agent-win7.ps1 -ConfigFile .\\agent.config';
@@ -215,12 +241,15 @@ class MonitoringAgentBundleService
             '2) Klik dua kali PASANG-AGENT.cmd lalu klik Yes pada jendela izin Administrator (UAC).',
             '   Jendela akan menampilkan proses dan berhenti dengan [OK] atau [GAGAL] — tidak langsung hilang.',
             '   Server, token, dan nama printer' . ($hotfolder ? '/HotPath' : '') . ' sudah dibaca otomatis dari agent.config di folder ini.',
-            '3) Verifikasi: log %ProgramData%\\OrionMonitor\\' . ($hotfolder ? 'hotfolder-agent.log' : 'agent.log') . ' berisi "Hello OK - token tervalidasi server."',
+            '3) Verifikasi: log %ProgramData%\\OrionMonitor\\' . $identitas['log'] . ' berisi "Hello OK - token tervalidasi server."',
             '4) Buka halaman Monitoring Cetak ERP — kartu mesin ini harus SIAGA, lalu CETAK saat job berjalan.',
             '5) Hapus folder bundle ini (berisi token) dari PC ini.',
             '',
+            'SATU PC BANYAK MESIN: tidak masalah. Setiap mesin memakai Scheduled Task, file config, dan log sendiri (' . $identitas['task'] . '), jadi memasang mesin kedua TIDAK mematikan agent mesin pertama. Pasang semua bundle mesin yang di-drive PC ini, satu per satu.',
+            '',
             'Bila [GAGAL]: pesan di jendela menyebut nama printer yang tersedia di PC ini. Perbaiki baris '
                 . ($hotfolder ? 'HotPath=' : 'Printers=') . ' di agent.config dengan Notepad (atau unduh ulang bundle dari halaman dengan isian yang benar), lalu klik dua kali PASANG-AGENT.cmd lagi.',
+            'Detail teknis error tersimpan di %ProgramData%\\OrionMonitor\\install-agent.log — kirim file itu bila butuh bantuan.',
             '',
             'Cek koneksi ke server ERP: buka ' . rtrim($serverUrl, '/') . ' di browser — halaman login harus muncul.',
             ($hotfolder

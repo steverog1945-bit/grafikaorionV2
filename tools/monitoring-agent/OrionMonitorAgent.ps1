@@ -18,16 +18,19 @@ $ErrorActionPreference = 'Stop'
 if (-not $ConfigPath) { $ConfigPath = Join-Path $env:SystemDrive 'OrionMonitor\agent.config' }
 
 $LogDir = Join-Path $env:ProgramData 'OrionMonitor'
-$LogFile = Join-Path $LogDir 'agent.log'
+# Satu PC bisa men-drive beberapa mesin (mis. .17: INDOOR + KONICA + ROLAND).
+# Tiap agent memakai log sendiri dari config LogName= supaya log tidak saling
+# timpa dan deteksi "Hello OK" installer tidak membaca log agent lain.
+$script:LogFile = Join-Path $LogDir 'agent.log'
 
 function Write-Log([string]$msg) {
     try {
         if (-not (Test-Path $LogDir)) { New-Item -ItemType Directory -Path $LogDir -Force | Out-Null }
-        if ((Test-Path $LogFile) -and ((Get-Item $LogFile).Length -gt 5MB)) {
-            Move-Item $LogFile ($LogFile + '.1') -Force
+        if ((Test-Path $script:LogFile) -and ((Get-Item $script:LogFile).Length -gt 5MB)) {
+            Move-Item $script:LogFile ($script:LogFile + '.1') -Force
         }
         $line = '{0} | {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg
-        Add-Content -Path $LogFile -Value $line -Encoding UTF8
+        Add-Content -Path $script:LogFile -Value $line -Encoding UTF8
     } catch { }
 }
 
@@ -142,7 +145,11 @@ try { $script:Cfg = Read-Config } catch {
     exit 1
 }
 
-Write-Log "Agent mulai (PS2.0/Win7). Server=$($script:Cfg.Server) Path=$($script:Cfg.AgentPath) Printers=$($script:Cfg.Printers -join ', ')"
+if ($script:Cfg.ContainsKey('LogName') -and $script:Cfg.LogName) {
+    $script:LogFile = Join-Path $LogDir $script:Cfg.LogName
+}
+
+Write-Log "Agent mulai (PS2.0/Win7). Config=$ConfigPath Log=$($script:LogFile) Server=$($script:Cfg.Server) Path=$($script:Cfg.AgentPath) Printers=$($script:Cfg.Printers -join ', ')"
 
 # Validasi nama printer di startup: config yang tidak persis sama dengan
 # queue Windows membuat agent online tetapi tidak pernah melihat satu pun
@@ -179,6 +186,7 @@ if ($heartbeatSec -lt 1) { $heartbeatSec = 30 }
 
 $jobs = @{}
 $terakhirHeartbeat = [datetime]::MinValue
+$terakhirCekLain = [datetime]::MinValue
 $gagalBeruntun = 0
 
 while ($true) {
@@ -306,6 +314,27 @@ while ($true) {
                     }
                 }
             }
+        }
+
+        # Diagnosa "mesin jalan tapi kartu tidak berubah": bila ada job di PC
+        # ini yang namanya TIDAK cocok dengan printer di config (mis. RIP
+        # mencetak lewat queue lain), catat sekali per 5 menit. Tanpa ini
+        # operator hanya melihat agent online yang diam.
+        if (($sekarang - $terakhirCekLain).TotalSeconds -ge 300) {
+            try {
+                $asing = @()
+                foreach ($j in @(Get-WmiObject -Query 'SELECT * FROM Win32_PrintJob')) {
+                    $cocok = $false
+                    foreach ($pr in $script:Cfg.Printers) {
+                        if ($j.Name -like "$pr*") { $cocok = $true; break }
+                    }
+                    if (-not $cocok) { $asing += [string]$j.Name }
+                }
+                if ($asing.Count -gt 0) {
+                    Write-Log ('INFO: job berjalan di queue LAIN (tidak cocok printer config): ' + (($asing | Select-Object -Unique) -join ' ; '))
+                }
+            } catch { }
+            $terakhirCekLain = $sekarang
         }
 
         $sekarang = Get-Date

@@ -302,3 +302,60 @@ S80670 (Onyx) / KONICA (Job Centro). Penanganan:
   `DIAGNOSA-MESIN.cmd` di .151 dan .150, kirim `diagnosa-<PC>.txt`; hasilnya
   menentukan mode final (nama printer/antrean Flexi di Windows atau HotPath
   folder RIP).
+
+## 10. SIAGA lalu OFFLINE + error merah saat pasang (16 Des 2026)
+
+Laporan operator: S80670 dan KONICA sempat SIAGA, saat mesin mencetak kartu
+tidak berubah, lalu beberapa menit kemudian OFFLINE; jendela cmd sempat
+menampilkan error merah.
+
+**Akar masalah yang terbukti:** PC `.17` men-drive TIGA mesin (INDOOR/KONICA/
+ROLAND), tetapi semua bundle memakai nama default yang sama:
+`TaskName=OrionMonitorAgent`, `ConfigName=agent.config`, `LogName=agent.log`.
+Pemasangan mesin kedua menjalankan `schtasks /end OrionMonitorAgent` dan
+menimpa config mesin pertama — agent pertama mati, kartu OFFLINE sekitar 2
+menit kemudian (ambang online server). Jejak DB saat kejadian: last_seen
+ROLAND 14:32, INDOOR 14:33, KONICA 14:37 — tiap agent hidup hanya sampai
+pemasangan berikutnya, bukan tiga agent bersamaan.
+
+**Perbaikan:**
+- Setiap bundle kini memakai identitas unik per mesin: task
+  `OrionMonitorAgent-<id>` (hotfolder `OrionHotfolderAgent-<id>`), config
+  `agent-<id>.config`, log `%ProgramData%\OrionMonitor\agent-<id>.log`
+  (hotfolder `hotfolder-agent-<id>.log`). Launcher meneruskan ketiganya ke
+  installer; config menyimpan `LogName=` sehingga agent memakai log sendiri.
+- Installer hanya menghentikan task miliknya sendiri. Task versi lama ber-nama
+  default dihapus HANYA bila config lama menunjuk daftar printer yang sama
+  (berarti mesin yang sama); task mesin lain di PC itu dipertahankan.
+- Transkrip seluruh proses instalasi disimpan ke
+  `%ProgramData%\OrionMonitor\install-agent.log`, termasuk pesan error merah;
+  launcher menunjuk file itu saat `[GAGAL]`.
+- Agent spooler mencatat sekali per 5 menit bila ada job berjalan di queue
+  yang TIDAK cocok dengan `Printers=` (mis. RIP mencetak lewat queue lain):
+  `INFO: job berjalan di queue LAIN ...` — supaya "mesin jalan, kartu diam"
+  bisa didiagnosis dari log tanpa menebak.
+- README dan CARA-PASANG menjelaskan aturan satu PC banyak mesin.
+
+**Uji nyata di PC server (DB staging + server lokal, task/config/log di folder
+uji, token mesin asli tidak disentuh):**
+1. Dua bundle mesin uji (printer berbeda) dipasang berurutan lewat
+   `PASANG-AGENT.cmd` + `-InstallDir` uji. Keduanya `[OK]`, task
+   `OrionMonitorAgent-47` dan `-48` `Running` BERSAMAAN, `last_seen_at` kedua
+   agent terus diperbarui, dan log terpisah `agent-47.log`/`agent-48.log`
+   berisi `Hello OK`. Task asli F7270 (`OrionMonitorAgent`) tidak tersentuh.
+2. Uji pembersihan task lama: task `OrionMonitorAgent-Hotfolder` dengan
+   printer berbeda DIPERTAHANKAN saat memasang mesin lain; task dengan printer
+   yang sama dihapus setelah pemasangan mesin itu. Tidak ada mesin lain yang
+   ikut mati.
+3. Uji kegagalan: printer salah → error merah tercatat di
+   `install-agent.log`, launcher menampilkan `[GAGAL] Kode 1` + lokasi log,
+   task mesin lain tetap `Running`.
+4. Semua data/task/folder uji dibersihkan setelah pengujian.
+
+**Tindakan di lapangan:** unduh ulang bundle untuk S80670, KONICA, dan ROLAND
+dari halaman, lalu pasang satu per satu di `.17` (unduh → pasang → verifikasi
+SIAGA, lanjut mesin berikut). Jangan menyimpan unduhan lama: setiap unduhan
+merotasi token mesin tersebut, jadi agent lama untuk mesin itu langsung mati.
+Bila kartu tetap tidak berubah saat mencetak, kirim
+`%ProgramData%\OrionMonitor\agent-<id>.log` (baris `queue LAIN`) atau jalankan
+`DIAGNOSA-MESIN.cmd` saat job sedang mencetak.

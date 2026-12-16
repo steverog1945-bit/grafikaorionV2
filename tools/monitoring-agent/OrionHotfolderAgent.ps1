@@ -23,16 +23,17 @@ $ErrorActionPreference = 'Stop'
 if (-not $ConfigPath) { $ConfigPath = Join-Path $env:SystemDrive 'OrionMonitor\agent.config' }
 
 $LogDir = Join-Path $env:ProgramData 'OrionMonitor'
-$LogFile = Join-Path $LogDir 'hotfolder-agent.log'
+# Satu PC bisa men-drive beberapa mesin; log per agent lewat config LogName=.
+$script:LogFile = Join-Path $LogDir 'hotfolder-agent.log'
 
 function Write-Log([string]$msg) {
     try {
         if (-not (Test-Path $LogDir)) { New-Item -ItemType Directory -Path $LogDir -Force | Out-Null }
-        if ((Test-Path $LogFile) -and ((Get-Item $LogFile).Length -gt 5MB)) {
-            Move-Item $LogFile ($LogFile + '.1') -Force
+        if ((Test-Path $script:LogFile) -and ((Get-Item $script:LogFile).Length -gt 5MB)) {
+            Move-Item $script:LogFile ($script:LogFile + '.1') -Force
         }
         $line = '{0} | {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg
-        $line | Out-File -FilePath $LogFile -Append -Encoding UTF8
+        $line | Out-File -FilePath $script:LogFile -Append -Encoding UTF8
     } catch { }
 }
 
@@ -120,6 +121,12 @@ try { $script:Cfg = Read-Config } catch {
     exit 1
 }
 
+if ($script:Cfg.ContainsKey('LogName') -and $script:Cfg.LogName) {
+    $script:LogFile = Join-Path $LogDir $script:Cfg.LogName
+}
+
+Write-Log "Agent hotfolder mulai. Config=$ConfigPath Log=$($script:LogFile) Server=$($script:Cfg.Server) Printers=$($script:Cfg.Printers -join ', ') HotPath=$($script:Cfg.HotPath)"
+
 if (-not $script:Cfg.HotPath) {
     Write-Log "FATAL: HotPath kosong di config"
     exit 1
@@ -137,7 +144,7 @@ while (-not (Test-Path $hotPath)) {
     Start-Sleep -Seconds 30
 }
 
-Write-Log "Hotfolder agent mulai. HotPath=$hotPath Printers=$($script:Cfg.Printers -join ', ')"
+Write-Log "Hotfolder siap dipantau. HotPath=$hotPath"
 
 # Hello dengan retry tak terbatas ber-backoff: kegagalan sesaat saat boot
 # (jaringan/flag server) tidak boleh mematikan agent sampai reboot.

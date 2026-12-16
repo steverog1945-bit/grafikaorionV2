@@ -111,6 +111,9 @@ class MonitoringAgentBundleTest extends TestCase
         $this->assertStringContainsString("\r\npause\r\n", $cmd, 'jendela harus berhenti agar hasil tidak hilang sendiri');
         $this->assertDoesNotMatchRegularExpression('/^#/m', $cmd, 'batch memakai rem, bukan #');
         $this->assertStringNotContainsString('install-hotfolder-agent.ps1', $cmd);
+        $this->assertStringContainsString('-TaskName "OrionMonitorAgent-' . $this->mesinEpson->id . '"', $cmd, 'task unik per mesin (PC boleh punya beberapa mesin)');
+        $this->assertStringContainsString('-ConfigName "agent-' . $this->mesinEpson->id . '.config"', $cmd);
+        $this->assertStringContainsString('-LogName "agent-' . $this->mesinEpson->id . '.log"', $cmd);
 
         $this->assertArrayHasKey('DIAGNOSA-MESIN.cmd', $isi);
         $this->assertArrayHasKey('diagnosa-mesin.ps1', $isi);
@@ -123,6 +126,7 @@ class MonitoringAgentBundleTest extends TestCase
         $this->assertStringContainsString('http://192.168.1.26/grafikaorionV2', $isi['CARA-PASANG.txt'], 'CARA-PASANG harus memakai server URL bundle, bukan hardcode host lain');
         $this->assertStringContainsString('Printers=EPSON SC-Test', $config);
         $this->assertStringContainsString('AgentPath=/api/monitoring-cetak/agent', $config);
+        $this->assertStringContainsString('LogName=agent-' . $this->mesinEpson->id . '.log', $config);
 
         $token = $this->tokenDariConfig($config);
         $agent = MonitoringAgent::where('monitoring_mesin_id', $this->mesinEpson->id)->where('aktif', true)->first();
@@ -142,8 +146,33 @@ class MonitoringAgentBundleTest extends TestCase
         $this->assertStringContainsString('HotPath=C:\RIP\IN', $isi['agent.config']);
         $this->assertStringContainsString('install-hotfolder-agent.ps1', $isi['PASANG-AGENT.cmd']);
         $this->assertStringContainsString('-ConfigFile "%~dp0agent.config"', $isi['PASANG-AGENT.cmd']);
+        $this->assertStringContainsString('-TaskName "OrionHotfolderAgent-' . $this->mesinFlora->id . '"', $isi['PASANG-AGENT.cmd']);
+        $this->assertStringContainsString('LogName=hotfolder-agent-' . $this->mesinFlora->id . '.log', $isi['agent.config']);
         $this->assertStringContainsString('http://192.168.50.9/erp', $isi['CARA-PASANG.txt']);
         $this->assertStringNotContainsString('192.168.1.26', $isi['CARA-PASANG.txt'], 'host server lain tidak boleh di-hardcode');
+    }
+
+    /**
+     * PC .17 men-drive INDOOR + KONICA + ROLAND. Nama task/config/log yang
+     * sama dulu membuat pemasangan mesin kedua menghentikan agent mesin
+     * pertama: kartu SIAGA lalu OFFLINE beberapa menit kemudian.
+     */
+    public function test_dua_mesin_di_satu_pc_memakai_task_config_log_berbeda(): void
+    {
+        $mesinKedua = MonitoringMachine::create([
+            'nama_mesin' => 'KONICA MINOLTA', 'tipe_mesin' => 'Laser A3', 'software' => 'jobcentro', 'aktif' => true,
+        ]);
+        $svc = app(MonitoringAgentBundleService::class);
+
+        $a = $this->bacaZip($svc->buatZip($this->mesinEpson, 'P1', '', 'http://x'));
+        $b = $this->bacaZip($svc->buatZip($mesinKedua, 'P2', '', 'http://x'));
+
+        $this->assertStringNotContainsString('OrionMonitorAgent-' . $mesinKedua->id, $a['PASANG-AGENT.cmd']);
+        $this->assertStringContainsString('OrionMonitorAgent-' . $mesinKedua->id, $b['PASANG-AGENT.cmd']);
+        $this->assertStringNotContainsString('agent-' . $mesinKedua->id . '.config', $a['PASANG-AGENT.cmd']);
+        $this->assertStringContainsString('agent-' . $mesinKedua->id . '.config', $b['PASANG-AGENT.cmd']);
+        $this->assertStringContainsString('LogName=agent-' . $mesinKedua->id . '.log', $b['agent.config'], 'log agent tidak boleh saling timpa di satu PC');
+        $this->assertStringNotContainsString('LogName=agent-' . $mesinKedua->id . '.log', $a['agent.config']);
     }
 
     public function test_mesin_flexi_pakai_hotfolder_hanya_bila_hotpath_diisi(): void

@@ -107,6 +107,34 @@ class MonitoringAgentScriptTest extends TestCase
         $this->assertStringContainsString('agent.hotfolder.config', $isi);
     }
 
+    /**
+     * Satu PC boleh men-drive beberapa mesin: task/config/log per mesin.
+     * Installer juga menyimpan transkrip error dan hanya menghapus task
+     * default lama yang menunjuk printer yang sama (mesin yang sama).
+     */
+    public function test_installer_memakai_log_per_mesin_dan_transkrip_error(): void
+    {
+        foreach (['install-agent.ps1', 'install-agent-win7.ps1', 'install-hotfolder-agent.ps1'] as $f) {
+            $isi = $this->isi($f);
+            $this->assertStringContainsString('[string]$LogName', $isi, $f);
+            $this->assertStringContainsString('LogName=$LogName', $isi, $f);
+            $this->assertStringContainsString('install-agent.log', $isi, $f);
+            $this->assertStringContainsString('Start-Transcript', $isi, $f);
+            $this->assertStringContainsString('BacaPrinterConfig', $isi, $f);
+            $this->assertStringContainsString('OrionMonitorAgent-Hotfolder', $isi, $f);
+        }
+    }
+
+    public function test_agent_memakai_nama_log_dari_config(): void
+    {
+        foreach (['OrionMonitorAgent.ps1', 'OrionHotfolderAgent.ps1'] as $f) {
+            $isi = $this->isi($f);
+            $this->assertStringContainsString("ContainsKey('LogName')", $isi, $f);
+            $this->assertStringContainsString('$script:LogFile', $isi, $f);
+        }
+        $this->assertStringContainsString('queue LAIN', $this->isi('OrionMonitorAgent.ps1'), 'agent mencatat job yang tidak cocok printer config');
+    }
+
     public function test_uninstall_mendukung_keepconfig(): void
     {
         $isi = $this->isi('uninstall-agent.ps1');

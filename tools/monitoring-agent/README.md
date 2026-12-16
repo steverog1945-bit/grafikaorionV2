@@ -77,8 +77,17 @@ Verifikasi (PC mana pun di LAN, atau browser): buka
 `http://<host-erp>/monitoring-cetak` — mesin harus muncul **SIAGA** dalam
 <1 menit setelah task terdaftar; **CETAK** saat job muncul di spooler.
 
-Log agent: `%ProgramData%\OrionMonitor\agent.log`
-Status task: `schtasks /query /tn OrionMonitorAgent /v`
+Log agent: `%ProgramData%\OrionMonitor\<LogName di config>` — bundle dari halaman
+memakai `agent-<id_mesin>.log` (hotfolder: `hotfolder-agent-<id_mesin>.log`).
+Status task: `schtasks /query /tn <TaskName di config> /v` — bundle memakai
+`OrionMonitorAgent-<id_mesin>`.
+Log kegagalan instalasi (termasuk error merah): `%ProgramData%\OrionMonitor\install-agent.log`.
+
+**Satu PC banyak mesin (mis. .17: INDOOR + KONICA + ROLAND):** bundle dari
+halaman sudah otomatis memberi tiap mesin Scheduled Task, file config, dan log
+sendiri, jadi memasang mesin kedua tidak mematikan agent mesin pertama. Jangan
+pernah memasang dua mesin dengan `-TaskName`/`-ConfigName` default yang sama —
+itu saling menimpa (gejala: kartu SIAGA lalu OFFLINE beberapa menit kemudian).
 
 ## Contoh: PC 192.168.1.17 (INDOOR + KONICA)
 

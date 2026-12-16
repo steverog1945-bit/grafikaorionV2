@@ -31,10 +31,20 @@ param(
     [string]$InstallDir = (Join-Path $env:SystemDrive 'OrionMonitor'),
     [string]$TaskName = 'OrionMonitorAgent',
     [string]$ConfigName = 'agent.config',
+    [string]$LogName = 'agent.log',
     [string]$ConfigFile = ''
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Transkrip seluruh proses (termasuk pesan error merah) ke satu file supaya
+# operator bisa mengirim bukti kegagalan tanpa menyalin layar.
+$logInstalasi = Join-Path $env:ProgramData 'OrionMonitor\install-agent.log'
+try {
+    $folderLog = Split-Path -Parent $logInstalasi
+    if (-not (Test-Path $folderLog)) { New-Item -ItemType Directory -Path $folderLog -Force | Out-Null }
+    Start-Transcript -Path $logInstalasi -Force | Out-Null
+} catch { }
 
 Write-Host '=== ORION Monitor Agent - Instalasi (Win7/PS2.0) ===' -ForegroundColor Cyan
 
@@ -51,6 +61,7 @@ if ($ConfigFile) {
         $v = $t.Substring($eq + 1).Trim()
         if ($k -eq 'Server' -and -not $PSBoundParameters.ContainsKey('Server')) { $Server = $v }
         elseif ($k -eq 'Token' -and -not $PSBoundParameters.ContainsKey('Token')) { $Token = $v }
+        elseif ($k -eq 'LogName' -and -not $PSBoundParameters.ContainsKey('LogName') -and $v) { $LogName = $v }
         elseif ($k -eq 'Printers' -and -not $PSBoundParameters.ContainsKey('Printers')) {
             $Printers = @($v -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
         }
@@ -84,6 +95,7 @@ $content += "Printers=" + ($Printers -join ',') + "`r`n"
 $content += "AgentPath=/api/monitoring-cetak/agent`r`n"
 $content += "PollSeconds=2`r`n"
 $content += "HeartbeatSeconds=30`r`n"
+$content += "LogName=$LogName`r`n"
 Set-Content -Path $path -Value $content -Encoding ASCII
 
 # JANGAN $PSScriptRoot: pada PS 2.0 variabel itu hanya valid di script
@@ -114,7 +126,43 @@ $mulaRun = Get-Date
 schtasks /run /tn $TaskName | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "schtasks /run gagal (exit $LASTEXITCODE) untuk task $TaskName" }
 
-$logPath = Join-Path $env:ProgramData 'OrionMonitor\agent.log'
+# Mesin lain di PC yang sama TIDAK boleh terganggu. Hanya task versi lama
+# (nama default sebelum penamaan per-mesin) yang menunjuk printer SAMA yang
+# dihapus — itu agent mesin ini juga, bukan mesin lain.
+function BacaPrinterConfig([string]$cfgPath) {
+    if (-not (Test-Path $cfgPath)) { return '' }
+    $baris = @(Get-Content $cfgPath | Where-Object { $_ -match '^\s*Printers\s*=' })
+    if ($baris.Count -eq 0) { return '' }
+    $nilai = ([string]$baris[0]) -replace '^\s*Printers\s*=\s*', ''
+    $daftar = @($nilai -split '[,|]' | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ } | Sort-Object)
+    return ($daftar -join ';')
+}
+
+function ConfigPathTask([string]$namaTask) {
+    try {
+        $out = @(& schtasks /query /tn $namaTask /xml 2>$null)
+        if ($LASTEXITCODE -ne 0) { return '' }
+        $teks = [string]::Join(' ', $out)
+        $m = [regex]::Match($teks, '-ConfigPath\s+&quot;([^&]+)&quot;')
+        if (-not $m.Success) { $m = [regex]::Match($teks, '-ConfigPath\s+"([^"]+)"') }
+        if ($m.Success) { return $m.Groups[1].Value }
+    } catch { }
+    return ''
+}
+
+$printerKita = (@($Printers | ForEach-Object { $_.Trim().ToLower() } | Sort-Object) -join ';')
+foreach ($namaLama in @('OrionMonitorAgent', 'OrionMonitorAgent-Hotfolder')) {
+    if ($namaLama -eq $TaskName) { continue }
+    $cfgLama = ConfigPathTask $namaLama
+    if (-not $cfgLama) { continue }
+    if ((BacaPrinterConfig $cfgLama) -eq $printerKita) {
+        cmd /c "schtasks /end /tn `"$namaLama`" >nul 2>&1" | Out-Null
+        cmd /c "schtasks /delete /tn `"$namaLama`" /f >nul 2>&1" | Out-Null
+        Write-Host "Task lama '$namaLama' (printer sama) dihapus; tidak ada dua agent untuk mesin yang sama." -ForegroundColor Yellow
+    }
+}
+
+$logPath = Join-Path (Join-Path $env:ProgramData 'OrionMonitor') $LogName
 $helloOk = $false
 for ($i = 0; $i -lt 30; $i++) {
     Start-Sleep -Seconds 1
@@ -132,3 +180,4 @@ if ($helloOk) {
 }
 Write-Host "Log agent: $logPath"
 Write-Host "Config: $path"
+if ($logInstalasi) { try { Stop-Transcript | Out-Null } catch { } }
