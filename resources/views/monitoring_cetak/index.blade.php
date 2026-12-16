@@ -106,7 +106,7 @@
                     tanpa agent &middot; status hanya dari antrean SPK
                 @endif
             </p>
-            <button type="button" data-pasangan data-mesin-id="{{ $m['id'] }}" data-mesin-nama="{{ $m['nama_mesin'] }}" data-hotfolder="{{ ($m['hotfolder'] ?? false) ? '1' : '' }}" data-flexi="{{ ($m['flexi'] ?? false) ? '1' : '' }}" title="Unduh bundle installer agent (token baru setiap unduhan)" class="mt-2 inline-flex items-center gap-1.5 self-start rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100">
+            <button type="button" data-pasangan data-mesin-id="{{ $m['id'] }}" data-mesin-nama="{{ $m['nama_mesin'] }}" data-printer="{{ $m['printer_name'] ?? '' }}" data-hotfolder="{{ ($m['hotfolder'] ?? false) ? '1' : '' }}" data-flexi="{{ ($m['flexi'] ?? false) ? '1' : '' }}" title="Unduh bundle installer agent (token baru setiap unduhan)" class="mt-2 inline-flex items-center gap-1.5 self-start rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100">
                 <i class="fas fa-download text-[10px]"></i> Pasang agent
             </button>
         </article>
@@ -374,7 +374,7 @@
         const agentLine = m.agent_id
             ? `<p class="mt-auto text-[11px] ${m.agent_online ? 'text-emerald-700' : 'text-slate-400'}">agent: ${esc(m.agent_nama)} · ${m.agent_online ? 'online' : 'offline'}${m.agent_last_seen ? ' · ' + new Date(m.agent_last_seen).toLocaleString('id-ID') : ''}</p>`
             : `<p class="mt-auto text-[11px] text-slate-400">tanpa agent · status hanya dari antrean SPK</p>`;
-        const pasangBtn = `<button type="button" data-pasangan data-mesin-id="${Number(m.id) || 0}" data-mesin-nama="${esc(m.nama_mesin)}" data-hotfolder="${m.hotfolder ? '1' : ''}" data-flexi="${m.flexi ? '1' : ''}" title="Unduh bundle installer agent (token baru setiap unduhan)" class="mt-2 inline-flex items-center gap-1.5 self-start rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"><i class="fas fa-download text-[10px]"></i> Pasang agent</button>`;
+        const pasangBtn = `<button type="button" data-pasangan data-mesin-id="${Number(m.id) || 0}" data-mesin-nama="${esc(m.nama_mesin)}" data-printer="${esc(m.printer_name || '')}" data-hotfolder="${m.hotfolder ? '1' : ''}" data-flexi="${m.flexi ? '1' : ''}" title="Unduh bundle installer agent (token baru setiap unduhan)" class="mt-2 inline-flex items-center gap-1.5 self-start rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"><i class="fas fa-download text-[10px]"></i> Pasang agent</button>`;
         return `<article class="rounded-xl border border-slate-200 bg-white p-4 flex flex-col gap-2" data-mesin-id="${m.id}">
             <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0"><p class="text-sm font-semibold text-slate-900 leading-snug">${esc(m.nama_mesin)}</p>
@@ -425,6 +425,8 @@
         if (!modal) return;
         const nama = document.getElementById('pasangan-nama');
         if (nama) nama.textContent = btn.dataset.mesinNama || 'Mesin';
+        const printer = document.getElementById('pasangan-printer');
+        if (printer) printer.value = btn.dataset.printer || '';
         const form = document.getElementById('form-pasangan');
         if (form) form.action = (modal.dataset.base || '') + '/monitoring-cetak/agent-bundle/' + (Number(btn.dataset.mesinId) || 0);
         const wrapHot = document.getElementById('pasangan-hotpath-wrap');

@@ -141,7 +141,8 @@ class MonitoringCetakTest extends TestCase
             ->assertSee('Monitoring Cetak')
             ->assertSee('EPSON S80670')
             ->assertSee('TANPA AGENT')
-            ->assertSee('Antrean Hari Ini');
+            ->assertSee('Antrean Hari Ini')
+            ->assertSee('data-printer="Epson S80670"', false);
     }
 
     public function test_seed_mesins_idempoten(): void
