@@ -68,7 +68,7 @@
                 <th class="px-4 py-3 text-center">Status</th>
                 <th class="px-4 py-3 text-center">Bayar</th>
                 @bolehHarga<th class="px-4 py-3 text-right">Total</th>@endbolehHarga
-                <th class="px-4 py-3 text-center w-24">Aksi</th>
+                <th class="px-4 py-3 text-center w-28">Aksi</th>
             </tr>
         </thead>
         <tbody class="divide-y divide-slate-50">
@@ -87,11 +87,25 @@
                 </td>
                 <td data-label="Deadline" class="jersey-order-deadline px-4 py-3 text-center text-xs">{{ $o->deadline ? \Carbon\Carbon::parse($o->deadline)->translatedFormat('d M Y') : '-' }}</td>
                 <td data-label="Status" class="jersey-order-status px-4 py-3 text-center"><x-badge :status="$o->status" /></td>
-                <td data-label="Bayar" class="jersey-order-payment px-4 py-3 text-center"><x-badge :status="$o->status_pembayaran" /></td>
+                <td data-label="Bayar" class="jersey-order-payment px-4 py-3 text-center">
+                    <x-badge :status="$o->status_pembayaran" />
+                    @if($o->sisa_tagihan > 0)
+                        <p class="jersey-order-shortfall mt-1 text-[11px] font-medium whitespace-nowrap {{ $o->status_pembayaran === 'DP' ? 'text-amber-600' : 'text-rose-600' }}">
+                            @bolehHarga
+                                {{ $o->status_pembayaran === 'DP' ? 'Kurang' : 'Belum bayar' }} Rp {{ number_format($o->sisa_tagihan, 0, ',', '.') }}
+                            @else
+                                Belum lunas
+                            @endbolehHarga
+                        </p>
+                    @endif
+                </td>
                 @bolehHarga<td data-label="Total" class="jersey-order-total px-4 py-3 text-right font-medium">Rp {{ number_format($o->total, 0, ',', '.') }}</td>@endbolehHarga
-                <td data-label="Aksi" class="jersey-order-action px-4 py-3 text-center">
-                    <x-button href="{{ route('jersey.orders.show', $o->id) }}" size="icon" variant="ghost" class="hover:text-slate-700" title="Detail">
+                <td data-label="Aksi" class="jersey-order-action px-4 py-3 text-center whitespace-nowrap">
+                    <x-button href="{{ route('jersey.orders.show', $o->id) }}" size="icon" variant="ghost" class="hover:text-slate-700 me-1" title="Detail">
                         <i class="fas fa-eye text-xs"></i><span class="jersey-mobile-action-label">Detail</span>
+                    </x-button>
+                    <x-button href="{{ route('jersey.orders.print', [$o->id, 'thermal']) }}" target="_blank" rel="noopener" size="icon" variant="ghost" class="hover:text-slate-700" title="Cetak Nota Thermal (58mm)">
+                        <i class="fas fa-receipt text-xs"></i><span class="jersey-mobile-action-label">Nota Thermal</span>
                     </x-button>
                 </td>
             </tr>
