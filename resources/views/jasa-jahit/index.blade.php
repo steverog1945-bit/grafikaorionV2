@@ -42,7 +42,7 @@
         </div>
         <div class="bg-white rounded-lg border border-slate-200 px-4 py-3">
             <p class="text-[11px] font-medium text-slate-400">Nota Menunggu Jahit</p>
-            <p class="text-lg font-medium text-slate-900 mt-0.5">{{ $orderan->count() }}</p>
+            <p class="text-lg font-medium text-slate-900 mt-0.5">{{ $notaMenungguJahit }}</p>
         </div>
     </div>
 
@@ -514,11 +514,15 @@
             </x-form.select>
         </x-form.group>
 
-        <x-form.group label="Nota" name="id_transaksi_detail" dalam>
+        <x-form.group label="Nota" name="id_transaksi_detail" help="Pilihan abu-abu sudah pernah dicatat jahitnya, jadi tidak bisa dipilih lagi." dalam>
             <x-form.select name="id_transaksi_detail">
                 <option value="">Tanpa nota (biaya jahit lain)</option>
                 @foreach($orderan as $o)
-                    <option value="{{ $o->id_detail }}">{{ $o->nomor_nota }} · {{ $o->nama_file ?? $o->nama_produk }} ({{ $o->nama_finishing }}, qty {{ angka($o->qty, 2) }})</option>
+                    @php
+                        $sudahDicatat = (int) $o->jumlah_catatan > 0;
+                        $sudahDibayar = (int) $o->jumlah_dibayar > 0;
+                    @endphp
+                    <option value="{{ $o->id_detail }}" @disabled($sudahDicatat)>{{ $o->nomor_nota }} · {{ $o->nama_file ?? $o->nama_produk }} ({{ $o->nama_finishing }}, qty {{ angka($o->qty, 2) }})@if($sudahDibayar) — sudah dibayar @elseif($sudahDicatat) — sudah dicatat @endif</option>
                 @endforeach
             </x-form.select>
         </x-form.group>

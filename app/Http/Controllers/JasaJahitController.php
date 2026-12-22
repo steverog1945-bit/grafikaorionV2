@@ -62,6 +62,7 @@ class JasaJahitController extends Controller
             ->get();
 
         $orderan = $this->orderanPerluJahit($jenis->pluck('id_finishing')->filter());
+        $notaMenungguJahit = $orderan->filter(fn ($o) => (int) $o->jumlah_catatan === 0)->count();
         $orderJersey = $this->orderJerseyTerbuka();
 
         // 100 catatan terbaru. Untuk rekap panjang ada menu Laporan.
@@ -102,11 +103,15 @@ class JasaJahitController extends Controller
         $kerah = DB::table('jersey_collar_types')->orderBy('sort_order')->orderBy('name')->get(['id', 'name']);
 
         return view('jasa-jahit.index', compact(
-            'jenis', 'penjahit', 'belumDibayar', 'totalBelumDibayar', 'saldoKasKecil', 'bolehBayar', 'orderan', 'orderJersey', 'riwayat', 'totalBulanIni', 'satuan', 'finishing', 'lengan', 'kerah'
+            'jenis', 'penjahit', 'belumDibayar', 'totalBelumDibayar', 'saldoKasKecil', 'bolehBayar', 'orderan', 'notaMenungguJahit', 'orderJersey', 'riwayat', 'totalBulanIni', 'satuan', 'finishing', 'lengan', 'kerah'
         ));
     }
 
-    /** Baris nota yang finishing-nya tertaut ke katalog dan belum selesai dikerjakan. */
+    /**
+     * Baris nota yang finishing-nya tertaut ke katalog dan belum selesai dikerjakan.
+     * Catatan yang sudah ada (dan status dibayarnya) ikut dibawa supaya form bisa menonaktifkan
+     * pilihan yang sudah pernah dicatat, bukan menghilangkannya tanpa jejak.
+     */
     private function orderanPerluJahit($idsFinishing)
     {
         if ($idsFinishing->isEmpty()) {
@@ -117,12 +122,22 @@ class JasaJahitController extends Controller
             ->join('transaksi as t', 't.id_transaksi', '=', 'd.id_transaksi')
             ->leftJoin('finishing as f', 'f.id_finishing', '=', 'd.id_finishing')
             ->leftJoin('produk as p', 'p.id_produk', '=', 'd.id_produk')
+            ->leftJoinSub(
+                DB::table('jasa_jahit_catat')
+                    ->whereNotNull('id_transaksi_detail')
+                    ->groupBy('id_transaksi_detail')
+                    ->selectRaw('id_transaksi_detail, COUNT(*) as jumlah_catatan, SUM(CASE WHEN id_kas_kecil IS NOT NULL THEN 1 ELSE 0 END) as jumlah_dibayar'),
+                'jc', 'jc.id_transaksi_detail', '=', 'd.id_detail'
+            )
             ->whereIn('d.id_finishing', $idsFinishing)
             ->whereIn('d.status_spk', self::STATUS_MASIH_DIBUTUHKAN)
             ->where('t.status_nota', '!=', 'Dibatalkan')
+            ->orderByRaw('CASE WHEN COALESCE(jc.jumlah_catatan, 0) > 0 THEN 1 ELSE 0 END')
             ->orderBy('t.tgl_order', 'desc')
             ->select('d.id_detail', 'd.id_finishing', 'd.nama_file', 'd.qty', 'd.status_spk', 't.nomor_nota', 't.tgl_order',
-                'f.nama_finishing', DB::raw('COALESCE(p.nama_produk, "-") as nama_produk'))
+                'f.nama_finishing', DB::raw('COALESCE(p.nama_produk, "-") as nama_produk'),
+                DB::raw('COALESCE(jc.jumlah_catatan, 0) as jumlah_catatan'),
+                DB::raw('COALESCE(jc.jumlah_dibayar, 0) as jumlah_dibayar'))
             ->get();
     }
 
@@ -315,23 +330,45 @@ class JasaJahitController extends Controller
         // Harga katalog dipakai kecuali kasir mengisi harga yang benar-benar disepakati kali ini.
         $harga = $request->filled('harga') ? (float) $request->harga : (float) $jenis->harga_borongan;
         $qty = (float) $request->qty;
+        $idDetail = $request->id_transaksi_detail ? (int) $request->id_transaksi_detail : null;
 
         try {
-            DB::table('jasa_jahit_catat')->insert([
-                'id_jasa_jahit'       => $jenis->id_jasa_jahit,
-                'id_penjahit'         => $request->id_penjahit,
-                'id_transaksi_detail' => $request->id_transaksi_detail ?: null,
-                'qty'                 => $qty,
-                'harga_snapshot'      => $harga,
-                'total'               => round($qty * $harga, 2),
-                'tgl_catat'           => $request->tgl_catat,
-                'catatan'             => $request->catatan,
-                'id_user'             => Auth::id(),
-                'created_at'          => now(),
-                'updated_at'          => now(),
-            ]);
+            $hasil = DB::transaction(function () use ($jenis, $request, $harga, $qty, $idDetail) {
+                if ($idDetail) {
+                    // Kunci baris nota supaya dua pencatatan bersamaan untuk nota yang sama tidak sama-sama lolos.
+                    DB::table('transaksi_detail')->where('id_detail', $idDetail)->lockForUpdate()->first();
+                    $catatan = DB::table('jasa_jahit_catat')
+                        ->where('id_transaksi_detail', $idDetail)
+                        ->first(['id_kas_kecil']);
+                    if ($catatan) {
+                        return $catatan->id_kas_kecil
+                            ? "Nota ini sudah dicatat jahitnya dan upahnya sudah dibayar lewat KK-{$catatan->id_kas_kecil}. Batalkan pengeluaran di Kas Kecil dulu bila perlu dikoreksi."
+                            : 'Nota ini sudah dicatat jahitnya. Hapus catatan lama dulu bila perlu dicatat ulang.';
+                    }
+                }
+
+                DB::table('jasa_jahit_catat')->insert([
+                    'id_jasa_jahit'       => $jenis->id_jasa_jahit,
+                    'id_penjahit'         => $request->id_penjahit,
+                    'id_transaksi_detail' => $idDetail,
+                    'qty'                 => $qty,
+                    'harga_snapshot'      => $harga,
+                    'total'               => round($qty * $harga, 2),
+                    'tgl_catat'           => $request->tgl_catat,
+                    'catatan'             => $request->catatan,
+                    'id_user'             => Auth::id(),
+                    'created_at'          => now(),
+                    'updated_at'          => now(),
+                ]);
+
+                return null;
+            });
         } catch (\Throwable $e) {
             return redirect()->back()->withInput()->with('error', \App\Support\PesanError::untuk($e, 'Gagal mencatat jahit'));
+        }
+
+        if (is_string($hasil)) {
+            return redirect()->back()->withInput()->with('error', $hasil);
         }
 
         return redirect()->back()->with('success', 'Pengeluaran jahit dicatat.');
