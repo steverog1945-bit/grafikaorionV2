@@ -134,6 +134,27 @@
                             </a>
                         @endif
 
+                        {{-- Salin ringkasan tagihan: operator mengirim info nota
+                             (nomor, tanggal, konsumen, total/sisa, rekening)
+                             ke konsumen lewat WhatsApp. Nilai uang hanya
+                             untuk role yang boleh melihat harga. --}}
+                        @bolehHarga
+                            @if($t->status_nota !== 'Dibatalkan')
+                                <button type="button"
+                                        class="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-[11px] font-medium uppercase text-emerald-600 hover:bg-emerald-50 transition-all"
+                                        title="Salin ringkasan tagihan untuk dikirim ke konsumen"
+                                        data-tagihan
+                                        data-nota="{{ $t->nomor_nota }}"
+                                        data-tanggal="{{ \Carbon\Carbon::parse($t->tgl_order)->translatedFormat('d M Y H:i') }}"
+                                        data-konsumen="{{ mb_strtoupper((string) $t->nama_konsumen) }}"
+                                        data-total="{{ (float) $t->total_bayar }}"
+                                        data-terbayar="{{ (float) $t->total_terbayar }}"
+                                        onclick="salinTagihan(this)">
+                                    <i class="far fa-copy"></i> Salin
+                                </button>
+                            @endif
+                        @endbolehHarga
+
                         {{-- EDIT NOTA (selisih). Satu jalur untuk semua: operator
                              yang membuat nota (termasuk Operator Desain) bisa
                              mengoreksinya langsung lewat Input Pesanan. Nota TIDAK
@@ -230,6 +251,77 @@
 
             input.addEventListener('input', terapkan);
         })();
+
+        // ---------------------------------------------------------------- salin tagihan
+        // Rekening tujuan transfer diambil dari Master Bank (bank_perusahaan),
+        // dikirim controller sebagai $bankPerusahaan.
+        var REKENING_TAGIHAN = [
+            @foreach($bankPerusahaan as $b)
+            { bank: @json($b->nama_bank), nomor: @json($b->nomor_rekening), atasNama: @json($b->atas_nama) },
+            @endforeach
+        ];
+
+        function rupiahTagihan(n) {
+            return 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID');
+        }
+
+        function salinTagihan(btn) {
+            var d = btn.dataset;
+            var total = Number(d.total) || 0;
+            var terbayar = Number(d.terbayar) || 0;
+            var baris = [
+                '*TAGIHAN PEMBAYARAN - ORION GRAFIKA*',
+                'No. Nota : ' + d.nota,
+                'Tanggal  : ' + d.tanggal,
+                'Konsumen : ' + d.konsumen,
+                'Total    : ' + rupiahTagihan(total),
+            ];
+            if (terbayar > 0) {
+                baris.push('Sudah dibayar (DP): ' + rupiahTagihan(terbayar));
+                var sisa = Math.max(total - terbayar, 0);
+                baris.push(sisa > 0 ? 'Sisa tagihan     : ' + rupiahTagihan(sisa) : 'Status           : LUNAS');
+            }
+            if (REKENING_TAGIHAN.length) {
+                baris.push('', 'Transfer ke:');
+                REKENING_TAGIHAN.forEach(function (r) {
+                    baris.push('- ' + r.bank + ' ' + r.nomor + (r.atasNama ? ' a.n ' + r.atasNama : ''));
+                });
+            }
+            var teks = baris.join('\n');
+            var berhasil = function () {
+                var isiAsal = btn.innerHTML;
+                btn.innerHTML = '<i class="fas fa-check"></i> Tersalin';
+                btn.classList.add('text-emerald-700', 'bg-emerald-50');
+                setTimeout(function () {
+                    btn.innerHTML = isiAsal;
+                    btn.classList.remove('text-emerald-700', 'bg-emerald-50');
+                }, 1800);
+            };
+
+            // Clipboard API hanya tersedia di HTTPS/localhost. ERP diakses lewat
+            // http://<ip-lan>, jadi cadangan textarea + execCommand wajib ada.
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(teks).then(berhasil, function () { salinTeksCadangan(teks, berhasil); });
+            } else {
+                salinTeksCadangan(teks, berhasil);
+            }
+        }
+
+        function salinTeksCadangan(teks, berhasil) {
+            var ta = document.createElement('textarea');
+            ta.value = teks;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.top = '-1000px';
+            ta.style.fontSize = '16px';
+            document.body.appendChild(ta);
+            ta.select();
+            ta.setSelectionRange(0, teks.length);
+            var ok = false;
+            try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+            document.body.removeChild(ta);
+            if (ok) berhasil();
+        }
     </script>
 </div>
 @endsection

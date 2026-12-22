@@ -7,6 +7,7 @@ use App\Services\KasSesiService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use App\Models\Bank;
 use App\Services\HargaService;
 use App\Services\AccountingService;
 use App\Services\StokReversalService;
@@ -1006,7 +1007,10 @@ public function riwayat(Request $request)
         $t->alasan_edit = $penanda['alasan'];
     });
 
-    return view('penjualan.riwayat', compact('transaksis', 'from', 'to', 'konsumenTerpilih', 'isAdmin', 'pendingEditCount'));
+    // Rekening perusahaan untuk teks "Salin Tagihan" (info transfer ke konsumen).
+    $bankPerusahaan = Bank::orderBy('nama_bank')->get();
+
+    return view('penjualan.riwayat', compact('transaksis', 'from', 'to', 'konsumenTerpilih', 'isAdmin', 'pendingEditCount', 'bankPerusahaan'));
 }
 
 /**
