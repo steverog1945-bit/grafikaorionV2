@@ -286,6 +286,20 @@
                             @enderror
                         </x-form.group>
 
+                        {{-- Format teks tombol Salin di Riwayat Penjualan. Satu baris
+                             template = satu baris hasil; baris yang placeholder-nya
+                             kosong (mis. {sisa} pada nota tanpa DP) otomatis hilang. --}}
+                        <x-form.group label="Format Salin Tagihan (Riwayat Nota)" name="format_salin_tagihan"
+                            help="Teks yang disalin operator dari tombol Salin di Riwayat Penjualan. Placeholder: {nota}, {tanggal}, {konsumen}, {total}, {terbayar}, {sisa}, {status}, {rekening}. Baris berisi placeholder kosong otomatis dihilangkan. Kosongkan untuk memakai format bawaan."
+                            dalam>
+                            <textarea name="format_salin_tagihan" rows="12" spellcheck="false"
+                                placeholder="{{ \App\Models\AppSetting::FORMAT_SALIN_TAGIHAN_DEFAULT }}"
+                                class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner font-mono">{{ old('format_salin_tagihan', $setting->format_salin_tagihan ?? '') }}</textarea>
+                            @error('format_salin_tagihan')
+                                <p class="mt-1.5 ml-2 text-xs font-medium text-rose-500">{{ $message }}</p>
+                            @enderror
+                        </x-form.group>
+
                         <div class="pt-4 flex justify-end border-t border-slate-100">
                             <x-button type="submit" class="!px-10">Simpan Pengaturan</x-button>
                         </div>

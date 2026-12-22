@@ -34,6 +34,7 @@ class AppSetting extends Model
         'nota_footer_text',
         'qris_path',
         'pembulatan_nota',
+        'format_salin_tagihan',
         'tarif_listrik_per_kwh',
     ];
 
@@ -72,6 +73,9 @@ class AppSetting extends Model
             }
             if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'font_size_nota')) {
                 $kolom[] = 'font_size_nota';
+            }
+            if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'format_salin_tagihan')) {
+                $kolom[] = 'format_salin_tagihan';
             }
 
             return self::query()->select($kolom)->first() ?? self::create(['nama_aplikasi' => 'PRINT-ERP']);
@@ -124,5 +128,35 @@ class AppSetting extends Model
         return file_exists(public_path('storage/qris-bri.png'))
             ? asset('storage/qris-bri.png')
             : null;
+    }
+
+    /**
+     * Format bawaan teks "Salin Tagihan" (Riwayat Penjualan). Dipakai bila
+     * Administrator belum mengisi format sendiri di Pengaturan Aplikasi.
+     *
+     * Placeholder yang dikenal (diganti di sisi browser, lihat
+     * penjualan/riwayat.blade.php): {nota} {tanggal} {konsumen} {total}
+     * {terbayar} {sisa} {status} {rekening}. Baris yang memuat placeholder
+     * bernilai kosong otomatis dihilangkan (mis. baris DP pada nota yang
+     * belum dibayar sama sekali).
+     */
+    public const FORMAT_SALIN_TAGIHAN_DEFAULT = "*TAGIHAN PEMBAYARAN - ORION GRAFIKA*\n"
+        . "No. Nota : {nota}\n"
+        . "Tanggal  : {tanggal}\n"
+        . "Konsumen : {konsumen}\n"
+        . "Total    : {total}\n"
+        . "Sudah dibayar: {terbayar}\n"
+        . "Sisa tagihan : {sisa}\n"
+        . "{status}\n"
+        . "\n"
+        . "Transfer ke:\n"
+        . "{rekening}";
+
+    /** Format salin tagihan aktif: isian Administrator, atau format bawaan bila kosong. */
+    public static function formatSalinTagihan(): string
+    {
+        $teks = trim((string) (static::current()->format_salin_tagihan ?? ''));
+
+        return $teks !== '' ? $teks : self::FORMAT_SALIN_TAGIHAN_DEFAULT;
     }
 }

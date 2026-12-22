@@ -111,4 +111,44 @@ class SalinTagihanRiwayatTest extends TestCase
         $r->assertOk();
         $r->assertDontSee('data-tagihan', false);
     }
+
+    public function test_format_bawaan_dipakai_bila_pengaturan_kosong(): void
+    {
+        $this->buatNota('PJ-UJI-DP', 1200000, 300000);
+
+        $r = $this->actingAs($this->admin)->get('/penjualan/riwayat');
+
+        $r->assertOk();
+        $r->assertSee('TAGIHAN PEMBAYARAN - ORION GRAFIKA', false);
+        $r->assertSee('{nota}', false);
+        $r->assertSee('{rekening}', false);
+    }
+
+    public function test_format_dari_pengaturan_administrator_dipakai(): void
+    {
+        $this->buatNota('PJ-UJI-DP', 1200000, 300000);
+
+        $format = "Halo {konsumen},\nNota {nota} total {total}.";
+        $this->actingAs($this->admin)
+            ->post(route('pengaturan-aplikasi.update'), [
+                'nama_aplikasi' => 'Percetakan Uji',
+                'format_salin_tagihan' => $format,
+            ])->assertSessionHas('success');
+
+        $this->assertSame($format, \App\Models\AppSetting::current()->format_salin_tagihan);
+
+        $r = $this->get('/penjualan/riwayat');
+        $r->assertOk();
+        $r->assertSee('Halo {konsumen},', false);
+        $r->assertDontSee('TAGIHAN PEMBAYARAN - ORION GRAFIKA', false);
+    }
+
+    public function test_halaman_pengaturan_menampilkan_isian_format(): void
+    {
+        $r = $this->actingAs($this->admin)->get(route('pengaturan-aplikasi.edit'));
+
+        $r->assertOk();
+        $r->assertSee('name="format_salin_tagihan"', false);
+        $r->assertSee('{rekening}', false);
+    }
 }

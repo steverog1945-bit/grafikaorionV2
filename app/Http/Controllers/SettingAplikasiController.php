@@ -44,6 +44,7 @@ class SettingAplikasiController extends Controller
             'font_size_nota' => 'nullable|in:11,12,13,14,15',
             'nomor_nota_prefix' => 'nullable|string|max:20|regex:/^[A-Za-z0-9\-]+$/',
             'nota_footer_text' => 'nullable|string|max:5000',
+            'format_salin_tagihan' => 'nullable|string|max:5000',
             'pembulatan_nota' => 'nullable|in:tidak,100,500,1000',
             'tarif_listrik_per_kwh' => 'nullable|numeric|min:0|max:100000',
         ]);
@@ -77,6 +78,11 @@ class SettingAplikasiController extends Controller
         // tersedia supaya pengaturan lama tetap bisa disimpan sebelum migrasi.
         if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'font_size_nota')) {
             $updateData['font_size_nota'] = (int) ($data['font_size_nota'] ?? $setting->font_size_nota ?? 12);
+        }
+
+        // Format teks "Salin Tagihan" - kolom baru, simpan hanya bila sudah dimigrasi.
+        if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'format_salin_tagihan')) {
+            $updateData['format_salin_tagihan'] = ($data['format_salin_tagihan'] ?? null) ?: null;
         }
 
         if ($request->hasFile('logo')) {

@@ -125,12 +125,20 @@
                 </td>
                 <td class="px-8 py-5 text-right">
                     <div class="flex items-center justify-end gap-1.5">
-                        <a href="{{ route('penjualan.show', $t->id_transaksi) }}" class="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-[11px] font-medium uppercase text-indigo-600 hover:bg-indigo-50 transition-all">
-                            <i class="far fa-eye"></i> Lihat
+                        {{-- Aksi baris berupa IKON saja (label teks membuat kolom
+                             aksi terlalu lebar dan mendorong tombol lain keluar
+                             layar). Setiap ikon tetap punya title + aria-label
+                             agar maksudnya jelas saat disentuh/dibaca screen reader. --}}
+                        <a href="{{ route('penjualan.show', $t->id_transaksi) }}"
+                           class="inline-flex items-center justify-center w-9 h-9 rounded-lg text-indigo-600 hover:bg-indigo-50 transition-all"
+                           title="Lihat nota" aria-label="Lihat nota">
+                            <i class="far fa-eye"></i>
                         </a>
                         @if($t->status_nota !== 'Dibatalkan' && \App\Support\Izin::boleh(auth()->user(), [3, 16, 48]))
-                            <a href="{{ route('kasir.print-opsi', $t->id_transaksi) }}" target="_blank" class="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-[11px] font-medium uppercase text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-all" title="Cetak nota">
-                                <i class="fas fa-print"></i> Cetak
+                            <a href="{{ route('kasir.print-opsi', $t->id_transaksi) }}" target="_blank"
+                               class="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-all"
+                               title="Cetak nota" aria-label="Cetak nota">
+                                <i class="fas fa-print"></i>
                             </a>
                         @endif
 
@@ -141,8 +149,9 @@
                         @bolehHarga
                             @if($t->status_nota !== 'Dibatalkan')
                                 <button type="button"
-                                        class="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-[11px] font-medium uppercase text-emerald-600 hover:bg-emerald-50 transition-all"
+                                        class="inline-flex items-center justify-center w-9 h-9 rounded-lg text-emerald-600 hover:bg-emerald-50 transition-all"
                                         title="Salin ringkasan tagihan untuk dikirim ke konsumen"
+                                        aria-label="Salin ringkasan tagihan"
                                         data-tagihan
                                         data-nota="{{ $t->nomor_nota }}"
                                         data-tanggal="{{ \Carbon\Carbon::parse($t->tgl_order)->translatedFormat('d M Y H:i') }}"
@@ -150,7 +159,7 @@
                                         data-total="{{ (float) $t->total_bayar }}"
                                         data-terbayar="{{ (float) $t->total_terbayar }}"
                                         onclick="salinTagihan(this)">
-                                    <i class="far fa-copy"></i> Salin
+                                    <i class="far fa-copy"></i>
                                 </button>
                             @endif
                         @endbolehHarga
@@ -172,14 +181,15 @@
                              tidak bisa berbeda pendapat. --}}
                         @if($t->boleh_edit)
                             <a href="{{ route('penjualan.create', ['edit' => $t->id_transaksi]) }}"
-                               class="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-[11px] font-medium uppercase text-amber-600 hover:bg-amber-50 transition-all"
-                               title="Koreksi item nota ini (stok & jurnal hanya menyesuaikan selisihnya)">
-                                <i class="far fa-edit"></i> Edit
+                               class="inline-flex items-center justify-center w-9 h-9 rounded-lg text-amber-600 hover:bg-amber-50 transition-all"
+                               title="Koreksi item nota ini (stok & jurnal hanya menyesuaikan selisihnya)"
+                               aria-label="Edit nota">
+                                <i class="far fa-edit"></i>
                             </a>
                         @elseif($t->status_nota !== 'Dibatalkan' && !empty($t->alasan_edit) && (int) $t->id_user_kasir === (int) auth()->id())
-                            <span class="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-[11px] font-medium uppercase text-slate-300"
-                                  title="{{ $t->alasan_edit }}">
-                                <i class="far fa-edit"></i> Edit
+                            <span class="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-300"
+                                  title="{{ $t->alasan_edit }}" aria-label="Edit nota belum diperbolehkan">
+                                <i class="far fa-edit"></i>
                             </span>
                         @endif
 
@@ -191,9 +201,10 @@
                         @endphp
                         @if($bisaTambahItemRiwayat)
                             <a href="{{ route('penjualan.create', ['susulan' => $t->id_transaksi]) }}"
-                               class="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-[11px] font-medium uppercase text-indigo-500 hover:bg-indigo-50 transition-all"
-                               title="Tambah order susulan ke nota ini (hanya hari ini)">
-                                <i class="fas fa-plus"></i> Tambah Item
+                               class="inline-flex items-center justify-center w-9 h-9 rounded-lg text-indigo-500 hover:bg-indigo-50 transition-all"
+                               title="Tambah order susulan ke nota ini (hanya hari ini)"
+                               aria-label="Tambah item susulan">
+                                <i class="fas fa-plus"></i>
                             </a>
                         @endif
                     </div>
@@ -260,40 +271,61 @@
             { bank: @json($b->nama_bank), nomor: @json($b->nomor_rekening), atasNama: @json($b->atas_nama) },
             @endforeach
         ];
+        // Susunan teks diatur Administrator di Pengaturan Aplikasi
+        // (app_settings.format_salin_tagihan). Kosong = format bawaan.
+        var TEMPLATE_TAGIHAN = @json($formatTagihan);
 
         function rupiahTagihan(n) {
             return 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID');
+        }
+
+        // Isi placeholder {nama} pada template. Baris yang memuat placeholder
+        // BERNILAI KOSONG (mis. {sisa} saat belum ada DP) ikut dihilangkan
+        // supaya teks tidak berisi baris kosong yang membingungkan.
+        function isiTemplateTagihan(template, nilai) {
+            var keluaran = [];
+            String(template || '').split(/\r?\n/).forEach(function (baris) {
+                var lewati = false;
+                baris.replace(/\{([a-z_]+)\}/g, function (m, kunci) {
+                    if (Object.prototype.hasOwnProperty.call(nilai, kunci) && nilai[kunci] === '') lewati = true;
+                    return m;
+                });
+                if (lewati) return;
+                baris.replace(/\{([a-z_]+)\}/g, function (m, kunci) {
+                    return Object.prototype.hasOwnProperty.call(nilai, kunci) ? nilai[kunci] : m;
+                }).split('\n').forEach(function (b) { keluaran.push(b); });
+            });
+            while (keluaran.length && keluaran[0].trim() === '') keluaran.shift();
+            while (keluaran.length && keluaran[keluaran.length - 1].trim() === '') keluaran.pop();
+            return keluaran.join('\n');
         }
 
         function salinTagihan(btn) {
             var d = btn.dataset;
             var total = Number(d.total) || 0;
             var terbayar = Number(d.terbayar) || 0;
-            var baris = [
-                '*TAGIHAN PEMBAYARAN - ORION GRAFIKA*',
-                'No. Nota : ' + d.nota,
-                'Tanggal  : ' + d.tanggal,
-                'Konsumen : ' + d.konsumen,
-                'Total    : ' + rupiahTagihan(total),
-            ];
-            if (terbayar > 0) {
-                baris.push('Sudah dibayar (DP): ' + rupiahTagihan(terbayar));
-                var sisa = Math.max(total - terbayar, 0);
-                baris.push(sisa > 0 ? 'Sisa tagihan     : ' + rupiahTagihan(sisa) : 'Status           : LUNAS');
-            }
-            if (REKENING_TAGIHAN.length) {
-                baris.push('', 'Transfer ke:');
-                REKENING_TAGIHAN.forEach(function (r) {
-                    baris.push('- ' + r.bank + ' ' + r.nomor + (r.atasNama ? ' a.n ' + r.atasNama : ''));
-                });
-            }
-            var teks = baris.join('\n');
+            var lunas = total > 0 && terbayar >= total;
+            var teks = isiTemplateTagihan(TEMPLATE_TAGIHAN, {
+                nota: d.nota || '',
+                tanggal: d.tanggal || '',
+                konsumen: d.konsumen || '',
+                total: rupiahTagihan(total),
+                terbayar: terbayar > 0 ? rupiahTagihan(terbayar) : '',
+                sisa: (terbayar > 0 && !lunas) ? rupiahTagihan(Math.max(total - terbayar, 0)) : '',
+                status: lunas ? 'LUNAS' : '',
+                rekening: REKENING_TAGIHAN.map(function (r) {
+                    return '- ' + r.bank + ' ' + r.nomor + (r.atasNama ? ' a.n ' + r.atasNama : '');
+                }).join('\n'),
+            });
             var berhasil = function () {
                 var isiAsal = btn.innerHTML;
-                btn.innerHTML = '<i class="fas fa-check"></i> Tersalin';
+                var judulAsal = btn.getAttribute('title');
+                btn.innerHTML = '<i class="fas fa-check"></i>';
+                btn.setAttribute('title', 'Tersalin');
                 btn.classList.add('text-emerald-700', 'bg-emerald-50');
                 setTimeout(function () {
                     btn.innerHTML = isiAsal;
+                    btn.setAttribute('title', judulAsal);
                     btn.classList.remove('text-emerald-700', 'bg-emerald-50');
                 }, 1800);
             };

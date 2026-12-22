@@ -1009,8 +1009,10 @@ public function riwayat(Request $request)
 
     // Rekening perusahaan untuk teks "Salin Tagihan" (info transfer ke konsumen).
     $bankPerusahaan = Bank::orderBy('nama_bank')->get();
+    // Format teks salin tagihan - diatur Administrator di Pengaturan Aplikasi.
+    $formatTagihan = \App\Models\AppSetting::formatSalinTagihan();
 
-    return view('penjualan.riwayat', compact('transaksis', 'from', 'to', 'konsumenTerpilih', 'isAdmin', 'pendingEditCount', 'bankPerusahaan'));
+    return view('penjualan.riwayat', compact('transaksis', 'from', 'to', 'konsumenTerpilih', 'isAdmin', 'pendingEditCount', 'bankPerusahaan', 'formatTagihan'));
 }
 
 /**
