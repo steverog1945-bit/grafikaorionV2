@@ -130,13 +130,13 @@
                              layar). Setiap ikon tetap punya title + aria-label
                              agar maksudnya jelas saat disentuh/dibaca screen reader. --}}
                         <a href="{{ route('penjualan.show', $t->id_transaksi) }}"
-                           class="inline-flex items-center justify-center w-9 h-9 rounded-lg text-indigo-600 hover:bg-indigo-50 transition-all"
+                           class="inline-flex items-center justify-center w-11 h-11 rounded-lg text-indigo-600 hover:bg-indigo-50 transition-all"
                            title="Lihat nota" aria-label="Lihat nota">
                             <i class="far fa-eye"></i>
                         </a>
                         @if($t->status_nota !== 'Dibatalkan' && \App\Support\Izin::boleh(auth()->user(), [3, 16, 48]))
                             <a href="{{ route('kasir.print-opsi', $t->id_transaksi) }}" target="_blank"
-                               class="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-all"
+                               class="inline-flex items-center justify-center w-11 h-11 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-all"
                                title="Cetak nota" aria-label="Cetak nota">
                                 <i class="fas fa-print"></i>
                             </a>
@@ -149,7 +149,7 @@
                         @bolehHarga
                             @if($t->status_nota !== 'Dibatalkan')
                                 <button type="button"
-                                        class="inline-flex items-center justify-center w-9 h-9 rounded-lg text-emerald-600 hover:bg-emerald-50 transition-all"
+                                        class="inline-flex items-center justify-center w-11 h-11 rounded-lg text-emerald-600 hover:bg-emerald-50 transition-all"
                                         title="Salin ringkasan tagihan untuk dikirim ke konsumen"
                                         aria-label="Salin ringkasan tagihan"
                                         data-tagihan
@@ -181,13 +181,13 @@
                              tidak bisa berbeda pendapat. --}}
                         @if($t->boleh_edit)
                             <a href="{{ route('penjualan.create', ['edit' => $t->id_transaksi]) }}"
-                               class="inline-flex items-center justify-center w-9 h-9 rounded-lg text-amber-600 hover:bg-amber-50 transition-all"
+                               class="inline-flex items-center justify-center w-11 h-11 rounded-lg text-amber-600 hover:bg-amber-50 transition-all"
                                title="Koreksi item nota ini (stok & jurnal hanya menyesuaikan selisihnya)"
                                aria-label="Edit nota">
                                 <i class="far fa-edit"></i>
                             </a>
                         @elseif($t->status_nota !== 'Dibatalkan' && !empty($t->alasan_edit) && (int) $t->id_user_kasir === (int) auth()->id())
-                            <span class="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-300"
+                            <span class="inline-flex items-center justify-center w-11 h-11 rounded-lg text-slate-300"
                                   title="{{ $t->alasan_edit }}" aria-label="Edit nota belum diperbolehkan">
                                 <i class="far fa-edit"></i>
                             </span>
@@ -201,7 +201,7 @@
                         @endphp
                         @if($bisaTambahItemRiwayat)
                             <a href="{{ route('penjualan.create', ['susulan' => $t->id_transaksi]) }}"
-                               class="inline-flex items-center justify-center w-9 h-9 rounded-lg text-indigo-500 hover:bg-indigo-50 transition-all"
+                               class="inline-flex items-center justify-center w-11 h-11 rounded-lg text-indigo-500 hover:bg-indigo-50 transition-all"
                                title="Tambah order susulan ke nota ini (hanya hari ini)"
                                aria-label="Tambah item susulan">
                                 <i class="fas fa-plus"></i>
@@ -281,18 +281,33 @@
 
         // Isi placeholder {nama} pada template. Baris yang memuat placeholder
         // BERNILAI KOSONG (mis. {sisa} saat belum ada DP) ikut dihilangkan
-        // supaya teks tidak berisi baris kosong yang membingungkan.
+        // supaya teks tidak berisi baris kosong yang membingungkan. Bila baris
+        // yang hilang itu berada tepat di bawah judul bagian (mis. "Transfer
+        // ke:"), judulnya ikut dibuang agar tidak menggantung tanpa isi.
         function isiTemplateTagihan(template, nilai) {
+            var sumber = String(template || '').split(/\r?\n/);
             var keluaran = [];
-            String(template || '').split(/\r?\n/).forEach(function (baris) {
+            function adaKunci(kunci) {
+                return Object.prototype.hasOwnProperty.call(nilai, kunci);
+            }
+            sumber.forEach(function (baris, indeks) {
                 var lewati = false;
                 baris.replace(/\{([a-z_]+)\}/g, function (m, kunci) {
-                    if (Object.prototype.hasOwnProperty.call(nilai, kunci) && nilai[kunci] === '') lewati = true;
+                    if (adaKunci(kunci) && nilai[kunci] === '') lewati = true;
                     return m;
                 });
-                if (lewati) return;
+                if (lewati) {
+                    var sebelumnya = indeks > 0 ? sumber[indeks - 1] : '';
+                    var judul = sebelumnya.trim();
+                    if (judul && /:$/.test(judul) && !/\{[a-z_]+\}/.test(judul)
+                        && keluaran.length && keluaran[keluaran.length - 1] === sebelumnya) {
+                        keluaran.pop();
+                        if (keluaran.length && keluaran[keluaran.length - 1].trim() === '') keluaran.pop();
+                    }
+                    return;
+                }
                 baris.replace(/\{([a-z_]+)\}/g, function (m, kunci) {
-                    return Object.prototype.hasOwnProperty.call(nilai, kunci) ? nilai[kunci] : m;
+                    return adaKunci(kunci) ? nilai[kunci] : m;
                 }).split('\n').forEach(function (b) { keluaran.push(b); });
             });
             while (keluaran.length && keluaran[0].trim() === '') keluaran.shift();
@@ -318,28 +333,50 @@
                 }).join('\n'),
             });
             var berhasil = function () {
+                if (btn._timerTagihan) clearTimeout(btn._timerTagihan);
                 var isiAsal = btn.innerHTML;
                 var judulAsal = btn.getAttribute('title');
+                var labelAsal = btn.getAttribute('aria-label');
                 btn.innerHTML = '<i class="fas fa-check"></i>';
                 btn.setAttribute('title', 'Tersalin');
+                btn.setAttribute('aria-label', 'Tersalin');
                 btn.classList.add('text-emerald-700', 'bg-emerald-50');
-                setTimeout(function () {
+                btn._timerTagihan = setTimeout(function () {
                     btn.innerHTML = isiAsal;
                     btn.setAttribute('title', judulAsal);
+                    btn.setAttribute('aria-label', labelAsal);
                     btn.classList.remove('text-emerald-700', 'bg-emerald-50');
+                    btn._timerTagihan = null;
                 }, 1800);
+            };
+            var gagal = function () {
+                if (btn._timerTagihan) clearTimeout(btn._timerTagihan);
+                var isiAsal = btn.innerHTML;
+                var judulAsal = btn.getAttribute('title');
+                var labelAsal = btn.getAttribute('aria-label');
+                btn.innerHTML = '<i class="fas fa-times"></i>';
+                btn.setAttribute('title', 'Gagal menyalin - salin teks secara manual');
+                btn.setAttribute('aria-label', 'Gagal menyalin tagihan');
+                btn.classList.add('text-rose-700', 'bg-rose-50');
+                btn._timerTagihan = setTimeout(function () {
+                    btn.innerHTML = isiAsal;
+                    btn.setAttribute('title', judulAsal);
+                    btn.setAttribute('aria-label', labelAsal);
+                    btn.classList.remove('text-rose-700', 'bg-rose-50');
+                    btn._timerTagihan = null;
+                }, 2200);
             };
 
             // Clipboard API hanya tersedia di HTTPS/localhost. ERP diakses lewat
             // http://<ip-lan>, jadi cadangan textarea + execCommand wajib ada.
             if (navigator.clipboard && window.isSecureContext) {
-                navigator.clipboard.writeText(teks).then(berhasil, function () { salinTeksCadangan(teks, berhasil); });
+                navigator.clipboard.writeText(teks).then(berhasil, function () { salinTeksCadangan(teks, berhasil, gagal); });
             } else {
-                salinTeksCadangan(teks, berhasil);
+                salinTeksCadangan(teks, berhasil, gagal);
             }
         }
 
-        function salinTeksCadangan(teks, berhasil) {
+        function salinTeksCadangan(teks, berhasil, gagal) {
             var ta = document.createElement('textarea');
             ta.value = teks;
             ta.setAttribute('readonly', '');
@@ -353,6 +390,7 @@
             try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
             document.body.removeChild(ta);
             if (ok) berhasil();
+            else if (gagal) gagal();
         }
     </script>
 </div>

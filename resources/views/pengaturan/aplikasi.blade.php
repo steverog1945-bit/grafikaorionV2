@@ -292,6 +292,13 @@
                         <x-form.group label="Format Salin Tagihan (Riwayat Nota)" name="format_salin_tagihan"
                             help="Teks yang disalin operator dari tombol Salin di Riwayat Penjualan. Placeholder: {nota}, {tanggal}, {konsumen}, {total}, {terbayar}, {sisa}, {status}, {rekening}. Baris berisi placeholder kosong otomatis dihilangkan. Kosongkan untuk memakai format bawaan."
                             dalam>
+                            @if(!\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'format_salin_tagihan'))
+                                <p class="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
+                                    Kolom penyimpanan format belum ada di database. Jalankan migrasi dulu
+                                    (<code class="font-mono">php artisan migrate --force</code>); sebelum itu isian ini
+                                    belum tersimpan dan Riwayat Penjualan memakai format bawaan.
+                                </p>
+                            @endif
                             <textarea name="format_salin_tagihan" rows="12" spellcheck="false"
                                 placeholder="{{ \App\Models\AppSetting::FORMAT_SALIN_TAGIHAN_DEFAULT }}"
                                 class="w-full bg-slate-50 border-none rounded-xl py-3 px-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/20 shadow-inner font-mono">{{ old('format_salin_tagihan', $setting->format_salin_tagihan ?? '') }}</textarea>

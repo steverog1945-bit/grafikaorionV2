@@ -1,7 +1,7 @@
 # Jasa Jahit Borongan — Nota Sudah Dicatat Dinonaktifkan di Dropdown (Uji Staging)
 
 Tanggal: 22 Desember 2026
-Status: **STAGING ONLY — belum diterapkan ke V2, belum di-commit ke branch fitur, belum di-push.**
+Status: **SUDAH DITERAPKAN ke V2** — commit `9390b798` (fast-forward `54f391d9` → `9390b798`) di branch `feat/fls280-finishing-v2`; laporan promosi & investigasi 419: `docs/reviews/JASA_JAHIT_PROMOSI_V2_DAN_419_20261222.md`.
 
 ## Perilaku baru
 
