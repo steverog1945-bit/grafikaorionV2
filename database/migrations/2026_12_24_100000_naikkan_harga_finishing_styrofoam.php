@@ -6,16 +6,22 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Naikkan harga jual master finishing Styrofoam dari Rp 35.000/m2 ke
- * Rp 65.000/m2 - keputusan owner 24 Desember 2026.
+ * Naikkan harga jual master finishing Styrofoam (mis. "Styrofoam Mockup",
+ * tampil Rp 40.000/m2 di Master Finishing lokal) ke Rp 65.000/m2 -
+ * keputusan owner 24 Desember 2026.
+ *
+ * Catatan asal angka: Rp 35.000/m2 yang sempat dilaporkan hanya berasal
+ * dari dokumen/tests fixture repo (bukan data master lokal). Data master
+ * lokal yang terlihat di layar adalah Rp 40.000/m2, jadi kedua nilai lama
+ * itu dikenali agar kenaikan tetap kena ke baris yang benar.
  *
  * Alasan (harga beli lembar 100x200 cm = 2 m2 Rp 65.000):
  *  - Faktor sistem 0,5 lembar/m2 menganggap sisa potongan bisa dipakai
  *    ulang (HPP tercatat Rp 32.500/m2).
  *  - Potongan nyata 30x40 cm hanya 15 pcs/lembar -> biaya bahan efektif
  *    Rp 36.111/m2; 60x40 cm hanya 6 pcs/lembar -> Rp 45.139/m2.
- *  - Pada Rp 35.000/m2 margin kotor terhadap biaya bahan nyata cuma
- *    3%-23%, belum menutup upah potong/lem perekat.
+ *  - Pada Rp 40.000/m2 margin kotor terhadap biaya bahan nyata 30x40
+ *    hanya 9,7% dan 60x40 justru -12,8%, belum menutup upah potong/lem.
  *  - Pada Rp 65.000/m2 margin kotor bahan 30x40 = 44,4%, 60x40 = 30,6%
  *    (sebelum upah potong), atau 50% terhadap HPP tercatat.
  *
@@ -25,16 +31,17 @@ use Illuminate\Support\Facades\Schema;
  * finishing. Tier `finishing_harga` bila ada tetap menimpa harga default
  * dan tidak disentuh migrasi ini.
  *
- * Hanya baris yang masih Rp 35.000 yang diubah supaya harga yang sudah
- * diedit manual operator tidak tertimpa. Harga lama disimpan di tabel
- * backup untuk rollback. Agen hanya menyiapkan file ini; operator yang
- * menjalankan `php artisan migrate`.
+ * Hanya baris yang masih Rp 35.000 atau Rp 40.000 yang diubah supaya harga
+ * yang sudah diedit manual operator tidak tertimpa. Harga lama disimpan di
+ * tabel backup untuk rollback. Agen hanya menyiapkan file ini; operator
+ * yang menjalankan `php artisan migrate`.
  */
 return new class extends Migration
 {
     private const NAMA_BACKUP = 'styrofoam_harga_lama_20261224';
 
-    private const HARGA_LAMA = 35000;
+    /** Nilai lama yang dikenal: 35.000 dari fixture/docs tes, 40.000 dari master lokal. */
+    private const HARGA_LAMA_DIKENAL = [35000, 40000];
 
     private const HARGA_BARU = 65000;
 
@@ -64,7 +71,7 @@ return new class extends Migration
 
         DB::table('finishing')
             ->whereIn('id_finishing', $idStyrofoam)
-            ->where('harga_default', self::HARGA_LAMA)
+            ->whereIn('harga_default', self::HARGA_LAMA_DIKENAL)
             ->update(['harga_default' => self::HARGA_BARU, 'updated_at' => now()]);
     }
 

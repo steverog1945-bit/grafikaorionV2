@@ -4,17 +4,35 @@ Tanggal: 24 Desember 2026
 Branch: `feat/fls280-finishing-v2`
 Status: perubahan lokal V2 siap; eksekusi migrasi di DB lokal oleh operator.
 
-## Temuan
+## Koreksi data awal (24 Des 2026)
 
-Harga jual master `finishing` untuk Styrofoam (mis. "Styrofoam Mockup") masih
-Rp 35.000/m². Dengan harga beli 1 lembar 100×200 cm = 2 m² Rp 65.000:
+Harga master Styrofoam di layar **Master Finishing lokal V2 adalah
+Rp 40.000/m²** untuk baris "Styrofoam Mockup" (menu Produk & BOM → Finishing).
+Angka **Rp 35.000/m² yang sempat dilaporkan bukan dari database master lokal**,
+melainkan dari dokumen dan fixture tes di repo:
 
-| Ukuran cetak | Luas | Harga jual lama @35.000 | Hasil potong nyata per lembar | Biaya bahan efektif | Margin kotor bahan |
+- `docs/reviews/MINIMUM_ORDER_MOCKUP_STYROFOAM.md` baris 17, 57, 62
+- `docs/reviews/FINISHING_BAHAN_TERPAKAI.md` baris 69
+- `docs/reviews/FLS280_FINISHING_RULES_PORTING_V2.md` baris 327–328
+- `tests/Feature/FinishingBahanTerpakaiTest.php` baris 92–97 (fixture `harga_default => 35000`)
+- `tests/Feature/MinimumLuasAkumulasiTest.php` baris 253 (`makeFinishing('Styrofoam Mockup', 35000)`)
+- komentar migrasi `2026_11_21_100100_finishing_styrofoam_faktor.php` baris 16
+
+Agen tidak membaca `.env`/database lokal secara langsung, sehingga analisis
+pertama memakai angka dari dokumentasi/tes tersebut. Setelah dicek owner lewat
+layar Master Finishing, data aktual lokal adalah **Rp 40.000/m²** dan migrasi
+sudah disesuaikan untuk mengenali nilai lama **Rp 35.000 maupun Rp 40.000**.
+
+## Temuan dengan harga lokal aktual Rp 40.000/m²
+
+Dengan harga beli 1 lembar 100×200 cm = 2 m² Rp 65.000:
+
+| Ukuran cetak | Luas | Harga jual lama @40.000 | Hasil potong nyata per lembar | Biaya bahan efektif | Margin kotor bahan |
 |---|---:|---:|---:|---:|---:|
-| 30×40 cm | 0,12 m² | Rp 4.200 | 15 pcs | Rp 4.333 | **-3,2%** (rugi tipis) |
-| 60×40 cm | 0,24 m² | Rp 8.400 | 6 pcs | Rp 10.833 | **-29,0%** |
-| 80×40 cm | 0,32 m² | Rp 11.200 | 5 pcs | Rp 13.000 | **-16,1%** |
-| 100×50 cm | 0,50 m² | Rp 17.500 | 4 pcs | Rp 16.250 | +7,1% |
+| 30×40 cm | 0,12 m² | Rp 4.800 | 15 pcs | Rp 4.333 | +9,7% |
+| 60×40 cm | 0,24 m² | Rp 9.600 | 6 pcs | Rp 10.833 | **-12,8%** |
+| 80×40 cm | 0,32 m² | Rp 12.800 | 5 pcs | Rp 13.000 | **-1,6%** |
+| 100×50 cm | 0,50 m² | Rp 20.000 | 4 pcs | Rp 16.250 | +18,8% |
 
 Catatan: HPP sistem memakai faktor 0,5 lembar/m² (menganggap sisa potongan
 selalu terpakai ulang), sehingga HPP tercatat hanya Rp 32.500/m². Secara
@@ -23,8 +41,8 @@ berikutnya.
 
 ## Keputusan
 
-Harga jual finishing Styrofoam dinaikkan dari **Rp 35.000/m² menjadi
-Rp 65.000/m²** melalui migrasi data
+Harga jual finishing Styrofoam dinaikkan dari **Rp 40.000/m² (atau Rp 35.000
+bila masih ada) menjadi Rp 65.000/m²** melalui migrasi data
 `database/migrations/2026_12_24_100000_naikkan_harga_finishing_styrofoam.php`.
 
 Margin setelah kenaikan (terhadap biaya bahan nyata, sebelum upah potong/lem):
@@ -39,8 +57,8 @@ Margin setelah kenaikan (terhadap biaya bahan nyata, sebelum upah potong/lem):
 Terhadap HPP sistem (0,5 lembar/m² = Rp 32.500/m²), margin kotor tercatat 50%.
 
 Migrasi hanya mengubah baris `finishing` dengan nama mengandung `styrofoam`
-yang `harga_default`-nya masih Rp 35.000 (harga yang sudah diedit manual
-tidak ditimpa). Harga lama disimpan di tabel backup
+yang `harga_default`-nya masih Rp 35.000 atau Rp 40.000 (harga yang sudah
+diedit manual tidak ditimpa). Harga lama disimpan di tabel backup
 `styrofoam_harga_lama_20261224` untuk rollback. Tidak ada perubahan logika
 hitung, route, model, controller, atau stok.
 
@@ -81,9 +99,9 @@ php artisan tinker
 >>> DB::table('finishing')->where('nama_finishing','like','%styrofoam%')->get(['id_finishing','nama_finishing','harga_default']);
 ```
 
-Bila ada tier di `finishing_harga` untuk finishing Styrofoam, tier tersebut
-tetap menimpa harga default; ubah juga lewat menu Master Finishing → Harga
-Bertingkat per Qty.
+Hasil harus `65000.00` untuk baris Styrofoam Mockup. Bila ada tier di
+`finishing_harga` untuk finishing Styrofoam, tier tersebut tetap menimpa harga
+default; ubah juga lewat menu Master Finishing → Harga Bertingkat per Qty.
 
 ## Validasi
 
