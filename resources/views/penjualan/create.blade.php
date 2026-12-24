@@ -589,7 +589,7 @@
                         <select id="select_finishing" onchange="onFinishingChange()" class="w-full bg-slate-50 border-none rounded-lg py-2.5 px-3 text-sm font-medium text-slate-600 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
                             <option value="">-- Tanpa Finishing --</option>
                             @foreach($finishing as $f)
-                                <option value="{{ $f->id_finishing }}" data-harga="{{ $f->harga_default ?? 0 }}" data-minimum="{{ $f->minimum_charge ?? 0 }}" data-metode="{{ $f->metode_hitung }}" data-kategori="{{ $f->id_kategori ?? '' }}" data-ubah-ukuran="{{ !empty($f->ubah_ukuran) ? 1 : 0 }}" data-sisi-panjang="{{ !empty($f->sisi_panjang) ? 1 : 0 }}" data-sisi-lebar="{{ !empty($f->sisi_lebar) ? 1 : 0 }}" data-tambah-panjang="{{ $f->tambah_panjang_cm ?? 0 }}" data-tambah-lebar="{{ $f->tambah_lebar_cm ?? 0 }}" data-auto-kelompok="{{ $f->otomatis_kelompok ?? '' }}" data-qty-auto="{{ $f->qty_otomatis_per_unit ?? 0 }}">{{ $f->nama_finishing }}</option>
+                                <option value="{{ $f->id_finishing }}" data-harga="{{ $f->harga_default ?? 0 }}" data-minimum="{{ $f->minimum_charge ?? 0 }}" data-metode="{{ $f->metode_hitung }}" data-kategori="{{ $f->id_kategori ?? '' }}" data-ubah-ukuran="{{ !empty($f->ubah_ukuran) ? 1 : 0 }}" data-sisi-panjang="{{ !empty($f->sisi_panjang) ? 1 : 0 }}" data-sisi-lebar="{{ !empty($f->sisi_lebar) ? 1 : 0 }}" data-tambah-panjang="{{ $f->tambah_panjang_cm ?? 0 }}" data-tambah-lebar="{{ $f->tambah_lebar_cm ?? 0 }}">{{ $f->nama_finishing }}</option>
                             @endforeach
                         </select>
                     </div>

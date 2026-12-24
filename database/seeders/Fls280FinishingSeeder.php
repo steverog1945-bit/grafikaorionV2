@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  *   Slobokan Kiri-Kanan     lipatan 6 cm di sisi kiri + kanan
  *   Slobokan 4 Sisi         lipatan 6 cm di keempat sisi
  *   Lebihan 2,5 cm          margin bahan 2,5 cm keliling (tanpa biaya jasa)
- *   Mata Ayam Pojok         OTOMATIS 4 pcs per unit, masuk nota sendiri
+ *   Mata Ayam Pojok         pilihan manual, qty diisi operator (tidak otomatis)
  *   Mata Ayam Tambahan      qty sesuai permintaan konsumen
  *
  * Aman dijalankan berulang: baris dicari lewat nama_finishing.
@@ -50,8 +50,8 @@ class Fls280FinishingSeeder extends Seeder
 
         // Batasi pilihan finishing FLS280 ke kategori produk FLS280 (OUTDOOR),
         // supaya tidak muncul sebagai opsi gratis di produk indoor/stiker.
-        // Penyuntikan mata ayam standar tetap dilakukan server-side lewat
-        // otomatis_kelompok, jadi tidak bergantung pada filter kategori ini.
+        // Semua finishing FLS280 dipilih manual oleh operator; tidak ada
+        // finishing yang disuntik otomatis ke nota.
         $idKategori = DB::table('bom_detail')
             ->join('bahan_baku', 'bahan_baku.id_bahan', '=', 'bom_detail.id_bahan')
             ->join('produk', 'produk.id_produk', '=', 'bom_detail.id_produk')
@@ -175,11 +175,11 @@ class Fls280FinishingSeeder extends Seeder
                 'harga_default' => 0,
                 'metode_hitung' => 'quantity',
                 'id_satuan' => $satuanPcs,
-                'keterangan' => 'Standar FLS280: 4 mata ayam di setiap pojok, otomatis masuk nota.',
+                'keterangan' => 'Pilihan manual FLS280: qty mata ayam diisi operator (mis. 4 pojok).',
                 'id_bahan' => $idBahanMataAyam,
                 'qty_bahan_per_satuan' => $idBahanMataAyam ? $faktorMataAyam : null,
-                'otomatis_kelompok' => self::KELOMPOK,
-                'qty_otomatis_per_unit' => 4,
+                'otomatis_kelompok' => null,
+                'qty_otomatis_per_unit' => 0,
                 'sisi_panjang' => 0,
                 'sisi_lebar' => 0,
                 'tambah_panjang_cm' => 0,

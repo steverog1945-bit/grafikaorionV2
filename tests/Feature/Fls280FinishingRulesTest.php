@@ -14,12 +14,13 @@ use Tests\TestCase;
  * ATURAN FINISHING FLS280.
  *
  * Membuktikan aturan banner FLS280 di jalur checkout nyata:
- *  1. Mata ayam 4 pojok OTOMATIS masuk nota walau operator tidak memilih.
+ *  1. Mata ayam pojok TIDAK disuntik otomatis; harus dipilih manual dan
+ *     stok baru terpotong bila dipilih.
  *  2. Slobokan mengubah ukuran pesanan (100x50 -> 100x62) dan harga ikut tier
  *     ukuran baru, tanpa biaya finishing tambahan.
  *  3. Lebihan 2,5 cm keliling menambah bahan tanpa mengubah luas tagihan.
- *  4. Mata ayam tambahan Rp700/pcs menambah qty dan memotong stok.
- *  5. Reversal mengembalikan bahan tambahan + mata ayam (perilaku stok lama).
+ *  4. Mata ayam tambahan dipilih manual, qty dan stok terpotong sesuai input.
+ *  5. Reversal mengembalikan bahan tambahan + mata ayam yang dipilih manual.
  *
  * Jalankan dengan database sintetis terpisah:
  *   DB_DATABASE=percetakan_erp_finishing_v2_testing php artisan test --filter=Fls280FinishingRulesTest
@@ -107,7 +108,6 @@ class Fls280FinishingRulesTest extends TestCase
         $this->mataPojok = $this->finishing([
             'nama_finishing' => 'Mata Ayam Pojok (Standar)', 'harga_default' => 0, 'metode_hitung' => 'quantity',
             'id_bahan' => $this->bahanMataAyam, 'qty_bahan_per_satuan' => 1,
-            'otomatis_kelompok' => 'FLS280', 'qty_otomatis_per_unit' => 4,
         ]);
         $this->mataTambahan = $this->finishing([
             'nama_finishing' => 'Mata Ayam Tambahan', 'harga_default' => 700, 'metode_hitung' => 'quantity',
@@ -167,22 +167,38 @@ class Fls280FinishingRulesTest extends TestCase
         return (float) DB::table('bahan_baku')->where('id_bahan', $idBahan)->value('stok');
     }
 
-    /** 1. Mata ayam 4 pojok otomatis masuk nota + memotong stok mata ayam. */
-    public function test_mata_ayam_pojok_otomatis_masuk_nota_dan_memotong_stok(): void
+    /** 1a. Mata ayam pojok TIDAK otomatis masuk nota dan stok tidak terpotong. */
+    public function test_mata_ayam_pojok_tidak_otomatis_masuk_nota(): void
     {
         $this->store([$this->item(100, 50)])->assertOk();
 
         $detail = $this->detail();
         $fin = DB::table('transaksi_detail_finishing')->where('id_detail', $detail->id_detail)->get();
 
-        $this->assertCount(1, $fin, 'mata ayam pojok harus otomatis masuk nota');
+        $this->assertCount(0, $fin, 'tanpa memilih finishing, nota tidak boleh berisi mata ayam pojok');
+        // 100 x 50 cm = 0,5 m2 -> stok bahan cetak 99,5; mata ayam tetap 1000.
+        $this->assertEquals(99.5, $this->stok($this->bahanCetak), 0.0001);
+        $this->assertEquals(1000, $this->stok($this->bahanMataAyam), 0.0001);
+    }
+
+    /** 1b. Mata ayam pojok sebagai pilihan manual: qty diisi operator, stok terpotong sesuai qty. */
+    public function test_mata_ayam_pojok_dipilih_manual_memotong_stok_sesuai_qty(): void
+    {
+        $this->store([$this->item(100, 50, [[
+            'id_finishing' => $this->mataPojok, 'status_finishing' => 'Standar',
+            'biaya' => 0, 'qty_pakai' => 4, 'catatan' => 'Pilih manual',
+        ]])])->assertOk();
+
+        $detail = $this->detail();
+        $fin = DB::table('transaksi_detail_finishing')->where('id_detail', $detail->id_detail)->get();
+
+        $this->assertCount(1, $fin, 'mata ayam pojok hanya masuk bila dipilih manual');
         $this->assertSame($this->mataPojok, (int) $fin[0]->id_finishing);
         $this->assertEquals(4, (float) $fin[0]->qty_pakai);
-        $this->assertEquals(0, (float) $fin[0]->biaya, 0.01, 'mata ayam standar 4 pojok tanpa biaya tambahan');
+        $this->assertEquals(0, (float) $fin[0]->biaya, 0.01, 'mata ayam standar tanpa biaya tambahan');
+        $this->assertEquals(0, (float) $detail->biaya_finishing, 0.01);
 
-        // 100 x 50 cm = 0,5 m2 -> stok bahan cetak 99,5.
-        $this->assertEquals(99.5, $this->stok($this->bahanCetak), 0.0001);
-        // 4 mata ayam -> 1000 - 4.
+        // 4 mata ayam manual -> 1000 - 4.
         $this->assertEquals(996, $this->stok($this->bahanMataAyam), 0.0001);
 
         $snapshot = DB::table('transaksi_detail_bahan_pakai')->where('id_detail', $detail->id_detail)->get();
@@ -235,11 +251,11 @@ class Fls280FinishingRulesTest extends TestCase
         // Bahan dipotong (105 x 55) / 10000 = 0,5775 m2.
         $this->assertEquals(99.4225, $this->stok($this->bahanCetak), 0.0001);
 
-        // Tagihan tetap dari ukuran bersih: cetak 10.000 + mata ayam pojok 0.
+        // Tagihan tetap dari ukuran bersih: cetak 10.000 (tanpa finishing berbayar).
         $this->assertEquals(10000, (float) $detail->subtotal, 0.01);
     }
 
-    /** 4. Mata ayam tambahan menambah qty dan stok terpotong sesuai total. */
+    /** 4. Mata ayam tambahan dipilih manual: qty dan stok terpotong sesuai input. */
     public function test_mata_ayam_tambahan_menambah_qty_dan_memotong_stok(): void
     {
         $this->store([$this->item(100, 50, [[
@@ -250,32 +266,36 @@ class Fls280FinishingRulesTest extends TestCase
         $detail = $this->detail();
         $fin = DB::table('transaksi_detail_finishing')->where('id_detail', $detail->id_detail)->get();
 
-        $this->assertCount(2, $fin, 'baris otomatis 4 pojok + baris tambahan harus ada');
-        $this->assertEquals(4, (float) $fin->firstWhere('id_finishing', $this->mataPojok)->qty_pakai);
-        $this->assertEquals(6, (float) $fin->firstWhere('id_finishing', $this->mataTambahan)->qty_pakai);
+        $this->assertCount(1, $fin, 'hanya baris mata ayam tambahan yang dipilih manual yang tersimpan');
+        $this->assertSame($this->mataTambahan, (int) $fin[0]->id_finishing);
+        $this->assertEquals(6, (float) $fin[0]->qty_pakai);
+        $this->assertNull($fin->firstWhere('id_finishing', $this->mataPojok));
 
-        // 4 + 6 = 10 mata ayam.
-        $this->assertEquals(990, $this->stok($this->bahanMataAyam), 0.0001);
-        // 4 standar (Rp0) + 6 tambahan x Rp700 = Rp4.200.
+        // 6 mata ayam tambahan -> 1000 - 6; tidak ada tambahan 4 pojok otomatis.
+        $this->assertEquals(994, $this->stok($this->bahanMataAyam), 0.0001);
+        // 6 tambahan x Rp700 = Rp4.200.
         $this->assertEquals(4200, (float) $detail->biaya_finishing, 0.01);
     }
 
-    /** 5. Reversal mengembalikan bahan tambahan dan mata ayam (perilaku stok lama). */
+    /** 5. Reversal mengembalikan bahan tambahan dan mata ayam yang dipilih manual. */
     public function test_reversal_mengembalikan_bahan_tambahan_dan_mata_ayam(): void
     {
-        $this->store([$this->item(100, 50, [[
-            'id_finishing' => $this->slobokanAtasBawah, 'status_finishing' => 'Standar',
-            'biaya' => 0, 'qty_pakai' => null, 'catatan' => null,
-        ]])])->assertOk();
+        $this->store([$this->item(100, 50, [
+            ['id_finishing' => $this->slobokanAtasBawah, 'status_finishing' => 'Standar',
+                'biaya' => 0, 'qty_pakai' => null, 'catatan' => null],
+            ['id_finishing' => $this->mataPojok, 'status_finishing' => 'Standar',
+                'biaya' => 0, 'qty_pakai' => 4, 'catatan' => null],
+        ])])->assertOk();
 
         $detail = $this->detail();
         $this->assertEquals(99.38, $this->stok($this->bahanCetak), 0.0001);
+        $this->assertEquals(996, $this->stok($this->bahanMataAyam), 0.0001);
 
         $ringkasan = StokReversalService::kembalikan($detail, 'UJI-FLS280', 'Uji reversal FLS280');
 
         $this->assertNotEmpty($ringkasan);
         $this->assertEquals(100, $this->stok($this->bahanCetak), 0.0001, 'bahan cetak termasuk bleed/hem harus kembali');
-        $this->assertEquals(1000, $this->stok($this->bahanMataAyam), 0.0001, 'mata ayam otomatis harus kembali');
+        $this->assertEquals(1000, $this->stok($this->bahanMataAyam), 0.0001, 'mata ayam yang dipilih manual harus kembali');
         $this->assertSame(0, DB::table('transaksi_detail_bahan_pakai')->where('id_detail', $detail->id_detail)->count());
     }
 
@@ -309,6 +329,10 @@ class Fls280FinishingRulesTest extends TestCase
                 'finishing "' . $row->nama_finishing . '" harus masuk divisi FLORA OUTDOOR'
             );
         }
+
+        $mataPojok = $rows->firstWhere('nama_finishing', 'Mata Ayam Pojok (Standar)');
+        $this->assertNull($mataPojok->otomatis_kelompok, 'Mata Ayam Pojok harus pilihan manual, bukan otomatis');
+        $this->assertEquals(0, (float) $mataPojok->qty_otomatis_per_unit);
     }
 
     /**
@@ -402,5 +426,31 @@ class Fls280FinishingRulesTest extends TestCase
         $this->assertNotNull($fin);
         $this->assertEquals(0.62, (float) $fin->qty_pakai, 0.0001, '100 x 62 = 0,62 m2');
         $this->assertEquals(18600, (float) $fin->biaya, 0.01, '0,62 m2 x Rp30.000');
+    }
+
+    /**
+     * 10. Migrasi mematikan konfigurasi otomatis Mata Ayam Pojok di master
+     *     (otomatis_kelompok -> null, qty_otomatis_per_unit -> 0), idempoten,
+     *     dan bisa dikembalikan lewat down().
+     */
+    public function test_migrasi_mematikan_otomatis_mata_ayam_pojok_dan_bisa_rollback(): void
+    {
+        DB::table('finishing')->where('id_finishing', $this->mataPojok)->update([
+            'otomatis_kelompok' => 'FLS280',
+            'qty_otomatis_per_unit' => 4,
+        ]);
+
+        $migrasi = require database_path('migrations/2026_12_24_110000_mata_ayam_pojok_pilihan_manual.php');
+        $migrasi->up();
+        $migrasi->up(); // idempoten
+
+        $row = DB::table('finishing')->where('id_finishing', $this->mataPojok)->first();
+        $this->assertNull($row->otomatis_kelompok);
+        $this->assertEquals(0, (float) $row->qty_otomatis_per_unit);
+
+        $migrasi->down();
+        $row = DB::table('finishing')->where('id_finishing', $this->mataPojok)->first();
+        $this->assertSame('FLS280', $row->otomatis_kelompok);
+        $this->assertEquals(4, (float) $row->qty_otomatis_per_unit);
     }
 }

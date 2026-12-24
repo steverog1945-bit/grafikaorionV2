@@ -1050,13 +1050,6 @@ class PenjualanCheckoutService
     $produkRows = $idProdukReq ? DB::table('produk')->whereIn('id_produk', $idProdukReq)->get()->keyBy('id_produk') : collect();
     $finishingRows = $idFinishingReq ? DB::table('finishing')->whereIn('id_finishing', $idFinishingReq)->get()->keyBy('id_finishing') : collect();
 
-    // Finishing standar per kelompok produk (FLS280: mata ayam 4 pojok).
-    // Di-prefetch sekali per request, bukan per baris keranjang.
-    $kelompokAuto = $produkRows->pluck('kelompok_minimum')->filter()->unique()->values()->all();
-    $autoFinishingRows = $kelompokAuto
-        ? DB::table('finishing')->whereIn('otomatis_kelompok', $kelompokAuto)->get()->groupBy('otomatis_kelompok')
-        : collect();
-
     // Pengelompokan minimum luas outdoor (per kelompok_minimum) dikumpulkan
     // di sini selama loop, lalu diproses setelah semua item tervalidasi
     // agar total aktual per kelompok diketahui. Struktur:
@@ -1322,31 +1315,10 @@ class PenjualanCheckoutService
             ]];
         }
 
-        // Finishing standar kelompok (FLS280: mata ayam 4 pojok) WAJIB masuk
-        // nota walau operator tidak memilihnya. Disuntikkan sebelum validasi
-        // dan penagihan supaya ikut tercatat di transaksi_detail_finishing,
-        // SPK, produksi, pemakaian bahan, dan reversal - bukan hanya tampilan.
-        $autoKelompok = !empty($produk->kelompok_minimum)
-            ? $autoFinishingRows->get($produk->kelompok_minimum, collect())
-            : collect();
-        if ($autoKelompok->isNotEmpty()) {
-            $sudahDipilih = array_map(fn ($f) => (int) ($f['id_finishing'] ?? 0), $daftarFinishingMentah);
-            foreach ($autoKelompok as $auto) {
-                if (in_array((int) $auto->id_finishing, $sudahDipilih, true)) {
-                    continue;
-                }
-                $finishingRows->put($auto->id_finishing, $auto);
-                $daftarFinishingMentah[] = [
-                    'id_finishing' => (int) $auto->id_finishing,
-                    'status_finishing' => 'Standar',
-                    'biaya' => 0,
-                    'qty_pakai' => (float) ($auto->qty_otomatis_per_unit ?? 0) * $qtyInput,
-                    'catatan' => 'Standar ' . $produk->kelompok_minimum,
-                ];
-            }
-        }
-
-        if (count($daftarFinishingMentah) > 5 + $autoKelompok->count()) {
+        // Finishing standar kelompok (mis. Mata Ayam Pojok FLS280) TIDAK
+        // disuntik otomatis lagi - operator memilih sendiri dari daftar
+        // finishing bila dibutuhkan (keputusan owner 2026-12-24).
+        if (count($daftarFinishingMentah) > 5) {
             throw new \App\Exceptions\ValidasiNotaException('Maksimal 5 finishing per item (baris ' . ($index + 1) . ').');
         }
         $daftarFinishing = [];

@@ -1,5 +1,11 @@
 # FLS280 — Porting Aturan Finishing ke V2
 
+> **Pembaruan 24 Desember 2026:** penyuntikan otomatis `Mata Ayam Pojok (Standar)`
+> 4 pcs/unit sudah **dihapus** (keputusan owner, opsi C). Finishing ini sekarang
+> murni pilihan manual operator. Lihat
+> `docs/reviews/MATA_AYAM_POJOK_PILIHAN_MANUAL_V2_20261224.md`. Catatan di bawah
+> adalah riwayat porting 3 Desember 2026 sebelum perubahan tersebut.
+
 Status: **KODE TERPORTING, TERUJI, DAN SUDAH DITERAPKAN DI DB LOKAL — BELUM DI-MERGE/DEPLOY**
 Tanggal: 3 Desember 2026
 Branch: `feat/fls280-finishing-v2`
