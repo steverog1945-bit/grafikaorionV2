@@ -86,11 +86,16 @@ order 1 m² yang digulung ke tagihan, Styrofoam tetap dihitung luas aktual.
 
 ## Tindak lanjut operator (wajib agar harga aktif di DB lokal)
 
-Agen tidak menjalankan migrasi. Jalankan sekali di lingkungan lokal/staging:
+Agen tidak menjalankan migrasi. Jalankan di lingkungan lokal/staging:
 
 ```
 php artisan migrate --path=database/migrations/2026_12_24_100000_naikkan_harga_finishing_styrofoam.php
+php artisan migrate --path=database/migrations/2026_12_24_100100_naikkan_harga_styrofoam_lokal_40rb.php
 ```
+
+Atau cukup `php artisan migrate`. Migrasi kedua adalah pengaman bila versi
+awal migrasi pertama sempat dijalankan sebelum diperluas (versi awal hanya
+mengenali Rp 35.000, sehingga baris lokal Rp 40.000 belum naik).
 
 Verifikasi:
 
