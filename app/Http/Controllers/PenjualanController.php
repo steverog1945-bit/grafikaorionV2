@@ -14,7 +14,10 @@ use App\Services\StokReversalService;
 use App\Services\DocumentNumberService;
 use Carbon\Carbon;
 use App\Enums\StatusOrder;
+use App\Enums\StatusNota;
 use App\Enums\StatusSpk;
+use App\Services\StatusPembayaran;
+use App\Services\StatusTransitionGuard;
 
 class PenjualanController extends Controller
 {
@@ -1765,4 +1768,337 @@ public function applyApprovedEdit($id)
     return redirect()->route($transaksiHasil->penjualanLangsung ? 'penjualan-barang.create' : 'penjualan.create', ['id_konsumen' => $transaksiHasil->id_konsumen])
         ->with('success', 'Nota lama sudah dibatalkan, stok & jurnal sudah dikembalikan. Silakan buat nota pengganti dengan data yang benar (nota lama tetap bisa dilihat di Riwayat untuk referensi).');
 }
+
+    /**
+     * Batalkan item tertentu dalam satu nota (khusus Administrator).
+     *
+     * Berbeda dengan pembatalan SPK biasa (ProduksiController::cancel) dan
+     * pembatalan nota penuh lewat approval:
+     *   - hanya item yang dipilih yang menjadi status_spk = 'Batal';
+     *   - item lain (termasuk yang sudah 'Selesai') tidak disentuh sama sekali;
+     *   - stok & HPP dibalik HANYA untuk item yang dipilih;
+     *   - jurnal pendapatan direkonsiliasi ke total nota baru (bukan membalik
+     *     seluruh jurnal nota), memakai AccountingService::sesuaikanTotalNota();
+     *   - nota tetap 'Aktif' bila masih ada item aktif; menjadi 'Dibatalkan'
+     *     (dengan kredit uang terbayar ke deposit pelanggan) bila semua item
+     *     sudah dibatalkan.
+     *
+     * Seluruh alur dikunci & dijalankan dalam satu transaksi database supaya
+     * klik ganda / request paralel tidak bisa membalik stok & jurnal dua kali.
+     */
+    public function batalkanItemTertentu(Request $request, $id)
+    {
+        $id = (int) $id;
+        $inginJson = $request->expectsJson();
+
+        // Form biasa mengirim item_ids[] (array). Klien lama mengirim JSON
+        // string; normalkan dulu supaya keduanya divalidasi sebagai array.
+        if (is_string($request->input('item_ids'))) {
+            $decoded = json_decode((string) $request->input('item_ids'), true);
+            if (is_array($decoded)) {
+                $request->merge(['item_ids' => $decoded]);
+            }
+        }
+
+        $validated = $request->validate([
+            'item_ids'   => 'required|array|min:1',
+            'item_ids.*' => 'integer|distinct',
+            'alasan'     => 'required|string|max:1000',
+        ]);
+
+        $alasan = trim((string) $validated['alasan']);
+
+        // Route sudah dijaga middleware hanya.admin; ini lapis kedua (dan
+        // menjaga agar method ini tetap aman bila dipanggil dari jalur lain).
+        if (! $request->user() || ! \App\Support\Izin::adalahAdmin($request->user())) {
+            if ($inginJson) {
+                return response()->json(['status' => 'error', 'msg' => 'Akses ditolak. Fitur ini hanya untuk Administrator.'], 403);
+            }
+
+            return redirect()->route('penjualan.show', $id)->with('error', 'Akses ditolak. Fitur ini hanya untuk Administrator.');
+        }
+
+        $idDiminta = array_values(array_unique(array_map('intval', $validated['item_ids'])));
+        if ($idDiminta === [] || $alasan === '') {
+            if ($inginJson) {
+                return response()->json(['status' => 'error', 'msg' => 'Pilih minimal satu item dan isi alasan pembatalan.'], 422);
+            }
+
+            return redirect()->route('penjualan.show', $id)->with('error', 'Pilih minimal satu item dan isi alasan pembatalan.');
+        }
+
+        $pesanError = null;
+        $kodeError = 422;
+        $hasil = null;
+
+        try {
+            DB::transaction(function () use ($id, $idDiminta, $alasan, &$pesanError, &$kodeError, &$hasil) {
+                $transaksi = DB::table('transaksi')
+                    ->where('id_transaksi', $id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $transaksi) {
+                    $pesanError = 'Nota tidak ditemukan.';
+                    $kodeError = 404;
+
+                    return;
+                }
+
+                if ((string) $transaksi->status_nota === StatusNota::Dibatalkan->value) {
+                    $pesanError = 'Nota ini sudah dibatalkan sebelumnya.';
+
+                    return;
+                }
+
+                if ((string) ($transaksi->status_collecting ?? 'Belum Diambil') === 'Sudah Diambil') {
+                    $pesanError = 'Nota ini tidak bisa dibatalkan itemnya - barang sudah diambil konsumen (Collecting). Gunakan proses retur manual kalau memang diperlukan.';
+
+                    return;
+                }
+
+                // Kunci seluruh baris item nota supaya status & total yang
+                // dihitung konsisten dengan perubahan pembatalan ini.
+                $semuaItem = DB::table('transaksi_detail')
+                    ->where('id_transaksi', $id)
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id_detail');
+
+                foreach ($idDiminta as $idDetail) {
+                    if (! $semuaItem->has($idDetail)) {
+                        $pesanError = "Item #{$idDetail} bukan milik nota ini.";
+
+                        return;
+                    }
+                }
+
+                $itemDiminta = collect($idDiminta)->map(fn ($idDetail) => $semuaItem->get($idDetail));
+
+                foreach ($itemDiminta as $item) {
+                    if ((string) $item->status_spk === StatusSpk::Batal->value) {
+                        $pesanError = "Item \"{$item->nama_file}\" (#{$item->id_detail}) sudah dibatalkan sebelumnya.";
+
+                        return;
+                    }
+
+                    // Tolak transisi SPK tidak sah (Selesai -> Batal tetap
+                    // diizinkan guard untuk pembatalan item oleh admin).
+                    StatusTransitionGuard::validateStatusSpk((string) $item->status_spk, StatusSpk::Batal->value);
+                }
+
+                $itemTersisa = $semuaItem->filter(fn ($it) => ! in_array((int) $it->id_detail, $idDiminta, true)
+                    && (string) $it->status_spk !== StatusSpk::Batal->value);
+
+                $semuaBatal = $itemTersisa->isEmpty();
+                $totalItemBaru = round((float) $itemTersisa->sum('subtotal'), 2);
+                $diskonNota = max(0.0, (float) ($transaksi->diskon ?? 0));
+
+                // Sama seperti pengaman di KasirController::prosesBayar():
+                // diskon tidak boleh menghabiskan total item yang masih aktif.
+                if (! $semuaBatal && $totalItemBaru > 0 && $diskonNota >= $totalItemBaru) {
+                    $pesanError = 'Diskon nota (Rp ' . number_format($diskonNota, 0, ',', '.') . ') sama dengan atau lebih besar dari total item yang tersisa (Rp ' . number_format($totalItemBaru, 0, ',', '.') . '). Sesuaikan diskon terlebih dahulu.';
+
+                    return;
+                }
+
+                $totalAkhir = $semuaBatal ? 0.0 : round(max(0.0, $totalItemBaru - $diskonNota), 2);
+
+                $totalTerbayar = round((float) DB::table('pembayaran_riwayat')
+                    ->where('id_transaksi', $id)
+                    ->whereNull('voided_at')
+                    ->sum('nominal'), 2);
+
+                // Pembatalan sebagian tidak boleh membuat total tagihan lebih
+                // kecil dari uang yang sudah masuk (piutang jadi minus dan
+                // kelebihannya menggantung). Untuk pembatalan SEMUA item, uang
+                // terbayar otomatis dikreditkan menjadi saldo deposit pelanggan.
+                if (! $semuaBatal && $totalTerbayar > 0 && $totalAkhir + 0.004 < $totalTerbayar) {
+                    $pesanError = 'Total baru (Rp ' . number_format($totalAkhir, 0, ',', '.') . ') lebih kecil dari pembayaran yang sudah masuk (Rp ' . number_format($totalTerbayar, 0, ',', '.') . '). Void/retur pembayaran terlebih dahulu, atau pilih seluruh item agar sisa uang menjadi saldo deposit pelanggan.';
+
+                    return;
+                }
+
+                $statusLamaNota = (string) $transaksi->status_nota;
+                $statusLamaPembayaran = (string) $transaksi->status_pembayaran;
+                $totalLama = (float) $transaksi->total_bayar;
+                $statusNotaBaru = $semuaBatal ? StatusNota::Dibatalkan->value : StatusNota::Aktif->value;
+
+                if ($semuaBatal) {
+                    StatusTransitionGuard::validateStatusNota($statusLamaNota, StatusNota::Dibatalkan->value);
+                }
+
+                // 1. Batalkan item terpilih saja: status_spk -> Batal, stok
+                // bahan dikembalikan lewat StokReversalService (memakai baris
+                // item asli supaya snapshot & era transaksi terbaca benar).
+                $ringkasanStok = [];
+                $hppKembali = 0.0;
+
+                foreach ($itemDiminta as $item) {
+                    DB::table('transaksi_detail')
+                        ->where('id_detail', $item->id_detail)
+                        ->update([
+                            'status_spk' => StatusSpk::Batal->value,
+                            'updated_at' => now(),
+                        ]);
+
+                    // Sama seperti ProduksiController::cancel: nilai HPP yang
+                    // dikembalikan ke Persediaan hanya dihitung bila memang ada
+                    // stok/bahan yang benar-benar kembali (supaya Persediaan
+                    // tidak bertambah tanpa stok fisik).
+                    $referensiStok = 'BATAL-ITEM-' . $id . '-' . $item->id_detail;
+                    $adaSnapshot = DB::table('transaksi_detail_bahan_pakai')
+                        ->where('id_detail', $item->id_detail)
+                        ->exists();
+                    $kartuSebelum = (int) DB::table('kartu_stok')->max('id');
+                    $ringkasanItem = StokReversalService::kembalikan(
+                        $item,
+                        $referensiStok,
+                        'Pembatalan item #' . $item->id_detail . ' nota ' . $transaksi->nomor_nota . ' oleh Administrator'
+                    );
+                    $ringkasanStok = array_merge($ringkasanStok, $ringkasanItem);
+
+                    if ($ringkasanItem !== []) {
+                        $hppKembali += $adaSnapshot
+                            ? (float) $item->hpp_snapshot
+                            : (float) DB::table('kartu_stok as k')
+                                ->join('bahan_baku as b', 'b.id_bahan', '=', 'k.id_bahan')
+                                ->where('k.id', '>', $kartuSebelum)
+                                ->where('k.tipe', 'IN')
+                                ->where('k.referensi', $referensiStok)
+                                ->sum(DB::raw('k.qty * b.harga_rata_rata'));
+                    }
+
+                    \App\Services\AuditLogger::log(
+                        'updated',
+                        'transaksi_detail',
+                        (int) $item->id_detail,
+                        ['status_spk' => (string) $item->status_spk, 'status_nota' => $statusLamaNota],
+                        ['status_spk' => StatusSpk::Batal->value, 'alasan' => $alasan, 'id_user_pembatal' => Auth::id()],
+                        "Item #{$item->id_detail} ({$item->nama_file}) pada nota {$transaksi->nomor_nota} dibatalkan Administrator: {$alasan}"
+                    );
+                }
+
+                // 2. Jurnal pendapatan direkonsiliasi ke total nota baru.
+                // Hanya sebesar nilai item yang dibatalkan yang keluar dari
+                // pendapatan; item lain tetap tercatat.
+                AccountingService::sesuaikanTotalNota($transaksi->nomor_nota, $totalAkhir);
+
+                // 3. HPP item yang dibatalkan dikembalikan ke Persediaan
+                // (Dr Persediaan / Cr HPP) sebesar hpp_snapshot item itu.
+                // Hanya dilakukan bila nota ini memang punya jurnal HPP.
+                $hppKembali = round($hppKembali, 2);
+                if ($hppKembali > 0) {
+                    $adaJurnalHpp = DB::table('jurnal_umum')
+                        ->whereIn('no_referensi', [
+                            $transaksi->nomor_nota,
+                            $transaksi->nomor_nota . '-susulan',
+                            $transaksi->nomor_nota . '-dari-penawaran',
+                        ])
+                        ->where('kode_akun', '5000')
+                        ->exists();
+
+                    if ($adaJurnalHpp) {
+                        AccountingService::postPembalikanHppItem(
+                            $transaksi->nomor_nota,
+                            'Pembalikan HPP item batal nota ' . $transaksi->nomor_nota . ' (stok dikembalikan)',
+                            $hppKembali
+                        );
+                    }
+                }
+
+                // 4. Total, status pembayaran, dan status nota.
+                // Status pembayaran dihitung ulang dari total baru; partial
+                // cancellation bisa menurunkan Lunas/DP ke status yang sesuai.
+                $statusPembayaranBaru = StatusPembayaran::dari($totalAkhir, $totalTerbayar);
+                $updateNota = [
+                    'total_bayar'       => $totalAkhir,
+                    'status_pembayaran' => $statusPembayaranBaru,
+                    'updated_at'        => now(),
+                ];
+
+                if ($semuaBatal) {
+                    $updateNota['status_nota'] = StatusNota::Dibatalkan->value;
+                    $updateNota['status_order'] = StatusOrder::Dibatalkan->value;
+                    $updateNota['alasan_batal_nota'] = $alasan;
+                    $updateNota['tgl_dibatalkan_nota'] = now();
+                    $updateNota['id_user_pembatal_nota'] = Auth::id();
+                }
+
+                DB::table('transaksi')->where('id_transaksi', $id)->update($updateNota);
+
+                // 5. Nota yang seluruh itemnya dibatalkan: uang yang sudah
+                // masuk tidak boleh menggantung - kreditkan menjadi saldo
+                // deposit pelanggan (jurnal Piutang -> Hutang Deposit).
+                if ($semuaBatal) {
+                    $this->kreditkanPembayaranNotaBatal($transaksi);
+                }
+
+                \App\Services\AuditLogger::log(
+                    'updated',
+                    'transaksi',
+                    $id,
+                    [
+                        'status_nota'       => $statusLamaNota,
+                        'status_pembayaran' => $statusLamaPembayaran,
+                        'total_bayar'       => $totalLama,
+                    ],
+                    [
+                        'status_nota'       => $statusNotaBaru,
+                        'status_pembayaran' => $statusPembayaranBaru,
+                        'total_bayar'       => $totalAkhir,
+                        'item_dibatalkan'   => $idDiminta,
+                        'alasan'            => $alasan,
+                    ],
+                    $semuaBatal
+                        ? "Semua item nota {$transaksi->nomor_nota} dibatalkan Administrator: {$alasan}"
+                        : "Pembatalan item tertentu nota {$transaksi->nomor_nota} oleh Administrator (item #" . implode(', #', $idDiminta) . "): {$alasan}"
+                );
+
+                $hasil = [
+                    'status'                 => 'success',
+                    'msg'                    => $semuaBatal
+                        ? "Semua item berhasil dibatalkan. Nota {$transaksi->nomor_nota} menjadi Dibatalkan dan uang terbayar dikreditkan ke deposit pelanggan."
+                        : "Item terpilih berhasil dibatalkan. Nota {$transaksi->nomor_nota} tetap Aktif dengan total baru Rp " . number_format($totalAkhir, 0, ',', '.') . '.',
+                    'id_transaksi'           => $id,
+                    'nomor_nota'             => $transaksi->nomor_nota,
+                    'dibatalkan_item_count'  => count($idDiminta),
+                    'dibatalkan_item_ids'    => $idDiminta,
+                    'sisa_item_aktif'        => $itemTersisa->count(),
+                    'status_nota'            => $statusNotaBaru,
+                    'total_bayar'            => $totalAkhir,
+                    'status_pembayaran'      => $statusPembayaranBaru,
+                    'ringkasan_stok'         => array_values(array_unique(array_filter($ringkasanStok))),
+                ];
+            });
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $pesan = collect($e->errors())->flatten()->first() ?: $e->getMessage();
+            if ($inginJson) {
+                return response()->json(['status' => 'error', 'msg' => $pesan], 422);
+            }
+
+            return redirect()->route('penjualan.show', $id)->with('error', $pesan);
+        } catch (\Throwable $e) {
+            $pesan = \App\Support\PesanError::untuk($e);
+            if ($inginJson) {
+                return response()->json(['status' => 'error', 'msg' => $pesan], 500);
+            }
+
+            return redirect()->route('penjualan.show', $id)->with('error', $pesan);
+        }
+
+        if ($pesanError !== null) {
+            if ($inginJson) {
+                return response()->json(['status' => 'error', 'msg' => $pesanError], $kodeError);
+            }
+
+            return redirect()->route('penjualan.show', $id)->with('error', $pesanError);
+        }
+
+        if ($inginJson) {
+            return response()->json($hasil);
+        }
+
+        return redirect()->route('penjualan.show', $id)->with('success', $hasil['msg']);
+    }
 }

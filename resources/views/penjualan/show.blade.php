@@ -3,6 +3,18 @@
 @section('content')
 <div class="w-full px-4 sm:px-6 lg:px-8 py-10 max-w-[1600px] mx-auto">
 
+    @php
+        $adminBolehBatalItem = \App\Support\Izin::adalahAdmin(auth()->user());
+        $adaItemBisaDibatalkan = $items->contains(fn ($it) => (string) $it->status_spk !== \App\Enums\StatusSpk::Batal->value);
+        $dataItemBatal = $items->map(fn ($it) => [
+            'id' => (int) $it->id_detail,
+            'nama' => (string) ($it->nama_file ?: ('Item #' . $it->id_detail)),
+            'qty' => angka($it->qty, 4),
+            'status' => (string) $it->status_spk,
+        ])->values()->all();
+        $notaSudahDiambil = ($transaksi->status_collecting ?? 'Belum Diambil') === 'Sudah Diambil';
+    @endphp
+
     <x-page-header title="Detail Transaksi {{ $transaksi->nomor_nota }}" subtitle="Nota tersimpan - koreksi item dilakukan lewat Edit, dan hanya selisihnya yang menyentuh stok & jurnal">
         <x-slot:actions>
             <x-button href="{{ route('berkas-order.show', $transaksi->id_transaksi) }}" variant="outline">
@@ -44,6 +56,11 @@
                 <x-button type="button" variant="danger" onclick="batalkanNota()">
                     <i class="fas fa-ban"></i> Batalkan Nota
                 </x-button>
+                @if($adminBolehBatalItem && $adaItemBisaDibatalkan)
+                    <x-button type="button" variant="warning" onclick="tampilkanModalBatalItem()">
+                        <i class="fas fa-times-circle"></i> Batalkan Item Tertentu
+                    </x-button>
+                @endif
             @endif
         </x-slot:actions>
     </x-page-header>
@@ -201,6 +218,132 @@
 
 @push('scripts')
 <script>
+    @if($adminBolehBatalItem && $adaItemBisaDibatalkan)
+    const itemBatalData = @json($dataItemBatal);
+    const notaSudahDiambil = @json($notaSudahDiambil);
+    const urlBatalItem = @json(route('penjualan.batalkan-item', $transaksi->id_transaksi));
+    const csrfTokenBatalItem = @json(csrf_token());
+
+    function escapeHtmlBatalItem(teks) {
+        return String(teks ?? '').replace(/[&<>"']/g, (c) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
+        }[c]));
+    }
+
+    function tampilkanModalBatalItem() {
+        const daftar = itemBatalData.map((it) => {
+            const sudahBatal = it.status === 'Batal';
+            return `
+                <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-100 mb-1 text-left ${sudahBatal ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}">
+                    <input type="checkbox" class="item-batal-checkbox mt-0.5 w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500" value="${escapeHtmlBatalItem(it.id)}" ${sudahBatal ? 'disabled' : ''}>
+                    <span class="flex-1">
+                        <span class="block text-sm font-medium text-slate-700">${escapeHtmlBatalItem(it.nama)}</span>
+                        <span class="block text-xs text-slate-400">Qty ${escapeHtmlBatalItem(it.qty)} &middot; Status SPK: ${escapeHtmlBatalItem(it.status)}${sudahBatal ? ' (sudah dibatalkan)' : ''}</span>
+                    </span>
+                </label>`;
+        }).join('');
+
+        Swal.fire({
+            title: 'Batalkan Item Tertentu',
+            html: `
+                <div class="text-left">
+                    <p class="text-sm text-slate-500 mb-2">Centang item yang akan dibatalkan. Hanya item yang dicentang yang status SPK-nya menjadi <b>Batal</b>; stok dan jurnal dibalik khusus item tersebut. Item lain (termasuk yang sudah Selesai) tetap utuh.</p>
+                    ${notaSudahDiambil ? '<div class="bg-rose-50 border border-rose-200 rounded-lg p-2 mb-2 text-xs text-rose-700">Barang pada nota ini sudah diambil konsumen. Pembatalan item tidak dapat dilakukan lewat fitur ini; gunakan proses retur manual.</div>' : ''}
+                    <div class="max-h-64 overflow-y-auto mb-2">${daftar}</div>
+                    <label class="block text-xs font-medium text-slate-500 uppercase mb-1">Alasan pembatalan (wajib diisi)</label>
+                    <textarea id="swal-alasan-batal-item" class="swal2-textarea" style="display:flex" maxlength="1000" placeholder="Contoh: salah input ukuran, konsumen membatalkan item ini, dsb."></textarea>
+                </div>
+            `,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: 'var(--color-rose-800)',
+            confirmButtonText: 'Batalkan Item Terpilih',
+            cancelButtonText: 'Kembali',
+            customClass: { popup: 'rounded-2xl' },
+            preConfirm: () => {
+                if (notaSudahDiambil) {
+                    Swal.showValidationMessage('Barang sudah diambil konsumen - gunakan proses retur manual.');
+                    return false;
+                }
+
+                const itemIds = Array.from(document.querySelectorAll('.item-batal-checkbox:checked'))
+                    .map((el) => parseInt(el.value, 10))
+                    .filter((id) => Number.isInteger(id) && id > 0);
+
+                if (itemIds.length === 0) {
+                    Swal.showValidationMessage('Pilih minimal 1 item untuk dibatalkan.');
+                    return false;
+                }
+
+                const alasan = document.getElementById('swal-alasan-batal-item').value.trim();
+                if (!alasan) {
+                    Swal.showValidationMessage('Alasan pembatalan wajib diisi.');
+                    return false;
+                }
+
+                return { itemIds, alasan };
+            }
+        }).then(async (result) => {
+            if (!result.isConfirmed) {
+                return;
+            }
+
+            const { itemIds, alasan } = result.value;
+            const body = new FormData();
+            body.append('_token', csrfTokenBatalItem);
+            body.append('alasan', alasan);
+            itemIds.forEach((id) => body.append('item_ids[]', id));
+
+            Swal.fire({
+                title: 'Memproses...',
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading(),
+            });
+
+            try {
+                const res = await fetch(urlBatalItem, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body,
+                });
+                const data = await res.json().catch(() => ({}));
+
+                if (!res.ok || data.status === 'error') {
+                    const pesan = data.msg
+                        || data.message
+                        || (data.errors ? Object.values(data.errors).flat()[0] : null)
+                        || 'Pembatalan item gagal diproses.';
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Tidak berhasil',
+                        text: pesan,
+                        customClass: { popup: 'rounded-2xl' },
+                    });
+                    return;
+                }
+
+                await Swal.fire({
+                    icon: 'success',
+                    title: 'Berhasil',
+                    text: data.msg || 'Item terpilih sudah dibatalkan.',
+                    customClass: { popup: 'rounded-2xl' },
+                });
+                window.location.reload();
+            } catch (e) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Tidak berhasil',
+                    text: 'Koneksi gagal atau respons server tidak dapat dibaca. Muat ulang halaman lalu coba lagi.',
+                    customClass: { popup: 'rounded-2xl' },
+                });
+            }
+        });
+    }
+    @endif
+
     function batalkanNota() {
         Swal.fire({
             title: 'Batalkan Nota {{ $transaksi->nomor_nota }}?',

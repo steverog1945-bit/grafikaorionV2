@@ -315,6 +315,15 @@ Route::get('/dashboard/api/kpi', [DashboardController::class, 'kpiApi'])->middle
         ->middleware('restrict.input-only')
         ->name('penjualan.batalkan-nota');
 
+    // Admin only: batalkan item tertentu dalam nota meskipun ada item lain
+    // yang status SPK-nya Selesai. Hanya item yang diminta (id_detail) yang
+    // dibatalkan; item Selesai lain tetap utuh (stok & jurnal tidak
+    // terpengaruh). Item yang dibatalkan dikembalikan stok + jurnal-nya.
+    Route::post('/penjualan/{id}/batalkan-item', [PenjualanController::class, 'batalkanItemTertentu'])
+        ->whereNumber('id')
+        ->middleware('hanya.admin')
+        ->name('penjualan.batalkan-item');
+
     // EDIT NOTA (selisih) - layar Input Pesanan yang sama, terisi item
     // nota yang mau dikoreksi. Penyimpanan memakai SELISIH per item:
     // item yang tidak berubah tidak menyentuh stok sama sekali, item yang
