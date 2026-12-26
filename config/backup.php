@@ -4,6 +4,12 @@
 return [
     'mysqldump_path' => env('MYSQLDUMP_PATH', 'mysqldump'),
 
+    // Biner mysql untuk restore (impor). Kosong = 'mysql' dari PATH.
+    'mysql_path' => env('MYSQL_PATH', 'mysql'),
+
+    // Batas ukuran berkas yang boleh diunggah/dipulihkan lewat UI (MB).
+    'restore_max_mb' => (int) env('BACKUP_RESTORE_MAX_MB', 250),
+
     // Batas waktu mysqldump (detik). Database ratusan ribu nota butuh jauh lebih dari 5 menit.
     'timeout' => (int) env('BACKUP_TIMEOUT_DETIK', 3600),
 

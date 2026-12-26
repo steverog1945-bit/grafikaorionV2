@@ -249,8 +249,7 @@ integritas tidak jalan. **Wajib verifikasi** dengan `php artisan schedule:list` 
 
 1. **Cepat (perubahan kode buruk):** hPanel → VPS → Snapshots → pulihkan snapshot pasca-instal
    (menit), lalu impor ulang DB dari backup malam sebelumnya bila data juga terdampak.
-2. **Database saja:** `php artisan backup:restore` dari berkas terenkripsi
-   (`BACKUP_ENCRYPTION_KEY` wajib) — atau impor manual dump ke DB kosong.
+2. **Database saja:** lewat UI **Cadangan & Pemulihan → Pulihkan (Restore)** (Administrator saja, `POST /backup/restore` + `hanya.admin` + throttle) — pilih backup di server atau unggah `.sql`/`.sql.enc`, ketik nama database target dua kali sebagai konfirmasi. Berkas divalidasi berlapis (ekstensi, magic JLA1/JLA2, pemindaian isi: kode program dan pernyataan DROP/CREATE DATABASE, GRANT, USE ditolak), disimpan di luar `public/` dengan nama acak dan dihapus setelah proses. Menimpa database aktif wajib dicentang dan didahului backup keselamatan otomatis. Alternatif CLI: dekripsi (`BackupService::dekripsiBerkas()` untuk JLA2, `dekripsiDump()` untuk JLA1) lalu impor manual ke DB kosong — prosedur lengkap di `docs/PANDUAN_DEPLOY_VPS.md` bagian uji restore.
 3. **Aplikasi saja:** `git checkout <commit-rilis-sebelumnya>` + `composer install --no-dev` +
    `npm ci && npm run build` + `php artisan config:cache`.
 4. Selalu uji restore di **DB uji** (mis. `oriondb_vps_staging`), bukan langsung produksi.

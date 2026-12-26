@@ -786,6 +786,9 @@ Route::match(['post', 'patch'], '/pembelian-bahan/pelunasan/{id}', [PembelianBah
     // Backup & Recovery (roadmap LEVEL 1) - khusus Administrator.
     Route::get('/backup', [\App\Http\Controllers\BackupController::class, 'index'])->name('backup.index');
     Route::post('/backup/jalankan', [\App\Http\Controllers\BackupController::class, 'jalankan'])->middleware('hanya.admin')->name('backup.jalankan');
+    // Restore UI: Administrator saja + throttle ketat. Upload divalidasi
+    // berlapis di BackupController@restore (ekstensi, magic/format, pindai isi).
+    Route::post('/backup/restore', [\App\Http\Controllers\BackupController::class, 'restore'])->middleware(['hanya.admin', 'throttle:10,1'])->name('backup.restore');
 
     // Stock Opname (roadmap LEVEL 1) - eksekusi adjustment sungguhan lewat
     // Approval Workflow (lihat ApprovalController), bukan lewat route di sini.

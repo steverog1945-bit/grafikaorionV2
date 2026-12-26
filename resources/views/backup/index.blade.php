@@ -17,7 +17,7 @@
             @if($terakhirPerTipe[$tipe])
                 @php $b = $terakhirPerTipe[$tipe]; @endphp
                 <x-badge :status="$b->status" :variant="$b->status === 'Sukses' ? 'success' : 'danger'" />
-                <div class="text-sm font-medium text-slate-700 mt-2">{{ $b->started_at?->translatedFormat('d M Y H:i') }}</div>
+                <div class="text-sm font-medium text-slate-700 mt-2">{{ ($b->finished_at ?? $b->started_at)?->translatedFormat('d M Y H:i') }}</div>
                 <div class="text-xs text-slate-400 mt-1">
                     {{ $b->ukuran_bytes ? angka($b->ukuran_bytes / 1024, 1) . ' KB' : '-' }}
                 </div>
@@ -33,6 +33,55 @@
             @csrf
             <x-button type="submit" variant="primary">
                 <i class="fas fa-play"></i> Jalankan Backup Manual Sekarang
+            </x-button>
+        </form>
+    </x-card>
+
+    <x-card class="mb-8">
+        <div class="text-[10px] font-bold text-red-500 uppercase tracking-widest mb-2">Pulihkan (Restore) — khusus Administrator</div>
+        <p class="text-xs text-slate-500 mb-4">
+            Pilih backup yang sudah ada di server, atau unggah berkas <strong>.sql</strong> / <strong>.sql.enc</strong> (hasil backup aplikasi ini).
+            Berkas berkode program dan isi yang mengandung pernyataan berbahaya ditolak. Restore ke database aktif hanya bila dicentang, dan backup keselamatan dibuat otomatis lebih dulu.
+            Database aktif saat ini: <strong>{{ $databaseAktif }}</strong>.
+        </p>
+        <form method="POST" action="{{ route('backup.restore') }}" enctype="multipart/form-data" data-konfirmasi="Pulihkan database dari backup ini? Tindakan ini menimpa isi database target.">
+            @csrf
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                <div>
+                    <label class="text-xs font-bold text-slate-500">Sumber</label>
+                    <div class="flex gap-4 mt-2 text-sm">
+                        <label><input type="radio" name="sumber" value="terpilih" checked> Backup di server</label>
+                        <label><input type="radio" name="sumber" value="unggahan"> Unggah berkas</label>
+                    </div>
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-slate-500" for="backup_log_id">Backup di server</label>
+                    <select id="backup_log_id" name="backup_log_id" class="w-full mt-1 border rounded px-2 py-2 text-sm">
+                        <option value="">— pilih backup —</option>
+                        @foreach($backupSiapRestore as $b)
+                            <option value="{{ $b->id }}">{{ basename(\App\Services\BackupService::berkasLog($b)) }} ({{ $b->tipe }}, {{ $b->finished_at?->translatedFormat('d M Y H:i') }})</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-slate-500" for="berkas_restore">Berkas unggahan (.sql / .sql.enc)</label>
+                    <input id="berkas_restore" type="file" name="berkas" accept=".sql,.enc" class="w-full mt-1 border rounded px-2 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-slate-500" for="target_database">Database target</label>
+                    <input id="target_database" type="text" name="target_database" required class="w-full mt-1 border rounded px-2 py-2 text-sm" placeholder="mis. orion_restore_test" autocomplete="off">
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-slate-500" for="konfirmasi_restore">Ketik ulang nama database target (konfirmasi)</label>
+                    <input id="konfirmasi_restore" type="text" name="konfirmasi" required class="w-full mt-1 border rounded px-2 py-2 text-sm" autocomplete="off">
+                </div>
+            </div>
+            <label class="flex items-start gap-2 text-sm text-red-600 mb-4">
+                <input type="checkbox" name="timpa_aktif" value="1" class="mt-1">
+                <span>Saya memahami: bila database target adalah database <strong>aktif</strong>, isinya akan ditimpa. Backup keselamatan otomatis dibuat sebelum restore berjalan.</span>
+            </label>
+            <x-button type="submit" variant="danger">
+                <i class="fas fa-rotate-left"></i> Pulihkan (Restore)
             </x-button>
         </form>
     </x-card>

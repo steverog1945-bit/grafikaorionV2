@@ -1748,11 +1748,10 @@
                  jadi tidak bisa dibuka sama sekali. Tombol ikon hanya
                  36px, muat di topbar mana pun. --}}
             <button type="button" onclick="bukaPalette()"
-                    class="palette-pemicu flex items-center gap-2 h-9 pl-3 pr-2 rounded-lg bg-slate-50 border border-slate-200 text-slate-400 hover:border-slate-300 hover:bg-slate-100 transition-colors"
+                    class="palette-pemicu flex items-center gap-2 h-9 pl-10 pr-10 rounded-lg bg-slate-50 border border-slate-200 text-slate-400 hover:border-slate-300 hover:bg-slate-100 transition-colors"
                     title="Cari menu (Ctrl+K)" aria-label="Cari menu">
                 <i class="fas fa-search text-xs shrink-0"></i>
                 <span class="text-[12px] hidden sm:inline">Cari menu</span>
-                <kbd class="text-[10px] font-medium text-slate-400 bg-white border border-slate-200 rounded px-1 py-0.5 hidden sm:inline">Ctrl K</kbd>
             </button>
 
             {{-- Dark mode: hanya Administrator --}}

@@ -155,4 +155,73 @@ class BackupTest extends TestCase
         $response->assertSessionHas('success');
         $this->assertDatabaseHas('backup_logs', ['tipe' => 'manual', 'status' => 'Sukses']);
     }
+
+    public function test_terakhir_per_tipe_tidak_tertukar_log_lama_ber_started_at_baru(): void
+    {
+        // Kasus nyata 13 Nov 2026: skrip rekonsiliasi sekali-jalan menulis
+        // ulang started_at log lama (berkas sudah rotasi dari proyek lama)
+        // menjadi waktu skrip berjalan dan menandainya Gagal. Log Sukses yang
+        // sebenarnya lebih baru (id lebih besar) started_at-nya justru lebih
+        // lama. "Terakhir" harus dipilih dari id, bukan started_at.
+        $gagalLama = BackupLog::create([
+            'tipe' => 'daily', 'status' => 'Gagal',
+            'started_at' => '2026-11-13 17:38:30', 'finished_at' => '2026-10-15 01:00:01',
+            'file_path' => 'C:/proyek-lama/backup_daily_20261015_010000.sql',
+            'pesan_error' => 'File backup tidak ada di disk (rotasi retention / direktori proyek lama sudah tidak ada).',
+        ]);
+        $suksesBaru = BackupLog::create([
+            'tipe' => 'daily', 'status' => 'Sukses',
+            'started_at' => '2026-11-09 01:00:00', 'finished_at' => '2026-11-09 01:00:01',
+            'file_path' => $this->tempDir . '/daily/backup_daily_20261109_010000.sql.enc',
+        ]);
+        $this->assertGreaterThan($gagalLama->id, $suksesBaru->id);
+
+        $response = $this->actingAs($this->admin())->get('/backup');
+        $response->assertOk();
+        $this->assertTrue(
+            $response->viewData('terakhirPerTipe')['daily']->is($suksesBaru),
+            'Daily terakhir harus log Sukses terbaru (id terbesar), bukan log Gagal lama ber-started_at palsu.'
+        );
+        $this->assertTrue(
+            $response->viewData('riwayat')->first()->is($suksesBaru),
+            'Riwayat harus terurut id menurun.'
+        );
+
+        $hasil = BackupService::verifikasiTerbaru('daily');
+        $this->assertStringContainsString('20261109_010000', (string) ($hasil[0]['file'] ?? ''));
+    }
+
+    public function test_verifikasi_menemukan_tabel_melewati_batas_satu_megabyte_pertama(): void
+    {
+        // Kasus nyata: CREATE TABLE `bahan_baku` pada dump V2 berada di offset
+        // ~4,3 MB. Pemeriksaan lama hanya membaca 1 MB pertama sehingga
+        // backup:verify melaporkan GAGAL untuk berkas yang utuh.
+        $key = random_bytes(32);
+        @mkdir($this->tempDir . '/daily', 0755, true);
+        $plain = $this->tempDir . '/daily/sumber.sql';
+        $enc = $this->tempDir . '/daily/backup_daily_uji.sql.enc';
+        $sql = "CREATE TABLE `transaksi` (id INT);\n"
+            . str_repeat("-- baris pengisi dump\n", 60000) // >1 MB sebelum tabel berikut
+            . "CREATE TABLE `bahan_baku` (id INT);\nCREATE TABLE `users` (id INT);\n";
+        file_put_contents($plain, $sql);
+        $this->assertGreaterThan(1024 * 1024, strlen($sql));
+
+        $m = new \ReflectionMethod(BackupService::class, 'enkripsiBerkas');
+        $m->setAccessible(true);
+        $m->invoke(null, $plain, $enc, $key);
+        @unlink($plain);
+
+        Config::set('backup.encryption', true);
+        Config::set('backup.encryption_key', base64_encode($key));
+
+        $log = BackupLog::create([
+            'tipe' => 'daily', 'status' => 'Sukses',
+            'started_at' => now(), 'finished_at' => now(),
+            'file_path' => $enc, 'ukuran_bytes' => filesize($enc),
+        ]);
+
+        $verifikasi = BackupService::verifikasi($log->fresh());
+        $this->assertTrue($verifikasi['cek']['Berisi tabel `bahan_baku`'] ?? false);
+        $this->assertTrue($verifikasi['ok'], $verifikasi['pesan'] ?? '');
+    }
 }

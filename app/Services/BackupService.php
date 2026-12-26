@@ -244,6 +244,194 @@ class BackupService
         return $out;
     }
 
+    /** Path berkas satu log, dengan fallback .sql -> .sql.enc (praktik migrasi V2). */
+    public static function berkasLog(BackupLog $log): string
+    {
+        $file = (string) ($log->file_path ?? '');
+        if ($file !== '' && !is_file($file) && str_ends_with($file, '.sql')) {
+            $kandidat = substr($file, 0, -4) . '.sql.enc';
+            if (is_file($kandidat)) {
+                return $kandidat;
+            }
+        }
+
+        return $file;
+    }
+
+    /**
+     * Validasi berkas sumber restore (upload UI atau berkas backup server)
+     * SEBELUM didekripsi/dimpor. Hanya format backup yang dikenal yang lolos:
+     * JLA1/JLA2 (magic cocok) atau dump SQL polos yang diawali header
+     * mysqldump. Berkas berkode (<?php/<script) ditolak di sini maupun pada
+     * pemindaian isi sesudah dekripsi.
+     *
+     * @return array{ok: bool, pesan: string, format: ?string}
+     */
+    public static function validasiBerkasRestore(string $path, string $ekstensi): array
+    {
+        $gagal = fn (string $pesan) => ['ok' => false, 'pesan' => $pesan, 'format' => null];
+
+        $ekstensi = strtolower($ekstensi);
+        if (!in_array($ekstensi, ['.sql', '.sql.enc'], true)) {
+            return $gagal('Hanya berkas .sql atau .sql.enc yang boleh dipulihkan.');
+        }
+        if (!is_file($path)) {
+            return $gagal('Berkas sumber restore tidak ditemukan.');
+        }
+        $size = (int) filesize($path);
+        $maks = max(1, (int) config('backup.restore_max_mb', 250)) * 1024 * 1024;
+        if ($size <= 1024) {
+            return $gagal('Berkas terlalu kecil untuk menjadi dump database yang sah.');
+        }
+        if ($size > $maks) {
+            return $gagal('Ukuran berkas melebihi batas ' . round($maks / 1048576) . ' MB (BACKUP_RESTORE_MAX_MB).');
+        }
+
+        $kepala = (string) @file_get_contents($path, false, null, 0, 8192);
+        $magic = substr($kepala, 0, 4);
+        if ($magic === 'JLA1' || $magic === 'JLA2') {
+            if ($ekstensi !== '.sql.enc') {
+                return $gagal('Isi berkas terenkripsi (JLA) tetapi ekstensinya bukan .sql.enc.');
+            }
+            $kunci = base64_decode((string) config('backup.encryption_key'), true);
+            if (!(bool) config('backup.encryption') || $kunci === false || strlen($kunci) !== 32) {
+                return $gagal('Berkas terenkripsi tetapi BACKUP_ENCRYPTION_ENABLED/BACKUP_ENCRYPTION_KEY tidak valid di server.');
+            }
+
+            return ['ok' => true, 'pesan' => 'OK', 'format' => $magic];
+        }
+        if ($ekstensi === '.sql.enc') {
+            return $gagal('Berkas berekstensi .sql.enc tetapi isinya bukan format backup terenkripsi (JLA1/JLA2).');
+        }
+        if (preg_match('/<\?php|<\?=|<script\b/i', $kepala)) {
+            return $gagal('Berkas mengandung kode program, bukan dump database. Restore ditolak.');
+        }
+        if (!preg_match('/MySQL dump|MariaDB dump/i', $kepala) && !str_contains($kepala, 'CREATE TABLE')) {
+            return $gagal('Berkas polos bukan dump mysqldump yang dikenal (header dump tidak ditemukan).');
+        }
+
+        return ['ok' => true, 'pesan' => 'OK', 'format' => 'sql'];
+    }
+
+    /** Dekripsi berkas terenkripsi ke berkas SQL di $tujuan. Format 'sql' = salin apa adanya (kunci tidak diperlukan). */
+    public static function dekripsiKeBerkas(string $sumber, string $tujuan, string $format): void
+    {
+        if ($format === 'sql') {
+            if (!copy($sumber, $tujuan)) {
+                throw new \RuntimeException('Tidak bisa menyalin berkas SQL sementara.');
+            }
+
+            return;
+        }
+        $kunci = base64_decode((string) config('backup.encryption_key'), true);
+        if ($kunci === false || strlen($kunci) !== 32) {
+            throw new \RuntimeException('BACKUP_ENCRYPTION_KEY tidak valid untuk dekripsi restore.');
+        }
+        if ($format === 'JLA2') {
+            self::dekripsiBerkas($sumber, $tujuan, $kunci);
+
+            return;
+        }
+        if ($format === 'JLA1') {
+            $plain = self::dekripsiDump((string) file_get_contents($sumber), $kunci);
+            if (file_put_contents($tujuan, $plain) === false) {
+                throw new \RuntimeException('Tidak bisa menulis berkas dekripsi sementara.');
+            }
+
+            return;
+        }
+        throw new \RuntimeException('Format backup tidak dikenal: ' . $format);
+    }
+
+    /**
+     * Pindai isi dump yang sudah terdekripsi (streaming). Menolak pola yang
+     * tidak pernah muncul pada dump satu-database hasil mysqldump aplikasi
+     * ini — terutama kode program dan pernyataan tingkat server — dan
+     * memastikan penanda tabel inti ada. Scan sengaja ketat: positif palsu
+     * (mis. teks nota mengandung kata terlarang) lebih aman daripada impor
+     * pernyataan berbahaya.
+     *
+     * @return array{ok: bool, errors: list<string>}
+     */
+    public static function pindaiKeamananSql(string $plainPath): array
+    {
+        $terlarang = [
+            '/<\?php|<\?=|<script\b/i' => 'kode program (<?php/<script)',
+            '/\bDROP\s+DATABASE\b/i' => 'DROP DATABASE',
+            '/\bCREATE\s+DATABASE\b/i' => 'CREATE DATABASE',
+            '/^\s*USE\s+[`\w]/im' => 'pernyataan USE (ganti database)',
+            '/\bGRANT\b|\bREVOKE\b/i' => 'GRANT/REVOKE',
+            '/\bCREATE\s+USER\b|\bALTER\s+USER\b|\bDROP\s+USER\b/i' => 'kelola user MySQL',
+            '/\bINTO\s+(OUTFILE|DUMPFILE)\b/i' => 'INTO OUTFILE/DUMPFILE',
+            '/\bLOAD_FILE\s*\(/i' => 'LOAD_FILE',
+            '/\bSHUTDOWN\b/i' => 'SHUTDOWN',
+        ];
+        $errors = [];
+        $fh = @fopen($plainPath, 'rb');
+        if (!$fh) {
+            return ['ok' => false, 'errors' => ['Berkas SQL tidak bisa dibaca.']];
+        }
+        try {
+            $ekor = '';
+            while (!feof($fh)) {
+                $potongan = fread($fh, 1048576);
+                if ($potongan === false || $potongan === '') {
+                    break;
+                }
+                $teks = $ekor . $potongan;
+                foreach ($terlarang as $pola => $label) {
+                    if (!in_array($label, $errors, true) && preg_match($pola, $teks)) {
+                        $errors[] = 'Pola terlarang ditemukan: ' . $label;
+                    }
+                }
+                $ekor = substr($teks, -2048);
+            }
+        } finally {
+            fclose($fh);
+        }
+
+        $ada = self::penandaAda($plainPath, ['CREATE TABLE', '`transaksi`', '`bahan_baku`', '`users`']);
+        foreach ($ada as $penanda => $ketemu) {
+            if (!$ketemu) {
+                $errors[] = 'Penanda wajib tidak ditemukan: ' . $penanda;
+            }
+        }
+
+        return ['ok' => $errors === [], 'errors' => $errors];
+    }
+
+    /**
+     * Impor berkas SQL terdekripsi ke database target memakai biner mysql.
+     * Nama database divalidasi ketat (huruf/angka/underscore) sebelum dikutip
+     * sebagai identifier. Password lewat MYSQL_PWD, bukan argumen proses.
+     */
+    public static function restoreKeDatabase(string $plainPath, string $target): void
+    {
+        if (!preg_match('/^[A-Za-z0-9_]{1,64}$/', $target)) {
+            throw new \RuntimeException('Nama database target tidak valid.');
+        }
+        $db = config('database.connections.mysql');
+        $env = ((string) ($db['password'] ?? '')) !== '' ? ['MYSQL_PWD' => (string) $db['password']] : null;
+        $dasar = [config('backup.mysql_path', 'mysql'), '--host=' . $db['host'], '--port=' . $db['port'], '--user=' . $db['username']];
+
+        $buat = new Process([...$dasar, '-e', 'CREATE DATABASE IF NOT EXISTS `' . $target . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'], null, $env);
+        $buat->setTimeout((float) config('backup.timeout', 3600));
+        $buat->mustRun();
+
+        $in = fopen($plainPath, 'rb');
+        if (!$in) {
+            throw new \RuntimeException('Berkas SQL restore tidak bisa dibuka.');
+        }
+        try {
+            $impor = new Process([...$dasar, '--default-character-set=utf8mb4', $target], null, $env);
+            $impor->setTimeout((float) config('backup.timeout', 3600));
+            $impor->setInput($in);
+            $impor->mustRun();
+        } finally {
+            fclose($in);
+        }
+    }
+
     private static function dumpKeBerkas(string $tujuan): void
     {
         $db = config('database.connections.mysql');
@@ -354,7 +542,9 @@ class BackupService
         $hasil = [];
         $tipeList = $hanyaTipe ? [$hanyaTipe] : ['daily', 'weekly', 'monthly', 'manual'];
         foreach ($tipeList as $tipe) {
-            $log = BackupLog::where('tipe', $tipe)->where('status', 'Sukses')->orderByDesc('started_at')->first();
+            // Sama seperti BackupController: id adalah urutan pembuatan baris
+            // yang stabil; started_at bisa tertukar pada log impor lama.
+            $log = BackupLog::where('tipe', $tipe)->where('status', 'Sukses')->orderByDesc('id')->first();
             if (!$log) {
                 $hasil[] = ['tipe' => $tipe, 'label' => ucfirst($tipe), 'status' => 'belum-ada', 'ok' => false, 'pesan' => 'Belum ada backup sukses untuk tipe ini.', 'cek' => []];
                 continue;
@@ -369,17 +559,7 @@ class BackupService
     public static function verifikasi(BackupLog $log): array
     {
         $cek = [];
-        $file = (string) ($log->file_path ?? '');
-        // Cermin dari praktik migrasi V2: backup lama yang tercatat sebagai
-        // .sql sebenarnya sama nama filenya di disk, hanya ekstensinya yang
-        // berubah menjadi .sql.enc setelah enkripsi diaktifkan - jadi .sql
-        // yang tidak ditemukan dicoba lagi sebagai .sql.enc sebelum gagal.
-        if ($file !== '' && !is_file($file) && str_ends_with($file, '.sql')) {
-            $kandidat = substr($file, 0, -4) . '.sql.enc';
-            if (is_file($kandidat)) {
-                $file = $kandidat;
-            }
-        }
+        $file = self::berkasLog($log);
         $cek['File backup tercatat'] = $file !== '' && is_file($file);
         if (!$cek['File backup tercatat']) {
             return ['ok' => false, 'pesan' => 'File backup tidak ditemukan di disk.', 'cek' => $cek, 'file' => $file];
@@ -392,17 +572,128 @@ class BackupService
             $cek['Ukuran cocok dengan log'] = abs($size - $logSize) <= max(1024, (int) round($logSize * 0.05));
         }
 
-        // Isi backup bisa JLA1 (terenkripsi) - dekripsi in-memory bila perlu;
-        // atau baca kepala file bila plain. Tidak ada file plain yang ditulis.
-        $head = self::isiUntukVerifikasi($file);
-        $cek['Berisi CREATE TABLE'] = $head !== false && stripos($head, 'CREATE TABLE') !== false;
+        // Cari penanda struktur di SELURUH isi dump (streaming), bukan hanya
+        // 1 MB pertama: pada dump nyata CREATE TABLE `bahan_baku` bisa berada
+        // di offset >4 MB (tabel-tabel besar diurutkan lebih dulu), sehingga
+        // batas 1 MB memberi GAGAL palsu untuk backup yang utuh.
+        $ada = self::penandaAda($file, ['CREATE TABLE', '`transaksi`', '`bahan_baku`', '`users`']);
+        $cek['Berisi CREATE TABLE'] = $ada['CREATE TABLE'];
         foreach (['transaksi', 'bahan_baku', 'users'] as $tabel) {
-            $cek['Berisi tabel `' . $tabel . '`'] = $head !== false && stripos($head, '`' . $tabel . '`') !== false;
+            $cek['Berisi tabel `' . $tabel . '`'] = $ada['`' . $tabel . '`'];
         }
 
         $ok = !in_array(false, $cek, true);
 
         return ['ok' => $ok, 'pesan' => $ok ? 'Backup terlihat utuh & bisa dibaca.' : 'Isi backup TIDAK lengkap - buat backup baru sekarang.', 'cek' => $cek, 'file' => $file, 'size' => $size];
+    }
+
+    /**
+     * Cari penanda teks di seluruh isi backup tanpa memuat seluruh dump ke
+     * memori dan tanpa menulis berkas plain: JLA2 didekripsi per potongan,
+     * berkas plain dibaca per potongan, JLA1 lama (satu blok) didekripsi utuh.
+     * Berhenti begitu semua penanda ditemukan.
+     *
+     * @param  list<string>  $needles
+     * @return array<string, bool>
+     */
+    private static function penandaAda(string $file, array $needles): array
+    {
+        $hasil = array_fill_keys($needles, false);
+        $alamat = @file_get_contents($file, false, null, 0, 1024);
+        if ($alamat === false) {
+            return $hasil;
+        }
+        $magic = substr($alamat, 0, 4);
+
+        if ($magic !== 'JLA1' && $magic !== 'JLA2') {
+            $fh = @fopen($file, 'rb');
+            if ($fh) {
+                try {
+                    $ekor = '';
+                    while (! feof($fh)) {
+                        $potongan = fread($fh, 1048576);
+                        if ($potongan === false || $potongan === '') {
+                            break;
+                        }
+                        self::tandaiPenanda($ekor . $potongan, $needles, $hasil);
+                        $ekor = substr($potongan, -64);
+                        if (! in_array(false, $hasil, true)) {
+                            break;
+                        }
+                    }
+                } finally {
+                    fclose($fh);
+                }
+            }
+
+            return $hasil;
+        }
+
+        if (! (bool) config('backup.encryption')) {
+            return $hasil; // berkas terenkripsi tapi enkripsi dimatikan di config
+        }
+        $kunci = base64_decode((string) config('backup.encryption_key'), true);
+        if ($kunci === false || strlen($kunci) !== 32) {
+            return $hasil;
+        }
+
+        try {
+            if ($magic === 'JLA1') {
+                $plain = self::dekripsiDump((string) @file_get_contents($file), $kunci);
+                self::tandaiPenanda($plain, $needles, $hasil);
+
+                return $hasil;
+            }
+            // JLA2: dekripsi potongan demi potongan (AAD = nomor urut).
+            $in = @fopen($file, 'rb');
+            if (! $in) {
+                return $hasil;
+            }
+            try {
+                if (self::bacaPenuh($in, 4) !== 'JLA2') {
+                    return $hasil;
+                }
+                $ekor = '';
+                $urut = 0;
+                while (! feof($in) && in_array(false, $hasil, true)) {
+                    $kepala = self::bacaPenuh($in, 32);
+                    if ($kepala === '' || $kepala === false) {
+                        break;
+                    }
+                    if (strlen($kepala) !== 32) {
+                        return $hasil;
+                    }
+                    $panjang = unpack('N', substr($kepala, 28, 4))[1];
+                    $ct = $panjang > 0 ? self::bacaPenuh($in, $panjang) : '';
+                    if ($ct === false || strlen((string) $ct) !== $panjang) {
+                        return $hasil;
+                    }
+                    $pt = openssl_decrypt($ct, 'aes-256-gcm', $kunci, OPENSSL_RAW_DATA, substr($kepala, 0, 12), substr($kepala, 12, 16), pack('N', $urut));
+                    if ($pt === false) {
+                        return $hasil;
+                    }
+                    self::tandaiPenanda($ekor . $pt, $needles, $hasil);
+                    $ekor = substr($pt, -64);
+                    $urut++;
+                }
+            } finally {
+                fclose($in);
+            }
+        } catch (\Throwable $e) {
+            return $hasil; // rusak / kunci salah -> laporkan apa adanya, bukan crash
+        }
+
+        return $hasil;
+    }
+
+    /** @param list<string> $needles @param array<string,bool> $hasil */
+    private static function tandaiPenanda(string $teks, array $needles, array &$hasil): void
+    {
+        foreach ($needles as $n) {
+            if (! $hasil[$n] && stripos($teks, $n) !== false) {
+                $hasil[$n] = true;
+            }
+        }
     }
 
     /** Isi (potongan) backup untuk diverifikasi - dekripsi in-memory bila JLA1/JLA2, plain-text bila .sql. */
