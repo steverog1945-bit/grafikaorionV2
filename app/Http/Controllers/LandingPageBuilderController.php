@@ -646,8 +646,7 @@ class LandingPageBuilderController extends Controller
      */
     private function assertAdministrator($user): void
     {
-        $roleName = optional($user->role)->nama_role ?? '';
-        if ($roleName !== 'Administrator') {
+        if (! \App\Support\Izin::adalahAdmin($user)) {
             abort(403, 'Anda tidak memiliki izin untuk mengakses halaman ini.');
         }
     }

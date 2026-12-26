@@ -227,6 +227,21 @@
                         <td class="px-3 py-1.5 text-right text-slate-600">{{ number_format($item->biaya_finishing, 0, ',', '.') }}</td>
                         <td class="px-3 py-1.5 text-right font-medium text-slate-800">{{ number_format($item->subtotal, 0, ',', '.') }}</td>
                     </tr>
+                    @php $finItemPrint = $finishingItems[$item->id_detail] ?? collect(); @endphp
+                    @if($finItemPrint->isNotEmpty())
+                    <tr>
+                        <td></td>
+                        <td colspan="10" class="px-3 pb-1.5 text-[10.5px] text-indigo-700 leading-relaxed">
+                            @foreach($finItemPrint as $fin)
+                                @php $rincianFin = \App\Services\FinishingItemService::rincianTeks($fin); @endphp
+                                <div>
+                                    <span class="font-medium">{{ $fin->nama_finishing }}</span> ({{ $fin->status_finishing }})@if($rincianFin !== '') &middot; {{ $rincianFin }}@endif
+                                    @if($fin->catatan) &middot; {{ $fin->catatan }}@endif
+                                </div>
+                            @endforeach
+                        </td>
+                    </tr>
+                    @endif
                     @empty
                     <tr>
                         <td class="px-3 py-1.5 text-slate-400 italic" colspan="11">Tidak ada rincian item untuk nota ini.</td>
@@ -320,6 +335,22 @@
                         <td data-label="Finishing" class="p-3 text-right text-slate-500">{{ number_format($item->biaya_finishing, 0, ',', '.') }}</td>
                         <td data-label="Subtotal" class="p-3 text-right font-medium text-slate-800">{{ number_format($item->subtotal, 0, ',', '.') }}</td>
                     </tr>
+                    @php $finItemLayar = $finishingItems[$item->id_detail] ?? collect(); @endphp
+                    @if($finItemLayar->isNotEmpty())
+                    <tr class="bg-indigo-50/30">
+                        <td></td>
+                        <td colspan="10" data-label="Finishing" class="px-3 pb-3 text-[11px] text-indigo-700 leading-relaxed">
+                            @foreach($finItemLayar as $fin)
+                                @php $rincianFin = \App\Services\FinishingItemService::rincianTeks($fin); @endphp
+                                <div>
+                                    <i class="fas fa-gear text-[9px] mr-0.5"></i>
+                                    <span class="font-medium">{{ $fin->nama_finishing }}</span> ({{ $fin->status_finishing }})@if($rincianFin !== '') &middot; {{ $rincianFin }}@endif
+                                    @if($fin->catatan) &middot; <span class="text-slate-500">{{ $fin->catatan }}</span>@endif
+                                </div>
+                            @endforeach
+                        </td>
+                    </tr>
+                    @endif
                     @endforeach
                 </tbody>
             </table>

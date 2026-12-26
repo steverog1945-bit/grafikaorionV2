@@ -106,17 +106,28 @@
         <div class="section">
             <div class="section-title">Finishing</div>
             <table class="material material-finishing">
-                <thead><tr><th>Finishing</th><th>Spek</th><th class="num">Jumlah Pakai</th><th>Catatan</th></tr></thead>
+                <thead><tr><th>Finishing</th><th>Spek</th><th>Rincian Inputan</th><th class="num">Jumlah Pakai</th><th>Catatan</th></tr></thead>
                 <tbody>
                     @forelse($finishingItems as $fin)
+                    @php
+                        $rincianFin = \App\Services\FinishingItemService::rincianTeks($fin);
+                        $satuanQty = match ($fin->metode_hitung) {
+                            'quantity' => $fin->nama_satuan ?: 'pcs',
+                            'luas' => 'm²',
+                            'keliling', 'sisi' => 'm',
+                            'KEPING_ROLL' => 'm',
+                            default => '',
+                        };
+                    @endphp
                     <tr>
                         <td>{{ $fin->nama_finishing }}</td>
                         <td>{{ $fin->status_finishing }}</td>
-                        <td class="num">{{ $fin->metode_hitung === 'quantity' && $fin->qty_pakai ? angka((float) $fin->qty_pakai, 2) : '-' }}</td>
+                        <td>{{ $rincianFin !== '' ? $rincianFin : '-' }}</td>
+                        <td class="num">{{ $fin->qty_pakai !== null ? angka((float) $fin->qty_pakai, 2) . ($satuanQty !== '' ? ' ' . $satuanQty : '') : '-' }}</td>
                         <td>{{ $fin->catatan ?: '-' }}</td>
                     </tr>
                     @empty
-                    <tr class="empty-row"><td colspan="4" class="empty-note">Tanpa finishing.</td></tr>
+                    <tr class="empty-row"><td colspan="5" class="empty-note">Tanpa finishing.</td></tr>
                     @endforelse
                 </tbody>
             </table>

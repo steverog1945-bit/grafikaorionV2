@@ -29,6 +29,13 @@ class CheckMenuAccess
 
         $path = trim($request->path(), '/');
 
+        // KECUALIKAN-PATH: kebijakan "role X selalu ditolak di prefix ini"
+        // harus ditegakkan untuk SEMUA metode HTTP, bukan hanya GET/HEAD
+        // (Izin::bolehPath sudah menegakkan untuk jalur baca saja).
+        if (\App\Support\Izin::pathDikecualikan($user, $path)) {
+            abort(403, 'Akses Anda ke modul ini dibatasi oleh kebijakan perusahaan. Hubungi Administrator.');
+        }
+
         // Prefix yang bebas untuk siapa pun yang sudah login (dashboard,
         // logout, dst) - berlaku untuk SEMUA metode (logout = POST) dan
         // dicek SEBELUM gembok baca-saja, kalau tidak role baca-saja

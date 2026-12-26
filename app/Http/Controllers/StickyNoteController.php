@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Konsumen;
 use App\Models\StickyNote;
+use App\Models\User;
+use App\Support\Izin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +26,15 @@ use Illuminate\Validation\Rule;
 class StickyNoteController extends Controller
 {
     private const WARNA = ['kuning', 'hijau', 'biru', 'merah', 'ungu'];
+
+    /**
+     * Menu yang berhak memakai pencarian konsumen/nota dari panel catatan.
+     * Disamakan dengan rules menu_access: konsumen (7), Input Order (3, 41),
+     * Kasir (16), dan Riwayat Nota (61). Tanpa salah satu hak lihat menu ini,
+     * endpoint pencarian ditolak dan data PII pada catatan tidak diserialisasi.
+     */
+    private const MENU_CARI_KONSUMEN = [7, 3, 41, 16];
+    private const MENU_CARI_PESANAN = [3, 41, 61, 16];
 
     public function index(Request $request): JsonResponse
     {
@@ -55,6 +66,7 @@ class StickyNoteController extends Controller
         }
 
         $data = $this->validasi($request);
+        $this->pastikanBolehMenautkan($request, $data);
 
         $note = StickyNote::create([
             'id_user' => (int) $request->user()->id_user,
@@ -81,6 +93,7 @@ class StickyNoteController extends Controller
 
         $note = StickyNote::where('id_user', (int) $request->user()->id_user)->findOrFail($id);
         $data = $this->validasi($request, true);
+        $this->pastikanBolehMenautkan($request, $data, $note);
 
         $note->fill([
             'id_konsumen' => array_key_exists('id_konsumen', $data) ? $data['id_konsumen'] : $note->id_konsumen,
@@ -114,6 +127,10 @@ class StickyNoteController extends Controller
 
     public function cariKonsumen(Request $request): JsonResponse
     {
+        if (! $this->bolehCariKonsumen($request->user())) {
+            abort(403, 'Anda tidak memiliki izin melihat data konsumen.');
+        }
+
         $q = trim((string) $request->query('q', ''));
         if (mb_strlen($q) < 2) {
             return response()->json(['hasil' => []]);
@@ -144,6 +161,10 @@ class StickyNoteController extends Controller
 
     public function cariPesanan(Request $request): JsonResponse
     {
+        if (! $this->bolehCariPesanan($request->user())) {
+            abort(403, 'Anda tidak memiliki izin melihat data pesanan.');
+        }
+
         $q = trim((string) $request->query('q', ''));
         if (mb_strlen($q) < 2) {
             return response()->json(['hasil' => []]);
@@ -157,16 +178,19 @@ class StickyNoteController extends Controller
                 ->where('t.nomor_nota', 'like', '%' . $q . '%')
                 ->orderByDesc('t.id_transaksi')
                 ->limit(8)
-                ->get(['t.id_transaksi', 't.nomor_nota', 't.status_nota', 'k.id_konsumen', 'k.nama_konsumen', 'k.telepon'])
-                ->map(fn ($r) => [
-                    'id' => (int) $r->id_transaksi,
-                    'nota' => $r->nomor_nota,
-                    'status' => $r->status_nota,
-                    'id_konsumen' => $r->id_konsumen ? (int) $r->id_konsumen : null,
-                    'konsumen' => $r->nama_konsumen,
-                    'telepon' => $r->telepon,
-                    'label' => trim($r->nomor_nota . ' — ' . ($r->nama_konsumen ?? '')),
-                ]);
+                ->get(['t.id_transaksi', 't.nomor_nota', 't.status_nota', 'k.id_konsumen', 'k.nama_konsumen', 'k.telepon']);
+            // Nama & telepon konsumen hanya diserahkan bila user berhak
+            // melihat modul konsumen (menu 7 & set).
+            $bolehKonsumen = $this->bolehCariKonsumen($request->user());
+            $hasil = $hasil->map(fn ($r) => [
+                'id' => (int) $r->id_transaksi,
+                'nota' => $r->nomor_nota,
+                'status' => $r->status_nota,
+                'id_konsumen' => $r->id_konsumen ? (int) $r->id_konsumen : null,
+                'konsumen' => $bolehKonsumen ? $r->nama_konsumen : null,
+                'telepon' => $bolehKonsumen ? $r->telepon : null,
+                'label' => trim($r->nomor_nota . ' — ' . ($bolehKonsumen ? ($r->nama_konsumen ?? '') : '')),
+            ]);
         } catch (\Throwable $e) {
             return response()->json(['message' => 'Pencarian nota sedang tidak tersedia.'], 503);
         }
@@ -222,12 +246,16 @@ class StickyNoteController extends Controller
     /** @return array<string,mixed> */
     private function bentuk(StickyNote $note): array
     {
+        $user = auth()->user();
+        $bolehKonsumen = $this->bolehCariKonsumen($user);
+        $bolehPesanan = $this->bolehCariPesanan($user);
+
         $konsumen = $note->konsumen;
         $terlambat = ! $note->selesai
             && $note->ingatkan_pada !== null
             && $note->ingatkan_pada->isPast();
 
-        $nomorWa = $konsumen ? $this->nomorWa($konsumen->telepon) : null;
+        $nomorWa = $konsumen && $bolehKonsumen ? $this->nomorWa($konsumen->telepon) : null;
         $pesanSelesai = 'Halo ' . ($konsumen?->nama_konsumen ?? '')
             . ', pekerjaan "' . $note->judul . '" sudah selesai. Silakan diambil. Terima kasih.';
 
@@ -240,17 +268,50 @@ class StickyNoteController extends Controller
             'sticky' => (bool) $note->is_sticky,
             'ingatkan_pada' => optional($note->ingatkan_pada)->toIso8601String(),
             'terlambat' => $terlambat,
-            'id_konsumen' => $note->id_konsumen ? (int) $note->id_konsumen : null,
-            'id_transaksi' => $note->id_transaksi ? (int) $note->id_transaksi : null,
-            'nota' => $note->transaksi?->nomor_nota,
-            'konsumen' => $konsumen?->nama_konsumen,
-            'telepon' => $konsumen?->telepon,
+            'id_konsumen' => $bolehKonsumen && $note->id_konsumen ? (int) $note->id_konsumen : null,
+            'id_transaksi' => $bolehPesanan && $note->id_transaksi ? (int) $note->id_transaksi : null,
+            'nota' => $bolehPesanan ? $note->transaksi?->nomor_nota : null,
+            'konsumen' => $bolehKonsumen ? $konsumen?->nama_konsumen : null,
+            'telepon' => $bolehKonsumen ? $konsumen?->telepon : null,
             'wa' => $nomorWa ? 'https://wa.me/' . $nomorWa : null,
             'wa_selesai' => $nomorWa
                 ? 'https://wa.me/' . $nomorWa . '?text=' . rawurlencode($pesanSelesai)
                 : null,
             'dibuat' => optional($note->created_at)->toIso8601String(),
         ];
+    }
+
+    private function bolehCariKonsumen(?User $user): bool
+    {
+        return Izin::boleh($user, self::MENU_CARI_KONSUMEN, 'view');
+    }
+
+    private function bolehCariPesanan(?User $user): bool
+    {
+        return Izin::boleh($user, self::MENU_CARI_PESANAN, 'view');
+    }
+
+    /**
+     * Menautkan catatan ke konsumen/nota hanya boleh bila pengguna berhak
+     * melihat modul terkait. Update tanpa perubahan tautan (mis. hanya
+     * menandai selesai) tidak terpengaruh.
+     *
+     * @param array<string,mixed> $data
+     */
+    private function pastikanBolehMenautkan(Request $request, array $data, ?StickyNote $note = null): void
+    {
+        $user = $request->user();
+        $idKonsumen = array_key_exists('id_konsumen', $data) ? $data['id_konsumen'] : null;
+        if ($idKonsumen !== null && ! $this->bolehCariKonsumen($user)
+            && ($note === null || (int) $idKonsumen !== (int) $note->id_konsumen)) {
+            abort(403, 'Anda tidak memiliki izin menautkan catatan ke data konsumen.');
+        }
+
+        $idTransaksi = array_key_exists('id_transaksi', $data) ? $data['id_transaksi'] : null;
+        if ($idTransaksi !== null && ! $this->bolehCariPesanan($user)
+            && ($note === null || (int) $idTransaksi !== (int) $note->id_transaksi)) {
+            abort(403, 'Anda tidak memiliki izin menautkan catatan ke data pesanan.');
+        }
     }
 
     /** Nomor Indonesia ternormalisasi untuk wa.me, atau null bila tidak valid. */

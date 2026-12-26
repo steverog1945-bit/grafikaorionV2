@@ -57,7 +57,8 @@
 
         <table class="info-titik">
             @foreach($finishingItems as $fin)
-            <tr><td colspan="{{ $format === 'thermal' ? 3 : 2 }}" style="font-weight:500; padding-top:6px;">Finishing: {{ $fin->nama_finishing }} ({{ $fin->status_finishing }}){{ $fin->metode_hitung === 'quantity' && $fin->qty_pakai ? ' x ' . angka((float) $fin->qty_pakai, 2) : '' }}{{ $fin->catatan ? ' - ' . $fin->catatan : '' }}</td></tr>
+            @php $rincianFin = \App\Services\FinishingItemService::rincianTeks($fin); @endphp
+            <tr><td colspan="{{ $format === 'thermal' ? 3 : 2 }}" style="font-weight:500; padding-top:6px;">Finishing: {{ $fin->nama_finishing }} ({{ $fin->status_finishing }})@if($rincianFin !== '') &middot; {{ $rincianFin }}@endif{{ $fin->catatan ? ' - ' . $fin->catatan : '' }}</td></tr>
             @endforeach
             @if($finishingItems->isEmpty() && ($detail->nama_finishing ?? null))
             <tr><td colspan="{{ $format === 'thermal' ? 3 : 2 }}" style="font-weight:500; padding-top:6px;">Finishing: {{ $detail->nama_finishing }}</td></tr>

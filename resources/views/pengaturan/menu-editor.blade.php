@@ -54,6 +54,6 @@
     <form id="hapus-menu-{{ $m->id_menu }}" method="POST" action="{{ route('menu-editor.destroy', $m->id_menu) }}">@csrf @method('DELETE')</form>
     @endforeach
 
-    <x-hint tip="Catatan: modul yang disembunyikan hilang dari sidebar semua role, tetapi datanya tetap ada. Setting Akses, Data User, dan Pengaturan Aplikasi tidak bisa disembunyikan agar admin tidak terkunci." icon="eye-slash" tone="rose" />
+    <x-hint tip="Catatan: modul yang disembunyikan hilang dari sidebar role selain Administrator, tetapi datanya tetap ada. Administrator selalu melihat semua modul agar tidak pernah terkunci. Setting Akses, Data User, dan Pengaturan Aplikasi tidak bisa disembunyikan." icon="eye-slash" tone="rose" />
 </div>
 @endsection

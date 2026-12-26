@@ -50,7 +50,10 @@ class PenjualanCheckoutService
         if (!$notaSusulan) {
             abort(404);
         }
-        if ((int) $notaSusulan->id_user_kasir !== (int) Auth::id()) {
+        // Administrator boleh menambah item ke nota siapa pun; role lain
+        // hanya pembuat nota (selaras dengan pemeriksaan di layar susulan).
+        if ((int) $notaSusulan->id_user_kasir !== (int) Auth::id()
+            && !\App\Support\Izin::adalahAdmin(Auth::user())) {
             return response()->json([
                 'status'  => 'error',
                 'msg'     => 'Hanya operator yang membuat nota ini yang boleh menambah item.',

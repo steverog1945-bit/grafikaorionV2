@@ -270,6 +270,13 @@ class LaporanController extends Controller
             ->get()
             ->groupBy('id_transaksi');
 
+        // Rincian inputan finishing (dimensi potong/media, ukuran & jumlah
+        // keping jahit, satuan) untuk item pada halaman ini saja - permintaan
+        // owner: detail transaksi harus menampilkan semua inputan operator.
+        $finishingItems = \App\Services\FinishingItemService::untukDetail(
+            $itemPerNota->flatten(1)->pluck('id_detail')->all()
+        );
+
         $golongan = DB::table('golongan_konsumen')->orderBy('nama_golongan')->get();
         // Filter konsumen = select2 AJAX; server hanya merender konsumen yang
         // sedang terpilih di URL (supaya namanya tampil), sisanya via search.
@@ -278,7 +285,7 @@ class LaporanController extends Controller
             : collect();
 
         return view('laporan.order', compact(
-            'data', 'golongan', 'konsumenAwal', 'jumlahTransaksi', 'totalTransaksi', 'totalPiutang', 'breakdownDivisi', 'breakdownProduk', 'itemPerNota',
+            'data', 'golongan', 'konsumenAwal', 'jumlahTransaksi', 'totalTransaksi', 'totalPiutang', 'breakdownDivisi', 'breakdownProduk', 'itemPerNota', 'finishingItems',
             'tglDari', 'tglSampai'
         ));
     }

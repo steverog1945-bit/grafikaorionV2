@@ -218,6 +218,10 @@ return [
         'jasa/*/harga',
         'jasa-harga',
         'harga-promo',
+        // Tarif listrik per divisi memuat parameter biaya mesin (Rp/jam,
+        // kWh/jam) dan nominal overhead bulanan - angka biaya internal,
+        // bukan sekadar konfigurasi tampilan (temuan audit 25-12-2026).
+        'pengaturan-tarif-listrik',
     ],
 
     // Role yang HANYA boleh membaca: semua request selain GET/HEAD ditolak (403) di CheckMenuAccess.

@@ -37,8 +37,7 @@ class HanyaAdministrator
             return redirect()->route('login');
         }
 
-        $roleName = optional($user->role)->nama_role ?? '';
-        if (! str_starts_with($roleName, 'Administrator')) {
+        if (! \App\Support\Izin::adalahAdmin($user)) {
             abort(403, 'Hanya Administrator yang boleh mengubah hak akses. Hubungi Administrator jika Anda merasa kekurangan akses.');
         }
 

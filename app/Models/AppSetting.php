@@ -65,17 +65,13 @@ class AppSetting extends Model
                 'format_nota', 'nomor_nota_prefix', 'nota_footer_text', 'pembulatan_nota',
                 'created_at', 'updated_at',
             ];
-            if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'tarif_listrik_per_kwh')) {
-                $kolom[] = 'tarif_listrik_per_kwh';
-            }
-            if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'qris_path')) {
-                $kolom[] = 'qris_path';
-            }
-            if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'font_size_nota')) {
-                $kolom[] = 'font_size_nota';
-            }
-            if (\Illuminate\Support\Facades\Schema::hasColumn('app_settings', 'format_salin_tagihan')) {
-                $kolom[] = 'format_salin_tagihan';
+            // Satu query daftar kolom untuk semua kolom opsional (sebelumnya
+            // empat kali Schema::hasColumn terpisah = empat query information_schema).
+            $daftarKolom = \Illuminate\Support\Facades\Schema::getColumnListing('app_settings');
+            foreach (['tarif_listrik_per_kwh', 'qris_path', 'font_size_nota', 'format_salin_tagihan'] as $opsional) {
+                if (in_array($opsional, $daftarKolom, true)) {
+                    $kolom[] = $opsional;
+                }
             }
 
             return self::query()->select($kolom)->first() ?? self::create(['nama_aplikasi' => 'PRINT-ERP']);

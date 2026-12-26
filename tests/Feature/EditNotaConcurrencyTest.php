@@ -62,6 +62,51 @@ class EditNotaConcurrencyTest extends TestCase
         parent::tearDown();
     }
 
+    private function matikanApprovalEditNota(): void
+    {
+        $setting = \App\Models\AppSetting::current();
+        $setting->approval_edit_nota = false;
+        $setting->save();
+        \App\Models\AppSetting::clearCache();
+    }
+
+    public function test_administrator_bisa_edit_langsung_nota_operator_lain(): void
+    {
+        $operator = User::factory()->create([
+            'id_role' => Role::factory()->create(['nama_role' => 'Kasir'])->id_role,
+        ]);
+        DB::table('transaksi')->where('id_transaksi', $this->idTransaksi)
+            ->update(['id_user_kasir' => $operator->id_user, 'status_order' => \App\Enums\StatusOrder::DiterimaKasir->value]);
+        $this->matikanApprovalEditNota();
+
+        $this->actingAs($this->admin)
+            ->post("/penjualan/{$this->idTransaksi}/request-edit", ['alasan' => 'perbaikan admin'])
+            ->assertRedirect();
+
+        $this->assertSame('Dibatalkan', DB::table('transaksi')
+            ->where('id_transaksi', $this->idTransaksi)->value('status_nota'));
+    }
+
+    public function test_operator_lain_tetap_tidak_bisa_edit_langsung_nota_orang_lain(): void
+    {
+        $roleKasir = Role::factory()->create(['nama_role' => 'Kasir']);
+        DB::table('role_permissions')->insert([
+            'id_role' => $roleKasir->id_role, 'id_menu' => 3,
+            'can_view' => 1, 'can_add' => 1, 'can_edit' => 1, 'can_delete' => 0,
+        ]);
+        $lain = User::factory()->create(['id_role' => $roleKasir->id_role]);
+        DB::table('transaksi')->where('id_transaksi', $this->idTransaksi)
+            ->update(['status_order' => \App\Enums\StatusOrder::DiterimaKasir->value]);
+        $this->matikanApprovalEditNota();
+
+        $this->actingAs($lain)
+            ->post("/penjualan/{$this->idTransaksi}/request-edit", ['alasan' => 'coba'])
+            ->assertSessionHas('error', 'Hanya operator yang membuat nota ini yang boleh mengedit.');
+
+        $this->assertSame('Aktif', DB::table('transaksi')
+            ->where('id_transaksi', $this->idTransaksi)->value('status_nota'));
+    }
+
     public function test_apply_approved_edit_dipanggil_dua_kali_tidak_membalikkan_stok_dan_jurnal_dua_kali(): void
     {
         $this->assertEquals(95, (float) DB::table('bahan_baku')->where('id_bahan', $this->idBahan)->value('stok'));

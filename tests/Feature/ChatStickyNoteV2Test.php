@@ -28,9 +28,20 @@ class ChatStickyNoteV2Test extends TestCase
 {
     use RefreshDatabase;
 
-    private function user(string $namaRole): User
+    private function user(string $namaRole, array $idMenu = []): User
     {
         $role = Role::factory()->create(['nama_role' => $namaRole]);
+
+        foreach ($idMenu as $idMenuId) {
+            DB::table('role_permissions')->insert([
+                'id_role' => $role->id_role,
+                'id_menu' => $idMenuId,
+                'can_view' => 1,
+                'can_add' => 0,
+                'can_edit' => 0,
+                'can_delete' => 0,
+            ]);
+        }
 
         return User::factory()->create(['id_role' => $role->id_role]);
     }
@@ -330,7 +341,7 @@ class ChatStickyNoteV2Test extends TestCase
 
     public function test_pencarian_konsumen_dan_pesanan_tersedia_tanpa_fatal(): void
     {
-        $user = $this->user('Kasir');
+        $user = $this->user('Kasir', [7, 61]);
         $konsumen = $this->konsumen('Sari Carton', '08123456789');
         $this->transaksi($konsumen->id_konsumen, $user->id_user, 'NOTA-UJI-42');
 
@@ -348,7 +359,7 @@ class ChatStickyNoteV2Test extends TestCase
 
     public function test_kueri_pendek_mengembalikan_hasil_kosong(): void
     {
-        $user = $this->user('Kasir');
+        $user = $this->user('Kasir', [7, 61]);
 
         $this->actingAs($user)->getJson(route('catatan.konsumen').'?q=A')
             ->assertOk()
@@ -360,7 +371,7 @@ class ChatStickyNoteV2Test extends TestCase
 
     public function test_sticky_wa_menyertakan_pesan_dan_menandai_selesai(): void
     {
-        $user = $this->user('Kasir');
+        $user = $this->user('Kasir', [7]);
         $konsumen = $this->konsumen('Budi Wijaya', '0812-3456-789');
 
         $this->actingAs($user)->postJson(route('catatan.store'), [

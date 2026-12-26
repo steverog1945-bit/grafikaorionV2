@@ -608,7 +608,7 @@
                          sampai operator mengetik manual (cetakManualEdit). --}}
                     <div>
                         <label class="block text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-1.5 ml-1">Biaya Cetak (Rp)</label>
-                        <input type="text" inputmode="numeric" id="input_cetak" @unlessbolehHarga readonly @endbolehHarga onchange="hitungSubtotal()" class="w-full bg-slate-50 border-none rounded-lg py-2.5 px-3 text-sm font-medium text-slate-600 text-right focus:ring-2 focus:ring-indigo-500/20 shadow-inner format-ribuan" value="0">
+                        <input type="text" inputmode="numeric" id="input_cetak" @unlessbolehHarga readonly @endbolehHarga onchange="hitungSubtotal()" class="w-full bg-slate-50 border-none rounded-lg py-2.5 px-3 text-sm font-medium text-slate-600 text-right focus:ring-2 focus:ring-indigo-500/20 shadow-inner format-ribuan" value="0" readonly>
                     </div>
                     {{-- Jumlah pcs finishing hanya untuk finishing metode 'quantity' (mis. Pasang Mata Ayam) - kasir wajib cek/sesuaikan. --}}
                     <div id="wrapper_qty_finishing" class="hidden">
@@ -4315,7 +4315,7 @@ let peringatanMinDaftar = 0;
         editIndex = null;
 
         const btn = document.querySelector('button[onclick="tambahKeKeranjang()"]');
-        btn.innerText = "TAMBAH";
+        btn.innerText = "TAMBAH KE KERANJANG";
         btn.classList.replace('bg-amber-500', 'bg-emerald-500'); btn.classList.replace('hover:bg-amber-600', 'hover:bg-emerald-600');
 
         document.getElementById('nama_file').focus();

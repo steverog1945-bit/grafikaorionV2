@@ -622,7 +622,8 @@
          aside tidak dirender (tema premium = shell tanpa sidebar). --}}
     @php
         $userAkses = \App\Support\Izin::menuTerlihat(Auth::user());
-        // Menu yang dinonaktifkan lewat Pengaturan Menu disembunyikan dari sidebar untuk semua role.
+        // Menu yang dinonaktifkan lewat Pengaturan Menu disembunyikan dari sidebar
+        // role selain Administrator (menunya tetap ada; rute tetap dijaga RBAC).
         $menuNonaktif = DB::table('menus')->where('aktif', false)->pluck('id_menu')->map(fn ($i) => (int) $i)->all();
 
         // Administrator selalu lolos di sini juga, sama seperti bypass di
@@ -630,8 +631,10 @@
         // bisa ikut hilang kalau grant-nya di role_permissions tidak sengaja
         // tercabut/kosong (mis. dari halaman Pengaturan Akses) - padahal
         // rute-rutenya sendiri tetap bisa diakses karena middleware sudah
-        // bypass duluan, jadi menu yang "hilang" itu cuma ilusi UI.
-        $isAdministrator = optional(Auth::user()->role)->nama_role === 'Administrator';
+        // bypass duluan, jadi menu yang "hilang" itu cuma ilusi UI. Karena itu
+        // bypass admin diletakkan SEBELUM cek menu nonaktif: modul yang
+        // disembunyikan dari role lain tidak pernah mengunci Administrator.
+        $isAdministrator = \App\Support\Izin::adalahAdmin(Auth::user());
 
         // Menu yang isinya harga/nilai uang disembunyikan untuk role tanpa hak lihat harga
         // (Finishing Produk = 21, Penawaran = 58), walau menunya tercentang di Hak Akses.
@@ -639,6 +642,10 @@
         $bolehLihatHargaSidebar = \App\Support\AksesHarga::bolehLihat();
 
         $cekAkses = function($idMenu) use ($userAkses, $isAdministrator, $menuBerharga, $bolehLihatHargaSidebar, $menuNonaktif) {
+            if ($isAdministrator) {
+                return true;
+            }
+
             if (in_array($idMenu, $menuNonaktif, true)) {
                 return false;
             }
@@ -647,7 +654,7 @@
                 return false;
             }
 
-            return $isAdministrator || in_array($idMenu, $userAkses);
+            return in_array($idMenu, $userAkses);
         };
 
         // Helper untuk styling menu - teks terang di atas latar gelap sidebar.
@@ -1578,7 +1585,7 @@
     <i class="fas fa-bolt w-5 text-center {{ Request::is('pengaturan-tarif-listrik', 'pengaturan-tarif-listrik/*') ? $iconActive : $iconNonActive }}" aria-hidden="true"></i>
     <span class="text-sm font-medium">Tarif Listrik Divisi</span>
 </a>
-@if(str_starts_with((string) (optional(auth()->user()?->role)->nama_role ?? ''), 'Administrator'))
+@if($isAdministrator)
 <a href="{{ route('pengaturan-aplikasi.tema.index') }}"
    class="{{ $menuClass }} pl-8 {{ Request::is('pengaturan-aplikasi/tema', 'pengaturan-aplikasi/tema/*') ? $activeClass : $nonActiveClass }}">
     <i class="fas fa-palette w-5 text-center {{ Request::is('pengaturan-aplikasi/tema', 'pengaturan-aplikasi/tema/*') ? $iconActive : $iconNonActive }}" aria-hidden="true"></i>
@@ -1749,7 +1756,7 @@
             </button>
 
             {{-- Dark mode: hanya Administrator --}}
-            @if(str_starts_with((string) (optional(Auth::user()->role)->nama_role ?? ''), 'Administrator'))
+            @if($isAdministrator)
             <button type="button" id="tema-toggle" onclick="ubahTema()" class="w-9 h-9 flex items-center justify-center rounded-xl bg-slate-50 text-slate-500 hover:bg-indigo-50 hover:text-indigo-600 transition-all" title="Ganti ke mode gelap" aria-label="Ganti mode gelap atau terang">
                 <i class="fas fa-moon" id="tema-ikon"></i>
             </button>
@@ -1888,7 +1895,7 @@
                 <button type="button" onclick="bukaPalette()" class="w-full flex items-center gap-3 px-4 py-3 text-[13px] text-slate-600 hover:bg-slate-50 transition-colors">
                     <i class="fas fa-search w-4 text-slate-400"></i> Cari menu
                 </button>
-                @if(str_starts_with((string) (optional(Auth::user()->role)->nama_role ?? ''), 'Administrator'))
+                @if($isAdministrator)
                 <button type="button" onclick="ubahTema()" class="w-full flex items-center gap-3 px-4 py-3 text-[13px] text-slate-600 hover:bg-slate-50 transition-colors">
                     <i class="fas fa-moon w-4 text-slate-400"></i> Ganti tema
                 </button>

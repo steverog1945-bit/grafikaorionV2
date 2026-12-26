@@ -97,6 +97,14 @@
                                 @if((float) $item->p_ukuran > 0 || (float) $item->l_ukuran > 0)
                                     <p class="text-[10px] text-slate-500 mt-0.5"><i class="fas fa-ruler-combined mr-1"></i>Ukuran operator: {{ angka((float) $item->p_ukuran, 2) }} x {{ angka((float) $item->l_ukuran, 2) }} cm</p>
                                 @endif
+                                @foreach(($finishingItems[$item->id_detail] ?? collect()) as $fin)
+                                    @php $rincianFin = \App\Services\FinishingItemService::rincianTeks($fin); @endphp
+                                    <p class="text-[10px] text-indigo-600 mt-0.5">
+                                        <i class="fas fa-gear mr-1"></i>{{ $fin->nama_finishing }} ({{ $fin->status_finishing }})
+                                        @if($rincianFin !== '') &middot; {{ $rincianFin }} @endif
+                                        @if($fin->catatan) &middot; {{ $fin->catatan }} @endif
+                                    </p>
+                                @endforeach
                                 @if($item->file_siap_cetak)
                                     <span class="inline-flex items-center mt-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-100"><i class="fas fa-file-check mr-1"></i>File Siap Cetak</span>
                                 @endif

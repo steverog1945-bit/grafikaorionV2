@@ -165,7 +165,12 @@ class PenjualanController extends Controller
         if (!$notaSusulan) {
             abort(404);
         }
-        if ((int) $notaSusulan->id_user_kasir !== (int) Auth::id()) {
+        // Administrator boleh menambah item ke nota siapa pun (sama seperti
+        // NotaEditService yang membolehkan Administrator mengedit nota siapa
+        // pun untuk memperbaiki salah input kasir). Role lain tetap hanya
+        // pembuat nota.
+        if ((int) $notaSusulan->id_user_kasir !== (int) Auth::id()
+            && !\App\Support\Izin::adalahAdmin(Auth::user())) {
             abort(403, 'Hanya operator yang membuat nota ini yang boleh menambah item.');
         }
         if ($notaSusulan->status_nota !== 'Aktif' || !in_array($notaSusulan->status_order, [StatusOrder::MenungguKasir->value, StatusOrder::DiterimaKasir->value], true)) {
@@ -1055,13 +1060,16 @@ public function show($id)
         ->leftJoin('produk', 'transaksi_detail.id_produk', '=', 'produk.id_produk')
         ->leftJoin('jasa', 'transaksi_detail.id_jasa', '=', 'jasa.id_jasa')
         ->leftJoin('finishing', 'transaksi_detail.id_finishing', '=', 'finishing.id_finishing')
+        ->leftJoin('users as desainer', 'transaksi_detail.id_desainer', '=', 'desainer.id_user')
+        ->leftJoin('karyawan as karyawan_desainer', 'desainer.id_karyawan', '=', 'karyawan_desainer.id_karyawan')
         ->where('id_transaksi', $id)
         ->select(
             'transaksi_detail.*',
             'produk.nama_produk',
             'produk.spk_lengkap',
             'jasa.nama_jasa',
-            'finishing.nama_finishing'
+            'finishing.nama_finishing',
+            DB::raw('COALESCE(karyawan_desainer.nama_karyawan, desainer.username) as nama_desainer')
         )
         ->get();
 
@@ -1383,7 +1391,11 @@ public function requestEditNota(Request $request, $id)
         if (!$transaksi) {
             abort(404);
         }
-        if ((int) $transaksi->id_user_kasir !== (int) Auth::id()) {
+        // Administrator boleh mengedit nota siapa pun (selaras dengan
+        // NotaEditService::bolehEdit & editLangsung). Non-admin tetap hanya
+        // pembuat nota.
+        if ((int) $transaksi->id_user_kasir !== (int) Auth::id()
+            && !\App\Support\Izin::adalahAdmin(Auth::user())) {
             return back()->with('error', 'Hanya operator yang membuat nota ini yang boleh mengedit.');
         }
         if ($transaksi->status_nota !== 'Aktif' || $transaksi->status_order !== StatusOrder::DiterimaKasir->value) {
@@ -1459,7 +1471,7 @@ public function requestEditNota(Request $request, $id)
  */
 private function pastikanAdministrator(Request $request): ?\Illuminate\Http\RedirectResponse
 {
-    $isAdmin = optional(optional($request->user())->role)->nama_role === 'Administrator';
+    $isAdmin = \App\Support\Izin::adalahAdmin($request->user());
     if (!$isAdmin) {
         return redirect()->route('penjualan.riwayat')->with('error', 'Halaman ini khusus Administrator.');
     }

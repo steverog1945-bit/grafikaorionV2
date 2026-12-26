@@ -142,9 +142,27 @@ class PenjualanSusulanModeTest extends TestCase
     public function test_operator_lain_tidak_bisa_membuka_layar_susulan(): void
     {
         $id = $this->buatNota('N-SUS-LAIN');
-        $lain = User::factory()->create(['id_role' => $this->admin->id_role]);
+        $roleKasir = Role::factory()->create(['nama_role' => 'Kasir']);
+        DB::table('role_permissions')->insert([
+            'id_role' => $roleKasir->id_role, 'id_menu' => 3,
+            'can_view' => 1, 'can_add' => 1, 'can_edit' => 1, 'can_delete' => 0,
+        ]);
+        $lain = User::factory()->create(['id_role' => $roleKasir->id_role]);
 
         $this->actingAs($lain)->get("/penjualan/kasir?susulan={$id}")->assertForbidden();
+    }
+
+    public function test_administrator_bisa_membuka_layar_susulan_nota_operator_lain(): void
+    {
+        $id = $this->buatNota('N-SUS-ADM');
+        $operator = User::factory()->create([
+            'id_role' => Role::factory()->create(['nama_role' => 'Kasir'])->id_role,
+        ]);
+        DB::table('transaksi')->where('id_transaksi', $id)->update(['id_user_kasir' => $operator->id_user]);
+
+        $this->actingAs($this->admin)->get("/penjualan/kasir?susulan={$id}")
+            ->assertOk()
+            ->assertSee('ORDER SUSULAN');
     }
 
     public function test_nota_batal_tidak_bisa_dibuka_untuk_susulan(): void

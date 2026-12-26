@@ -173,8 +173,34 @@
                         @endif
                     </p>
                     <p class="text-xs text-slate-400">{{ $item->nama_produk ?? ($item->nama_jasa ? ' ' . $item->nama_jasa : '-') }}</p>
+                    @php
+                        $metaItem = [];
+                        if ($item->qty_cetak) {
+                            $metaItem[] = 'Qty cetak: ' . (int) $item->qty_cetak;
+                        }
+                        if (!empty($item->nama_desainer)) {
+                            $metaItem[] = 'Desainer: ' . $item->nama_desainer;
+                        }
+                    @endphp
+                    @if(count($metaItem) > 0)
+                        <p class="text-[11px] text-slate-400 mt-0.5">{{ implode(' · ', $metaItem) }}</p>
+                    @endif
+                    @bolehHarga
+                        @if((float) ($item->biaya_desain ?? 0) > 0)
+                            <p class="text-[11px] text-slate-400">Biaya desain: Rp {{ number_format($item->biaya_desain, 0, ',', '.') }}</p>
+                        @endif
+                    @endbolehHarga
+                    @if($item->catatan_produksi)
+                        <p class="text-[11px] text-amber-700 mt-1 whitespace-pre-line"><span class="font-medium">Catatan Produksi:</span> {{ $item->catatan_produksi }}</p>
+                    @endif
                     @forelse(($finishingItems[$item->id_detail] ?? collect()) as $fin)
-                        <p class="text-[11px] text-indigo-500 font-medium mt-1"> {{ $fin->nama_finishing }} ({{ $fin->status_finishing }}){{ $fin->metode_hitung === 'quantity' && $fin->qty_pakai ? ' x ' . angka((float) $fin->qty_pakai, 2) : '' }}@bolehHarga <span class="text-slate-400 font-medium">&middot; Rp {{ number_format($fin->biaya, 0, ',', '.') }}</span>@endbolehHarga @if($fin->catatan)<span class="text-slate-400 font-medium">&middot; {{ $fin->catatan }}</span>@endif</p>
+                        @php $rincianFin = \App\Services\FinishingItemService::rincianTeks($fin); @endphp
+                        <p class="text-[11px] text-indigo-500 font-medium mt-1">
+                            <i class="fas fa-gear text-[9px] mr-0.5"></i>
+                            {{ $fin->nama_finishing }} ({{ $fin->status_finishing }})@if($rincianFin !== '')<span class="font-normal text-indigo-600/90"> &middot; {{ $rincianFin }}</span>@endif
+                            @bolehHarga<span class="text-slate-400 font-medium"> &middot; Rp {{ number_format($fin->biaya, 0, ',', '.') }}</span>@endbolehHarga
+                            @if($fin->catatan)<span class="text-slate-400 font-medium"> &middot; {{ $fin->catatan }}</span>@endif
+                        </p>
                     @empty
                         @if($item->nama_finishing)
                         <p class="text-[11px] text-indigo-500 font-medium mt-1"> {{ $item->nama_finishing }} ({{ $item->status_finishing ?? 'Standar' }})</p>

@@ -281,6 +281,10 @@ class KasirController extends Controller
                 : (float) $item->qty;
         }
 
+        // Rincian inputan finishing operator (dimensi potong/media, ukuran &
+        // jumlah keping jahit, satuan) untuk ditampilkan di Rincian Barang.
+        $finishingItems = \App\Services\FinishingItemService::untukDetail($items->pluck('id_detail')->all());
+
         $totalTerbayar = (float) (DB::table('pembayaran_riwayat')->where('id_transaksi', $id)->whereNull('voided_at')->sum('nominal') ?? 0);
         $sisaTagihan = $transaksi->total_bayar - $totalTerbayar;
 
@@ -337,7 +341,7 @@ class KasirController extends Controller
             ->where('tipe', 'Setoran')
             ->exists();
 
-        return view('kasir.form_pembayaran', compact('transaksi', 'items', 'totalTerbayar', 'sisaTagihan', 'banks', 'saldoDeposit', 'depositSudahHabis', 'penerimaan', 'statusPembayaran', 'notaSudahLunas', 'labelMetodeTercatat', 'metodeAwal', 'bankAwal'));
+        return view('kasir.form_pembayaran', compact('transaksi', 'items', 'finishingItems', 'totalTerbayar', 'sisaTagihan', 'banks', 'saldoDeposit', 'depositSudahHabis', 'penerimaan', 'statusPembayaran', 'notaSudahLunas', 'labelMetodeTercatat', 'metodeAwal', 'bankAwal'));
     }
 
     /**

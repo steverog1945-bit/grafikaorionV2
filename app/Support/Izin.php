@@ -209,6 +209,29 @@ class Izin
         return $roles !== [] && in_array(optional($user->role)->nama_role, $roles, true);
     }
 
+    /**
+     * Apakah path (atau path di bawahnya) termasuk prefix yang dikecualikan
+     * untuk role user. Sumber kebenaran = config menu_access.kecualikan_path,
+     * dipakai oleh Izin::bolehPath() dan CheckMenuAccess (SEMUA metode HTTP).
+     */
+    public static function pathDikecualikan(?User $user, string $path): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        $path = trim($path, '/');
+
+        foreach ((array) config('menu_access.kecualikan_path', []) as $prefix => $roles) {
+            if (($path === $prefix || str_starts_with($path, $prefix . '/'))
+                && in_array(optional($user->role)->nama_role, (array) $roles, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Id menu yang boleh DILIHAT (untuk sidebar). */
     public static function menuTerlihat(User $user): array
     {
@@ -237,11 +260,8 @@ class Izin
 
         // KECUALIKAN-PATH: penegakan server untuk kebijakan yang sama dengan
         // kecualikan_menu di atas (id_menu <-> prefix harus dijaga konsisten).
-        foreach ((array) config('menu_access.kecualikan_path', []) as $prefix => $roles) {
-            if (($path === $prefix || str_starts_with($path, $prefix . '/'))
-                && in_array(optional($user->role)->nama_role, (array) $roles, true)) {
-                return false;
-            }
+        if (self::pathDikecualikan($user, $path)) {
+            return false;
         }
 
         // Prefix yang bebas untuk siapa pun yang sudah login.

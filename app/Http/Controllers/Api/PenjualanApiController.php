@@ -9,10 +9,22 @@ use Illuminate\Http\Request;
 
 class PenjualanApiController extends Controller
 {
+    /**
+     * Kolom produk yang boleh dikirim via API: daftar eksplisit dan aman
+     * (tanpa kolom biaya/HPP dan tanpa printing/curring jam per unit yang
+     * dipakai internal untuk perhitungan HPP).
+     */
+    private const KOLOM_PRODUK = [
+        'id_produk', 'nama_produk', 'id_mesin', 'metode_hitung', 'min_order',
+        'keterangan', 'status', 'barcode', 'min_panjang', 'min_lebar',
+        'min_luas_total', 'kelompok_minimum', 'spk_lengkap', 'created_at',
+        'updated_at',
+    ];
+
     public function getDetailProduk($id)
     {
         try {
-            $produk = DB::table('produk')->where('id_produk', $id)->first();
+            $produk = DB::table('produk')->where('id_produk', $id)->first(self::KOLOM_PRODUK);
 
             if (!$produk) {
                 return response()->json(['message' => 'Produk tidak ditemukan'], 404);

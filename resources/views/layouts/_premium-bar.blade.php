@@ -45,6 +45,9 @@
 
     // (URL, label, ikon, tampil-sebagai-izin). Semua memakai $cekAkses yang
     // sama dengan sidebar - beda tampilan, bukan beda izin.
+    $bolehKelolaPostingan = $isAdministrator
+        || \App\Support\Izin::boleh(Auth::user(), [67], 'add')
+        || \App\Support\Izin::boleh(Auth::user(), [67], 'edit');
     $grupMega = [
         ['judul' => 'Beranda & Audit', 'ikon' => 'fa-chart-pie', 'item' => [
             ['url' => url('/dashboard'), 'label' => 'Dashboard', 'ikon' => 'fa-house', 'izin' => true],
@@ -52,6 +55,7 @@
             ['url' => route('audit-owner.index'), 'label' => 'Audit Bulanan Owner', 'ikon' => 'fa-clipboard-check', 'izin' => $cekAkses(60)],
             ['url' => route('laporan.kebocoran-tagihan'), 'label' => 'Kebocoran Tagihan', 'ikon' => 'fa-droplet', 'izin' => $cekAkses(60)],
             ['url' => route('audit-log.index'), 'label' => 'Log Aktivitas', 'ikon' => 'fa-clock-rotate-left', 'izin' => $cekAkses(60) || $cekAkses(49)],
+            ['url' => route('postingan.index'), 'label' => 'Kelola Postingan', 'ikon' => 'fa-newspaper', 'izin' => $bolehKelolaPostingan],
         ]],
         ['judul' => 'Penjualan & Kasir', 'ikon' => 'fa-cart-shopping', 'item' => [
             ['url' => route('penjualan.create'), 'label' => 'Transaksi', 'ikon' => 'fa-cash-register', 'izin' => $cekAkses(3) || $cekAkses(41)],
@@ -62,6 +66,7 @@
         ]],
         ['judul' => 'Produksi', 'ikon' => 'fa-industry', 'item' => [
             ['url' => route('spk.index'), 'label' => 'SPK', 'ikon' => 'fa-box', 'izin' => $cekAkses(22)],
+            ['url' => route('monitoring-cetak.index'), 'label' => 'Monitoring Cetak', 'ikon' => 'fa-display', 'izin' => $cekAkses(22) || $cekAkses(41) || $cekAkses(42)],
             ['url' => route('produksi.index'), 'label' => 'Produksi', 'ikon' => 'fa-gears', 'izin' => $cekAkses(23)],
             ['url' => url('/qc'), 'label' => 'QC & Rework', 'ikon' => 'fa-microscope', 'izin' => $cekAkses(23) || $cekAkses(56)],
             ['url' => url('/waste'), 'label' => 'Waste Management', 'ikon' => 'fa-trash-can', 'izin' => $cekAkses(1) || $cekAkses(23) || $cekAkses(57)],
@@ -73,6 +78,7 @@
             ['url' => url('/purchase-order'), 'label' => 'Purchase Order', 'ikon' => 'fa-file-contract', 'izin' => $cekAkses(20) || $cekAkses(55)],
             ['url' => url('/kedatangan-bahan'), 'label' => 'Kedatangan Bahan', 'ikon' => 'fa-dolly', 'izin' => $cekAkses(17)],
             ['url' => url('/bahan-baku'), 'label' => 'Bahan Baku', 'ikon' => 'fa-cubes', 'izin' => $cekAkses(1)],
+            ['url' => route('kartu-stok.index'), 'label' => 'Kartu Stok', 'ikon' => 'fa-book-open', 'izin' => $cekAkses(1)],
             ['url' => route('stock-opname.index'), 'label' => 'Stock Opname', 'ikon' => 'fa-clipboard-list', 'izin' => $cekAkses(1) || $cekAkses(53)],
             ['url' => route('gudang.index'), 'label' => 'Gudang', 'ikon' => 'fa-warehouse', 'izin' => $cekAkses(33)],
         ]],
@@ -90,11 +96,14 @@
             ['url' => route('jasa.index'), 'label' => 'Jasa', 'ikon' => 'fa-wrench', 'izin' => $cekAkses(32)],
             ['url' => route('jasa-jahit.index'), 'label' => 'Jasa Jahit', 'ikon' => 'fa-shirt', 'izin' => $cekAkses(68)],
             ['url' => url('/setting-harga'), 'label' => 'Setting Harga', 'ikon' => 'fa-tags', 'izin' => $cekAkses(14)],
+            ['url' => route('harga-siap-cetak.index'), 'label' => 'Harga File Siap Cetak', 'ikon' => 'fa-file-invoice-dollar', 'izin' => $cekAkses(14)],
             ['url' => url('/harga-promo'), 'label' => 'Harga Promo', 'ikon' => 'fa-percent', 'izin' => $cekAkses(28)],
             ['url' => url('/supplier'), 'label' => 'Supplier', 'ikon' => 'fa-truck', 'izin' => $cekAkses(9)],
             ['url' => route('platform-belanja.index'), 'label' => 'Platform Belanja', 'ikon' => 'fa-store', 'izin' => $cekAkses(9) || $cekAkses(62)],
         ]],
         ['judul' => 'Keuangan', 'ikon' => 'fa-money-bill-wave', 'item' => [
+            ['url' => url('/kasir/monitoring'), 'label' => 'Monitoring Kasir', 'ikon' => 'fa-money-bill-wave', 'izin' => $cekAkses(16)],
+            ['url' => url('/kasir/kelola-kas'), 'label' => 'Buka/Tutup Kas', 'ikon' => 'fa-cash-register', 'izin' => $cekAkses(16)],
             ['url' => route('kas-kecil.index'), 'label' => 'Kas Kecil', 'ikon' => 'fa-wallet', 'izin' => $cekAkses(39)],
             ['url' => route('kategori-kas-kecil.index'), 'label' => 'Kategori Kas Kecil', 'ikon' => 'fa-list', 'izin' => $cekAkses(45)],
             ['url' => url('/bank'), 'label' => 'Rekening Bank', 'ikon' => 'fa-building-columns', 'izin' => $cekAkses(11)],
@@ -130,14 +139,44 @@
             ['url' => url('/jersey/keuangan'), 'label' => 'Keuangan Jersey', 'ikon' => 'fa-money-bill-transfer', 'izin' => $cekAkses(38)],
         ]],
         ['judul' => 'Sistem', 'ikon' => 'fa-sliders', 'item' => [
-            ['url' => url('/users'), 'label' => 'Pengguna', 'ikon' => 'fa-user-group', 'izin' => $cekAkses(6)],
+            ['url' => url('/users'), 'label' => 'Manajemen Pengguna', 'ikon' => 'fa-user-group', 'izin' => $cekAkses(6)],
+            ['url' => url('/setting-akses'), 'label' => 'Pengaturan Akses', 'ikon' => 'fa-user-shield', 'izin' => $isAdministrator],
             ['url' => url('/pengaturan-aplikasi'), 'label' => 'Pengaturan Aplikasi', 'ikon' => 'fa-gear', 'izin' => $cekAkses(37)],
+            ['url' => route('tarif-listrik.index'), 'label' => 'Tarif Listrik Divisi', 'ikon' => 'fa-bolt', 'izin' => $cekAkses(37)],
+            ['url' => route('pengaturan-aplikasi.tema.index'), 'label' => 'Tema & Tampilan', 'ikon' => 'fa-palette', 'izin' => $isAdministrator],
+            ['url' => route('pengaturan-aplikasi.topbar.index'), 'label' => 'Topbar Premium', 'ikon' => 'fa-window-maximize', 'izin' => $isAdministrator],
             ['url' => route('jam-kerja.index'), 'label' => 'Jam Kerja', 'ikon' => 'fa-calendar-days', 'izin' => $cekAkses(37) || $cekAkses(63)],
+            ['url' => route('menu-editor.index'), 'label' => 'Pengaturan Menu', 'ikon' => 'fa-bars', 'izin' => $isAdministrator],
+            ['url' => route('landing-page-builder.index'), 'label' => 'Landing Page Builder', 'ikon' => 'fa-window-restore', 'izin' => $isAdministrator],
             ['url' => route('desainer.pengaturan'), 'label' => 'Bagi Hasil Desainer', 'ikon' => 'fa-pen-nib', 'izin' => $cekAkses(66)],
-            ['url' => route('approval.index'), 'label' => 'Approval', 'ikon' => 'fa-shield-halved', 'izin' => $cekAkses(50) || $isAdministrator],
+            ['url' => route('approval.index'), 'label' => 'Alur Persetujuan', 'ikon' => 'fa-shield-halved', 'izin' => $cekAkses(50) || $isAdministrator],
+            ['url' => route('log-aplikasi.index'), 'label' => 'Log Aplikasi', 'ikon' => 'fa-file-lines', 'izin' => $cekAkses(60) || $isAdministrator],
             ['url' => route('backup.index'), 'label' => 'Cadangan & Pemulihan', 'ikon' => 'fa-floppy-disk', 'izin' => $cekAkses(52) || $isAdministrator],
         ]],
     ];
+
+    // Menu Tambahan (menu kustom buatan Administrator lewat Pengaturan Menu) -
+    // sidebar merendernya di luar grup tetap, tema premium harus sama supaya
+    // pintasan kustom tidak "hilang" saat sidebar tidak dirender.
+    $menuKustomPremium = DB::table('menus')->where('jenis', 'kustom')->where('aktif', true)
+        ->orderBy('urutan')->orderBy('id_menu')->get()
+        ->filter(fn ($m) => $cekAkses((int) $m->id_menu));
+    if ($menuKustomPremium->isNotEmpty()) {
+        $grupMega[] = [
+            'judul' => 'Menu Tambahan',
+            'ikon' => 'fa-link',
+            'item' => $menuKustomPremium->map(function ($mk) {
+                $luar = (bool) preg_match('#^https?://#i', (string) $mk->url_link);
+                return [
+                    'url' => $luar ? $mk->url_link : url($mk->url_link),
+                    'label' => $mk->label_kustom ?: $mk->nama_menu,
+                    'ikon' => 'fa-link',
+                    'izin' => true,
+                    'luar' => $luar,
+                ];
+            })->all(),
+        ];
+    }
 @endphp
 
 <nav class="premium-bar2" aria-label="Navigasi modul — tema premium">
@@ -166,7 +205,7 @@
                     <h3 class="premium-mega-judul"><i class="fas {{ $grup['ikon'] }}" aria-hidden="true"></i>{{ $grup['judul'] }}</h3>
                     <ul class="premium-mega-list">
                         @foreach($itemTampil as $i)
-                            <li><a href="{{ $i['url'] }}" class="premium-mega-link"><i class="fas {{ $i['ikon'] }}" aria-hidden="true"></i><span>{{ $i['label'] }}</span></a></li>
+                            <li><a href="{{ $i['url'] }}" class="premium-mega-link" @if($i['luar'] ?? false) target="_blank" rel="noopener" @endif><i class="fas {{ $i['ikon'] }}" aria-hidden="true"></i><span>{{ $i['label'] }}</span></a></li>
                         @endforeach
                     </ul>
                 </section>

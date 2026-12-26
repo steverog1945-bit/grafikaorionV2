@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\ApiTokenService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 
 /**
@@ -23,7 +24,13 @@ use Illuminate\Support\Facades\Hash;
  *   tidak bisa dipakai lagi.
  *
  * LIMIT: jalur /auth/token di-throttle api-token (5/menit per
- * username+IP, AppServiceProvider) sebagai rem kegagalan kredensial.
+ * username+IP, AppServiceProvider) sebagai rem kegagalan kredensial,
+ * DITAMBAH hard lockout yang sama dengan /login web: 10 kegagalan dalam
+ * 15 menit untuk satu username atau satu IP mengunci 15 menit (cache
+ * key login_fail_ip/login_fail_user/login_lock_ip/login_lock_user dipakai
+ * bersama login web). CAPTCHA
+ * tetap khusus form web (API stateless tidak punya sesi); sebagai
+ * gantinya API mengembalikan 429 saat terkunci.
  *
  * Tabel users tidak punya kolom email; autentikasi lewat
  * username + password. Kolom lama users.api_token (plaintext) tidak lagi
@@ -50,11 +57,40 @@ class AuthController extends Controller
             'password' => 'required|string',
         ]);
 
+        $ip = (string) $request->ip();
+        $lower = strtolower((string) $credentials['username']);
+        $lockIp = 'login_lock_ip:' . $ip;
+        $lockUser = 'login_lock_user:' . $lower;
+
+        // Lockout dipakai bersama dengan AuthController web (key cache sama),
+        // jadi serangan yang bergantian lewat /login dan /api/auth/token tetap
+        // berhenti. Password benar pun ditolak selama terkunci.
+        if (Cache::get($lockIp) || Cache::get($lockUser)) {
+            return response()->json(['error' => 'Terlalu banyak percobaan gagal. Coba lagi dalam 15 menit.'], 429);
+        }
+
         $user = User::where('username', $credentials['username'])->first();
 
         if (!$user || !Hash::check($credentials['password'], $user->password) || !$user->is_active) {
+            $failIpKey = 'login_fail_ip:' . $ip;
+            $failUserKey = 'login_fail_user:' . $lower;
+            $failsIp = (int) Cache::get($failIpKey, 0) + 1;
+            $failsUser = (int) Cache::get($failUserKey, 0) + 1;
+            Cache::put($failIpKey, $failsIp, now()->addMinutes(15));
+            Cache::put($failUserKey, $failsUser, now()->addMinutes(15));
+            if ($failsIp >= 10) {
+                Cache::put($lockIp, now()->toIso8601String(), now()->addMinutes(15));
+            }
+            if ($failsUser >= 10) {
+                Cache::put($lockUser, now()->toIso8601String(), now()->addMinutes(15));
+            }
+
             return response()->json(['error' => 'Username atau password salah.'], 401);
         }
+
+        // Sukses: reset counter kegagalan (sama seperti login web).
+        Cache::forget('login_fail_ip:' . $ip);
+        Cache::forget('login_fail_user:' . $lower);
 
         $hasil = $this->tokenService->terbitkan($user);
 

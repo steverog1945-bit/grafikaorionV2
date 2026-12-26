@@ -80,7 +80,6 @@ class PengaturanTopbarController extends Controller
 
     private function authorizeAdministrator(Request $request): void
     {
-        $roleName = (string) (optional($request->user()?->role)->nama_role ?? '');
-        abort_unless(str_starts_with($roleName, 'Administrator'), 403, 'Hanya Administrator yang boleh mengatur topbar.');
+        abort_unless(\App\Support\Izin::adalahAdmin($request->user()), 403, 'Hanya Administrator yang boleh mengatur topbar.');
     }
 }

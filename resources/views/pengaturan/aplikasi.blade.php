@@ -21,12 +21,12 @@
         <button type="button" onclick="pindahTabPengaturan('nota')" id="tab-btn-nota" class="tab-btn-pengaturan px-5 py-3 text-xs font-medium uppercase tracking-widest border-b-2 border-transparent text-slate-400 hover:text-slate-600 whitespace-nowrap">
             <i class="fas fa-receipt mr-1.5"></i> Nota
         </button>
-        @if(str_starts_with((string) (optional(auth()->user()?->role)->nama_role ?? ''), 'Administrator'))
+        @if(\App\Support\Izin::adalahAdmin(auth()->user()))
         <button type="button" onclick="pindahTabPengaturan('kas')" id="tab-btn-kas" class="tab-btn-pengaturan px-5 py-3 text-xs font-medium uppercase tracking-widest border-b-2 border-transparent text-slate-400 hover:text-slate-600 whitespace-nowrap">
             <i class="fas fa-cash-register mr-1.5"></i> Kas
         </button>
         @endif
-        @if(str_starts_with((string) (optional(auth()->user()?->role)->nama_role ?? ''), 'Administrator'))
+        @if(\App\Support\Izin::adalahAdmin(auth()->user()))
             <a href="{{ route('pengaturan-aplikasi.tema.index') }}" class="px-5 py-3 text-xs font-medium uppercase tracking-widest text-slate-500 hover:text-indigo-600 whitespace-nowrap">
                 <i class="fas fa-palette mr-1.5"></i> Tema &amp; Tampilan
             </a>
@@ -46,7 +46,7 @@
         <div id="tab-panel-umum" class="tab-panel-pengaturan">
             <x-card class="space-y-6">
                 {{-- MODE TAMPILAN (DARK MODE): hanya Administrator --}}
-                @if(str_starts_with((string) (optional(auth()->user()?->role)->nama_role ?? ''), 'Administrator'))
+                @if(\App\Support\Izin::adalahAdmin(auth()->user()))
                 <div class="rounded-2xl border border-slate-100 bg-slate-50 p-5 flex items-center justify-between gap-4">
                     <div class="min-w-0">
                         <span class="block text-sm font-medium text-slate-700">Mode Tampilan</span>
@@ -342,7 +342,7 @@
         </div>
 
         {{-- TAB KAS --}}
-        @if(str_starts_with((string) (optional(auth()->user()?->role)->nama_role ?? ''), 'Administrator'))
+        @if(\App\Support\Izin::adalahAdmin(auth()->user()))
         <div id="tab-panel-kas" class="tab-panel-pengaturan hidden">
             <x-card class="space-y-6">
                 <div class="rounded-2xl border border-slate-100 bg-slate-50 p-5">

@@ -71,7 +71,7 @@ class NotaEditService
         // boleh mengedit nota siapa pun (b efetivo untuk memperbaiki salah
         // input kasir). Role lain tidak.
         $pemilik = (int) ($transaksi->id_user_kasir ?? 0) === (int) $user->id_user;
-        $admin = optional($user->role)->nama_role === 'Administrator';
+        $admin = \App\Support\Izin::adalahAdmin($user);
         if (!$pemilik && !$admin) {
             return ['boleh' => false, 'alasan' => 'Hanya operator yang membuat nota ini yang boleh mengedit.'];
         }

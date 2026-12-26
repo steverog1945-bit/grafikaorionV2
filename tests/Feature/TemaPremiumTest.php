@@ -124,4 +124,128 @@ class TemaPremiumTest extends TestCase
         $this->assertStringContainsString('data-brand-theme="apple"', $body);
         $this->assertStringContainsString('id="mainSidebar"', $body, 'Tema apple memakai sidebar (pola macOS).');
     }
+
+    /**
+     * Regresi "bagian Administrator terasa tertutup" di Tema Premium:
+     * tanpa sidebar, mega menu adalah SATU-SATUNYA navigasi (command palette
+     * membaca link dari sana). Semua modul yang ada di sidebar harus muncul
+     * di mega menu untuk Administrator.
+     */
+    public function test_admin_premium_melihat_semua_modul_di_mega_menu(): void
+    {
+        $this->teman('premium');
+        $body = (string) $this->actingAs($this->admin())->get('/dashboard')->getContent();
+
+        foreach ([
+            '/kartu-stok' => 'Kartu Stok',
+            '/monitoring-cetak' => 'Monitoring Cetak',
+            '/harga-siap-cetak' => 'Harga File Siap Cetak',
+            '/kasir/kelola-kas' => 'Buka/Tutup Kas',
+            '/setting-akses' => 'Pengaturan Akses',
+            '/pengaturan-tarif-listrik' => 'Tarif Listrik Divisi',
+            '/pengaturan-aplikasi/tema' => 'Tema & Tampilan',
+            '/pengaturan-aplikasi/topbar' => 'Topbar Premium',
+            '/menu-editor' => 'Pengaturan Menu',
+            '/setting/landing-page-builder' => 'Landing Page Builder',
+            '/log-aplikasi' => 'Log Aplikasi',
+            '/postingan' => 'Kelola Postingan',
+        ] as $path => $label) {
+            $this->assertStringContainsString('href="' . url($path) . '"', $body, "Link {$label} ({$path}) hilang dari mega menu premium.");
+        }
+    }
+
+    public function test_admin_premium_melihat_menu_kustom(): void
+    {
+        $this->teman('premium');
+        DB::table('menus')->insert([
+            'id_menu' => 190, 'nama_menu' => 'Panduan Internal', 'url_link' => '/panduan-internal',
+            'parent_id' => 0, 'aktif' => true, 'label_kustom' => 'Panduan Internal', 'urutan' => 1090, 'jenis' => 'kustom',
+        ]);
+
+        $body = (string) $this->actingAs($this->admin())->get('/dashboard')->getContent();
+
+        $this->assertStringContainsString('Menu Tambahan', $body);
+        $this->assertStringContainsString(url('/panduan-internal'), $body);
+        $this->assertStringContainsString('Panduan Internal', $body);
+    }
+
+    public function test_role_tanpa_izin_tidak_melihat_modul_admin_di_mega(): void
+    {
+        $this->teman('premium');
+        $roleId = (int) DB::table('roles')->insertGetId(['nama_role' => 'Operator Produksi']);
+        $user = User::factory()->create(['id_role' => $roleId]);
+
+        $body = (string) $this->actingAs($user)->get('/dashboard')->getContent();
+
+        foreach (['/setting-akses', '/menu-editor', '/landing-page-builder', '/pengaturan-aplikasi/tema', '/backup'] as $path) {
+            $this->assertStringNotContainsString('href="' . url($path) . '"', $body, "Role tanpa izin tidak boleh melihat {$path} di mega menu.");
+        }
+    }
+
+    /**
+     * Menu yang dinonaktifkan lewat Pengaturan Menu (menus.aktif = false)
+     * tidak boleh mengunci Administrator: sidebar klasik dan mega menu premium
+     * tetap menampilkan modulnya, sedangkan role lain dengan hak lihat tetap
+     * tidak melihatnya.
+     */
+    public function test_admin_tetap_melihat_modul_nonaktif_di_sidebar_dan_mega(): void
+    {
+        DB::table('menus')->updateOrInsert(
+            ['id_menu' => 52],
+            ['nama_menu' => 'Backup & Recovery', 'url_link' => 'backup', 'parent_id' => 0, 'aktif' => false]
+        );
+
+        // Sidebar klasik (tema default).
+        $bodyAdmin = (string) $this->actingAs($this->admin())->get('/dashboard')->getContent();
+        $this->assertStringContainsString('href="' . url('/backup') . '"', $bodyAdmin, 'Administrator tetap harus melihat modul backup walau menus.aktif=false.');
+
+        // Mega menu premium.
+        $this->teman('premium');
+        $bodyPremium = (string) $this->actingAs($this->admin())->get('/dashboard')->getContent();
+        $this->assertStringContainsString('href="' . url('/backup') . '"', $bodyPremium, 'Administrator tetap harus melihat modul backup di mega menu premium.');
+
+        // Role lain dengan hak lihat menu 52 tetap tidak melihat menu yang dinonaktifkan.
+        $roleId = (int) DB::table('roles')->insertGetId(['nama_role' => 'Auditor Uji']);
+        DB::table('role_permissions')->insert(['id_role' => $roleId, 'id_menu' => 52, 'can_view' => 1]);
+        $lain = User::factory()->create(['id_role' => $roleId]);
+        $bodyLain = (string) $this->actingAs($lain)->get('/dashboard')->getContent();
+        $this->assertStringNotContainsString('href="' . url('/backup') . '"', $bodyLain, 'Role lain tidak boleh melihat menu yang dinonaktifkan.');
+    }
+
+    /**
+     * Semua menu pengaturan admin harus terbuka untuk Administrator (bukan
+     * 403) dan pemeriksaan admin harus seragam: role yang namanya hanya
+     * MIRIP (mis. "Administrator Bayangan") tidak boleh dianggap admin.
+     */
+    public function test_administrator_tidak_tertutup_dari_halaman_pengaturan(): void
+    {
+        $admin = $this->admin();
+
+        foreach ([
+            '/pengaturan-aplikasi',
+            '/pengaturan-aplikasi/tema',
+            '/pengaturan-aplikasi/topbar',
+            '/pengaturan-tarif-listrik',
+            '/pengaturan-desainer',
+            '/pengaturan-jam-kerja',
+            '/menu-editor',
+            '/setting-akses',
+            '/setting/landing-page-builder',
+            '/backup',
+            '/log-aplikasi',
+            '/log-aktivitas',
+            '/approval',
+            '/users',
+        ] as $path) {
+            $this->actingAs($admin)->get($path)->assertOk();
+        }
+
+        $rolePalsu = (int) DB::table('roles')->insertGetId(['nama_role' => 'Administrator Bayangan']);
+        $palsu = User::factory()->create(['id_role' => $rolePalsu]);
+        $this->assertFalse(\App\Support\Izin::adalahAdmin($palsu));
+
+        foreach (['/setting-akses', '/menu-editor', '/pengaturan-aplikasi/tema', '/pengaturan-aplikasi/topbar'] as $path) {
+            $this->actingAs($palsu)->get($path)->assertForbidden();
+        }
+    }
 }

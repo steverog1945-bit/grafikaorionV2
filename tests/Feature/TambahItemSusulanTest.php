@@ -118,11 +118,32 @@ class TambahItemSusulanTest extends TestCase
     {
         $id = $this->buatNota('N-SUS-2');
 
-        $lain = User::factory()->create(['id_role' => $this->admin->id_role]);
+        // Role Kasir dengan izin menu Penjualan (3) supaya yang diuji benar-benar
+        // aturan "hanya pembuat nota", bukan blokir middleware menu.
+        $roleKasir = Role::factory()->create(['nama_role' => 'Kasir']);
+        DB::table('role_permissions')->insert([
+            'id_role' => $roleKasir->id_role, 'id_menu' => 3,
+            'can_view' => 1, 'can_add' => 1, 'can_edit' => 1, 'can_delete' => 0,
+        ]);
+        $lain = User::factory()->create(['id_role' => $roleKasir->id_role]);
 
         $this->actingAs($lain)
             ->postJson("/penjualan/{$id}/tambah-item", $this->payloadItem())
             ->assertStatus(403);
+    }
+
+    public function test_administrator_bisa_menambah_item_ke_nota_operator_lain(): void
+    {
+        $id = $this->buatNota('N-SUS-ADM');
+        $operator = User::factory()->create([
+            'id_role' => Role::factory()->create(['nama_role' => 'Kasir'])->id_role,
+        ]);
+        DB::table('transaksi')->where('id_transaksi', $id)->update(['id_user_kasir' => $operator->id_user]);
+
+        $this->actingAs($this->admin)
+            ->postJson("/penjualan/{$id}/tambah-item", $this->payloadItem())
+            ->assertOk()
+            ->assertJson(['status' => 'success']);
     }
 
     public function test_tidak_bisa_menambah_item_di_hari_kemarin(): void

@@ -43,9 +43,8 @@ class BrandThemeController extends Controller
 
     private function authorizeAdministrator(Request $request): void
     {
-        $roleName = (string) (optional($request->user()?->role)->nama_role ?? '');
         abort_unless(
-            str_starts_with($roleName, 'Administrator'),
+            \App\Support\Izin::adalahAdmin($request->user()),
             403,
             'Hanya Administrator yang boleh mengubah tema aplikasi.',
         );
